@@ -21,6 +21,7 @@
     "build:desktop": "bun run build:server && bun run build:web && bun run --cwd packages/desktop typecheck",
     "package:desktop:mac": "node scripts/desktop/package-macos.mjs",
     "verify:desktop:mac": "node scripts/desktop/verify-macos.mjs",
+    "plan:desktop:signing": "node scripts/desktop/sign-macos.mjs plan",
     "build:app": "bun run build:client && bun run --cwd packages/app typecheck",
     "watch:protocol": "tsgo -p packages/protocol/tsconfig.json --watch --preserveWatchOutput",
     "watch:client": "tsgo -p packages/client/tsconfig.json --watch --preserveWatchOutput",

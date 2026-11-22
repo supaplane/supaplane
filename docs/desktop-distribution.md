@@ -17,17 +17,59 @@ The packager builds in a temporary workspace, installs a filtered production dep
 
 ## Release prerequisites
 
-The local configuration deliberately sets `mac.identity: null`, disables hardened runtime and notarization, and passes `--publish never`. The packaging script also disables automatic identity discovery and removes signing and notarization credentials from its child environment. Supplying credentials to this command will not create a signed release. An actual release needs a separately authorized build path and a reviewed signed configuration. For macOS direct distribution that includes:
+The unsigned configuration deliberately sets `mac.identity: null`, disables hardened runtime and notarization, and passes `--publish never`. The packaging script also disables automatic identity discovery and removes signing and notarization credentials from its child environment. Supplying credentials to that command will not create a signed release.
 
-- A confirmed Apple Developer Team ID (`APPLE_TEAM_ID` where required) and registered desktop bundle identifier (`dev.echohello.supaplane.desktop` is the proposed identifier).
-- A Developer ID Application certificate and private key, supplied to CI as `CSC_LINK` and `CSC_KEY_PASSWORD` or through an approved keychain.
-- Notarization credentials: an App Store Connect API key file path (`APPLE_API_KEY`), key ID (`APPLE_API_KEY_ID`), and issuer ID (`APPLE_API_ISSUER`); alternatively Apple's supported Apple ID or keychain-profile credentials. For the pinned electron-builder 26.17.0, provide a path to the `.p8` file. Hardened runtime and appropriate Electron entitlements must be configured and tested before signing.
-- A chosen release version/tag, checksums, a destination for the DMG/ZIP, and an explicit update policy. If GitHub Releases is selected, the release workflow needs a repository and a token with `contents: write`; a separate tap repository would need its own appropriately scoped token. No auto-updater, update feed, Homebrew cask or release upload is currently configured.
+The separate local signing preparation in `scripts/desktop/signing/` is **for review only**. Its command-runner tests use fixtures; no signed or notarized Supaplane build has been validated. It never publishes. A future signed execution requires separate authorization and all of these inputs:
+
+- The confirmed Apple Developer Team ID and intended registered desktop bundle identifier. `dev.echohello.supaplane.desktop` is the proposed identifier, not proof of account registration.
+- A non-placeholder numeric `major.minor.patch` version already present as both `CFBundleShortVersionString` and `CFBundleVersion` in the input app. The existing `0.0.0` unsigned candidate cannot be signed by this workflow.
+- One accessible, valid **Developer ID Application** certificate and its private key on the signing Mac, and its 40-hex SHA-1 certificate fingerprint. The script requires the exact fingerprint and matching team; it does not select an identity automatically.
+- A named, previously provisioned `notarytool` keychain profile, its explicit absolute keychain file path, and valid authorization for the intended Apple team. Apple supports an App Store Connect API key or an Apple ID with an app-specific password when provisioning a profile. The script tests the profile in that keychain with `notarytool history` before signing. The history response does not independently identify the team, so the operator must verify the profile's account and team out of band. Do not place passwords, keys or certificates in this repository, command arguments, output or logs.
+- An independently verified vendor Team ID and reviewed vendor entitlement digest, plus a reviewed input inventory digest. The current packaged Claude SDK executable fails `codesign --verify --strict` on this machine, as does the byte-identical installed dependency. Signature metadata from a failing signature is not a trusted vendor identity. Obtain and verify a valid vendor-signed input, or separately review a different distribution policy, before a signed build can proceed.
+- A chosen final version, checksums, distribution destination and update policy. No auto-updater, update feed, release upload, Homebrew cask or release workflow is configured. Publication requires its own authorization.
 
 Do not commit certificates, API keys, or generated installers. Unsigned builds may require a local macOS security override and are not suitable for public distribution.
 
-The signed path must verify all nested executables, including the packaged Claude SDK binary, and fail if signing or notarization is skipped. In electron-builder 26.17.0, `mac.notarize: true` alone does not fail when no notarization credentials are available. Verify Apple's accepted result and the stapled ticket, then test the downloaded installer with Gatekeeper on a clean Mac before publication.
+### Non-mutating review
+
+With an existing unpacked arm64 app, this command reads the bundle and prints its full inventory digest, code paths, executable resources and symlink targets. It does not run signing tools, query identities, access keychain credentials, make network requests or write into the app, even when credential environment variables are set:
+
+```sh
+bun run plan:desktop:signing --app /absolute/path/to/Supaplane.app
+```
+
+Review the listed paths and the `inventorySha256` for the exact intended input. The policy is deliberately pinned to the observed arm64 dependency graph: new, missing or unexpected Mach-O files, executable resources, nested code bundles, hard links, broken links, and links escaping the app fail review. Signed builds and future dependency updates can legitimately change the inventory and need a fresh, explicit policy review. The plan also hashes ordinary resources; it is not a substitute for reviewing source provenance.
+
+The Claude executable's valid vendor signature must be verified before trusting its team or entitlements. After obtaining a valid replacement, inspect its verified signer and all entitlements independently. The digest expected by the script is SHA-256 of the UTF-8 JSON object whose top-level entitlement keys are sorted lexicographically, without whitespace. This pins vendor entitlements separately from Supaplane's policy; it does not grant those entitlements to Supaplane. A vendor executable containing `get-task-allow`, `disable-library-validation` or `allow-unsigned-executable-memory` is rejected even if its digest matches. If a valid vendor build requires one of these, stop for a separate security and distribution-policy review rather than weakening the policy silently.
+
+For a valid, independently reviewed vendor executable, the following read-only commands show the verified signature and entitlements and calculate the digest expected by this implementation. Run them from the repository root; stop immediately if signature verification fails:
+
+```sh
+codesign --verify --strict --verbose=2 "$VENDOR_EXECUTABLE"
+codesign --display --verbose=4 "$VENDOR_EXECUTABLE"
+codesign --display --entitlements :- "$VENDOR_EXECUTABLE" 2>/dev/null | plutil -convert json -o - -
+codesign --display --entitlements :- "$VENDOR_EXECUTABLE" 2>/dev/null | plutil -convert json -o - - | node --input-type=module -e 'import { readFileSync } from "node:fs"; import { entitlementDigest } from "./scripts/desktop/signing/release.mjs"; console.log(entitlementDigest(JSON.parse(readFileSync(0, "utf8"))))'
+```
+
+### Future explicitly authorised execution
+
+After the inputs and this implementation have been reviewed, the following shows the required form. All variables are non-secret identifiers or reviewed hashes; the private key and notarization credentials stay in the keychain. This command signs and submits to Apple, so do not run it merely to check the setup:
+
+```sh
+node scripts/desktop/sign-macos.mjs execute \
+  --app "$REVIEWED_APP" --output "$NEW_OUTPUT_DMG" \
+  --bundle-id "$BUNDLE_ID" --version "$RELEASE_VERSION" --team-id "$TEAM_ID" \
+  --identity "$DEVELOPER_ID_CERTIFICATE_SHA1" --notary-profile "$NOTARY_PROFILE" --notary-keychain "$NOTARY_KEYCHAIN_PATH" \
+  --vendor-team-id "$VERIFIED_VENDOR_TEAM_ID" --inventory-sha256 "$REVIEWED_INVENTORY_SHA256" \
+  --vendor-entitlements-sha256 "$REVIEWED_VENDOR_ENTITLEMENTS_SHA256"
+```
+
+The path makes a private staging copy and checks the inventory again. It verifies the vendor's original Developer ID signature and preserves that executable byte-for-byte. It signs the remaining known Mach-O files and bundles from the inside out, without `codesign --deep` for signing. It checks each signature against its intended identifier, Apple Developer ID chain, team, secure timestamp, runtime and entitlements, and also requires the chosen certificate fingerprint for Supaplane-signed code; `--deep` is used only as an additional verification. It then submits the verified app archive, requires an `Accepted` result and a matching issue-free notarization log, staples and validates the app, and repeats the accepted-log and stapling checks for the signed DMG. Finally it mounts the DMG read-only, compares and re-verifies its app, checks Gatekeeper for both, and creates the output only after success. Existing output is never overwritten. A submission can continue at Apple if the local 30-minute wait times out; no output is produced and the operator must inspect the submission before retrying.
+
+The app and Electron helpers use hardened runtime with only `com.apple.security.cs.allow-jit`; embedded libraries and tools receive no entitlements. This initial policy avoids `get-task-allow`, disabled library validation and unsigned executable memory. The vendor process retains its separately reviewed signed entitlements. Real hardened-runtime startup, subprocess behavior, Apple authentication, signing, both notarizations, stapling, and Gatekeeper are **not yet tested** and must be proved on a clean Mac before distribution. The script rejects inherited `APPLE_*`, `CSC_*` and `WIN_CSC_*` environment values in execute mode to avoid selecting a second credential source.
+
+This flow is separate from electron-builder's notarization integration. In pinned electron-builder 26.17.0, `mac.notarize: true` alone can still warn and skip if credentials are missing. Here a missing profile, failed command, unaccepted or malformed response, warning in an Apple log, invalid staple, or failed Gatekeeper assessment aborts the operation rather than returning an unsigned or unnotarized installer.
 
 Pidex's local reference also builds Windows NSIS/portable x64 and Linux AppImage/DEB x64 and generates Homebrew, Winget, and Scoop manifests. Supaplane does not yet claim those targets or channels: each needs its own dependency, executable-path, signing, packaging, and clean-machine validation. Intel macOS packaging is configured but remains unverified until exercised on that target.
 
-References: [electron-builder application contents](https://www.electron.build/v26/docs/contents/), [macOS signing and notarization](https://www.electron.build/v26/docs/mac/), and [Electron ESM preload requirements](https://www.electronjs.org/docs/latest/tutorial/esm).
+References: [electron-builder v26 application contents](https://www.electron.build/v26/docs/contents/), [electron-builder v26 macOS options](https://www.electron.build/v26/docs/mac/), [Electron notarization and entitlements](https://packages.electronjs.org/notarize/v3.1.2/index.html), [Apple's inside-out signing guidance](https://developer.apple.com/documentation/xcode/creating-distribution-signed-code-for-the-mac), [Apple's notarization workflow](https://developer.apple.com/documentation/security/customizing-the-notarization-workflow), and [Electron ESM preload requirements](https://www.electronjs.org/docs/latest/tutorial/esm).
