@@ -81,6 +81,13 @@ export function runCommand(command, args, { input } = {}) {
     child.once("error", () =>
       reject(new SigningPreparationError(`Could not run ${path.basename(command)}`)),
     );
+    const streamError = () => {
+      child.kill();
+      reject(new SigningPreparationError(`${path.basename(command)} failed`));
+    };
+    child.stdin.once("error", streamError);
+    child.stdout.once("error", streamError);
+    child.stderr.once("error", streamError);
     child.once("close", (code) => {
       if (code !== 0 || overflow)
         reject(new SigningPreparationError(`${path.basename(command)} failed`));
@@ -322,8 +329,6 @@ export async function executeRelease(
   const config = validateReleaseConfig(input, env);
   const source = await realpath(config.app);
   const outputParent = await realpath(path.dirname(config.output));
-  const notaryKeychain = await realpath(config.notaryKeychain);
-  if (!(await stat(notaryKeychain)).isFile()) fail("Notary keychain is not a file");
   if (outputParent === source || outputParent.startsWith(`${source}${path.sep}`))
     fail("Output cannot be inside the input bundle");
   const output = path.join(outputParent, path.basename(config.output));
@@ -346,14 +351,22 @@ export async function executeRelease(
     await run("/usr/bin/ditto", [source, app]);
     const copied = await inventory(app);
     if (copied.digest !== initial.digest) fail("Staging copy differs from reviewed input");
+    try {
+      await verifySignature(
+        path.join(app, vendorPath),
+        machos.find((item) => item.role === "vendor"),
+        config,
+        run,
+      );
+    } catch {
+      fail(
+        "Could not verify the Claude SDK executable's vendor signature and policy; obtain a verified vendor build or review a new distribution policy",
+      );
+    }
     await checkAppInfo(app, config, run);
     await checkEntitlementFiles(run);
-    await verifySignature(
-      path.join(app, vendorPath),
-      machos.find((item) => item.role === "vendor"),
-      config,
-      run,
-    );
+    const notaryKeychain = await realpath(config.notaryKeychain);
+    if (!(await stat(notaryKeychain)).isFile()) fail("Notary keychain is not a file");
     await checkIdentity(config, run);
     await checkNotaryProfile(config.notaryProfile, notaryKeychain, run);
     const targets = [

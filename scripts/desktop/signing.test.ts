@@ -1,6 +1,9 @@
+import { execFile } from "node:child_process";
 import {
+  access,
   chmod,
   cp,
+  link,
   mkdir,
   mkdtemp,
   readFile,
@@ -11,11 +14,12 @@ import {
 } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { promisify } from "node:util";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { runCli } from "./sign-macos.mjs";
 import { inventoryBundle } from "./signing/inventory.mjs";
 import { bundles, executableResources, machos, vendorPath } from "./signing/policy.mjs";
-import { entitlementDigest, executeRelease, planRelease } from "./signing/release.mjs";
+import { entitlementDigest, executeRelease, planRelease, runCommand } from "./signing/release.mjs";
 
 const team = "TEAM123456";
 const vendorTeam = "VENDOR1234";
@@ -24,6 +28,7 @@ const bundleId = "dev.echohello.supaplane.desktop";
 const jit = { "com.apple.security.cs.allow-jit": true };
 const vendorEntitlements = { "com.example.vendor": true };
 const temporary: string[] = [];
+const execFileAsync = promisify(execFile);
 
 afterEach(async () => {
   for (const directory of temporary.splice(0))
@@ -79,8 +84,9 @@ type Failure = {
   notary?: string;
   notaryNumber?: number;
   notaryLog?: "warning" | "malformed";
-  stapler?: boolean;
+  stapler?: "staple" | "validate";
   gatekeeper?: boolean;
+  command?: string;
 };
 
 function commandFixture(failure: Failure = {}) {
@@ -108,6 +114,7 @@ function commandFixture(failure: Failure = {}) {
     ) => Promise<{ stdout: string; stderr: string }>
   >(async (command, args, options = {}) => {
     calls.push({ command, args: [...args] });
+    if (path.basename(command) === failure.command) throw new Error("synthetic command failure");
     const target = args.at(-1) ?? "";
     const item = getItem(target);
     if (command.endsWith("/security")) {
@@ -192,7 +199,14 @@ function commandFixture(failure: Failure = {}) {
           stdout:
             status === "malformed"
               ? "not json"
-              : JSON.stringify({ status, id: "01234567-89ab-cdef-0123-456789abcdef" }),
+              : JSON.stringify({
+                  ...(status === "missing-status"
+                    ? {}
+                    : { status: status === "missing-id" ? "Accepted" : status }),
+                  ...(status === "missing-id"
+                    ? {}
+                    : { id: "01234567-89ab-cdef-0123-456789abcdef" }),
+                }),
           stderr: "",
         };
       }
@@ -209,7 +223,7 @@ function commandFixture(failure: Failure = {}) {
           stderr: "",
         };
       }
-      if (failure.stapler && args[1] === "validate") throw new Error("mock stapler failure");
+      if (failure.stapler && args[1] === failure.stapler) throw new Error("mock stapler failure");
       return { stdout: "", stderr: "" };
     }
     if (command.endsWith("/hdiutil")) {
@@ -254,8 +268,73 @@ describe("macOS signing preparation", () => {
     await expect(
       runCli(["plan", "--app", app, "--output", "/tmp/never.dmg"], {}, { execute }),
     ).rejects.toThrow();
+    await expect(runCli(["plan", "--app", app, "--app", app], {}, { execute })).rejects.toThrow();
+    await expect(
+      runCli(["plan", "--app", app, "--unknown", "value"], {}, { execute }),
+    ).rejects.toThrow();
     await expect(runCli(["--app", app], {}, { execute })).rejects.toThrow();
     expect(execute).not.toHaveBeenCalled();
+  });
+
+  it("runs the real plan CLI without child commands or credential leakage under a complete fake credential environment", async () => {
+    const { app, directory, inventory } = await fixture();
+    const guard = path.join(directory, "guard.cjs");
+    const marker = path.join(directory, "unexpected-child-command");
+    await writeFile(
+      guard,
+      `
+      const child = require('node:child_process');
+      const fs = require('node:fs');
+      for (const name of ['spawn', 'spawnSync', 'exec', 'execSync', 'execFile', 'execFileSync', 'fork']) {
+        child[name] = () => { fs.writeFileSync(process.env.SUPAPLANE_TEST_MARKER, name); throw Error('child command forbidden'); };
+      }
+      require('node:module').syncBuiltinESMExports();
+    `,
+    );
+    const secret = "synthetic-test-credential";
+    const result = await execFileAsync(
+      process.execPath,
+      ["--require", guard, path.resolve("scripts/desktop/sign-macos.mjs"), "plan", "--app", app],
+      {
+        env: {
+          PATH: process.env.PATH ?? "",
+          SUPAPLANE_TEST_MARKER: marker,
+          APPLE_ID: secret,
+          APPLE_APP_SPECIFIC_PASSWORD: secret,
+          APPLE_TEAM_ID: team,
+          APPLE_API_KEY: secret,
+          APPLE_API_KEY_ID: secret,
+          APPLE_API_ISSUER: secret,
+          APPLE_KEYCHAIN: secret,
+          APPLE_KEYCHAIN_PROFILE: secret,
+          CSC_LINK: secret,
+          CSC_KEY_PASSWORD: secret,
+        },
+      },
+    );
+    expect(JSON.parse(result.stdout).inventorySha256).toBe(inventory.digest);
+    expect(result.stdout).not.toContain(secret);
+    expect(result.stderr).not.toContain(secret);
+    await expect(access(marker)).rejects.toMatchObject({ code: "ENOENT" });
+    expect((await inventoryBundle(app)).digest).toBe(inventory.digest);
+  });
+
+  it("propagates child failures without exposing their output", async () => {
+    const { directory } = await fixture();
+    const secret = "synthetic-child-secret";
+    let failure: unknown;
+    try {
+      await runCommand(process.execPath, [
+        "-e",
+        `process.stdout.write('${secret}'); process.stderr.write('${secret}'); process.exit(7)`,
+      ]);
+    } catch (error) {
+      failure = error;
+    }
+    expect(failure).toBeInstanceOf(Error);
+    expect(String(failure)).toContain("failed");
+    expect(String(failure)).not.toContain(secret);
+    await expect(runCommand(path.join(directory, "missing-executable"), [])).rejects.toThrow();
   });
 
   it("requires the complete explicit release identity and rejects conflicting credentials before any command", async () => {
@@ -285,6 +364,14 @@ describe("macOS signing preparation", () => {
     await writeFile(path.join(app, "Contents/resource.txt"), "changed");
     await expect(executeRelease(config, { run, env: {} })).rejects.toThrow(/inventory differs/);
     await writeFile(path.join(app, "Contents/resource.txt"), "reviewed resource");
+    const binary = path.join(app, machos[0].path);
+    await writeFile(binary, Buffer.from("cffaedfe0c000001ff", "hex"));
+    await expect(executeRelease(config, { run, env: {} })).rejects.toThrow(/inventory differs/);
+    await writeFile(binary, Buffer.from("cffaedfe0c000001", "hex"));
+    const executable = path.join(app, executableResources[0]);
+    await writeFile(executable, "changed executable resource\n");
+    await expect(executeRelease(config, { run, env: {} })).rejects.toThrow(/inventory differs/);
+    await writeFile(executable, "fixture executable resource\n");
     const extra = path.join(app, "Contents", "unknown");
     await writeFile(extra, Buffer.from("cffaedfe0c000001", "hex"));
     await expect(planRelease(app)).rejects.toThrow(/Unaccounted Mach-O/);
@@ -294,7 +381,25 @@ describe("macOS signing preparation", () => {
     await rm(extra);
     await symlink("/tmp", extra);
     await expect(planRelease(app)).rejects.toThrow(/Absolute symlink/);
+    await rm(extra);
+    await symlink("../..", extra);
+    await expect(planRelease(app)).rejects.toThrow(/Symlink escapes bundle/);
+    await rm(extra);
+    await link(executable, extra);
+    await expect(planRelease(app)).rejects.toThrow(/Hard-linked file/);
     expect(run).not.toHaveBeenCalled();
+  });
+
+  it("blocks an invalid Claude signature before identity, keychain or notarisation access", async () => {
+    const { config, directory } = await fixture();
+    config.notaryKeychain = path.join(directory, "nonexistent-keychain");
+    const { run, calls } = commandFixture({ vendor: "invalid" });
+    await expect(executeRelease(config, { run, env: {} })).rejects.toThrow(/Claude SDK executable/);
+    expect(
+      calls.some(({ command }) => command.endsWith("/security") || command.endsWith("/xcrun")),
+    ).toBe(false);
+    expect(calls.some(({ args }) => args.includes("--force"))).toBe(false);
+    await expect(readFile(config.output)).rejects.toMatchObject({ code: "ENOENT" });
   });
 
   it("never replaces an existing installer", async () => {
@@ -380,10 +485,13 @@ describe("macOS signing preparation", () => {
     ["notary rejected", { notary: "Invalid" }],
     ["notary pending", { notary: "In Progress" }],
     ["notary malformed", { notary: "malformed" }],
+    ["notary missing status", { notary: "missing-status" }],
+    ["notary missing ID", { notary: "missing-id" }],
     ["DMG notary rejected", { notary: "Invalid", notaryNumber: 2 }],
     ["notary log warning", { notaryLog: "warning" }],
     ["malformed notary log", { notaryLog: "malformed" }],
-    ["staple failure", { stapler: true }],
+    ["staple command failure", { stapler: "staple" }],
+    ["staple validation failure", { stapler: "validate" }],
     ["Gatekeeper rejection", { gatekeeper: true }],
   ] as const)("fails closed on %s", async (_label, failure) => {
     const { config } = await fixture();
@@ -396,4 +504,14 @@ describe("macOS signing preparation", () => {
       true,
     );
   });
+
+  it.each(["ditto", "codesign", "plutil", "security", "xcrun", "hdiutil", "spctl"])(
+    "does not produce an installer when %s fails",
+    async (command) => {
+      const { config } = await fixture();
+      const { run } = commandFixture({ command });
+      await expect(executeRelease(config, { run, env: {} })).rejects.toThrow();
+      await expect(readFile(config.output)).rejects.toMatchObject({ code: "ENOENT" });
+    },
+  );
 });
