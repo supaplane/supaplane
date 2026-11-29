@@ -800,8 +800,9 @@ export class Passenger implements ActionHost {
     const bits: string[] = [];
     for (const a of arms) {
       bits.push(`<path d="M${ptStr(a.S)}L${ptStr(a.E)}L${ptStr(a.H)}"/>`);
-      for (const q of [a.S, a.E, a.H])
+      for (const q of [a.S, a.E, a.H]) {
         bits.push(`<circle cx="${fmt(q[0])}" cy="${fmt(q[1])}" r="2.6"/>`);
+      }
     }
     for (const [h, ft] of legs) {
       bits.push(`<path d="M${ptStr(h)}L${ptStr(ft)}"/>`);
@@ -810,8 +811,9 @@ export class Passenger implements ActionHost {
     }
     const spine: Pt[] = [0, 0.25, 0.5, 0.75, 1].map((u) => D(0, -p.h * u));
     bits.push(`<path class="spine" d="M${spine.map(ptStr).join("L")}"/>`);
-    for (const q of spine)
+    for (const q of spine) {
       bits.push(`<rect x="${fmt(q[0] - 2.5)}" y="${fmt(q[1] - 2.5)}" width="5" height="5"/>`);
+    }
     this.rest.forEach((q, i) => {
       if (i % 4 === 0) {
         const r = D(q[0], q[1]);

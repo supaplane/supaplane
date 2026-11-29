@@ -12,6 +12,7 @@
     "no-console": "allow",
     "no-unused-vars": "error",
     "no-ternary": "off",
+    "curly": ["warn", "multi-line"],
     "func-style": ["warn", "declaration", { "allowArrowFunctions": true }],
     "no-use-before-define": ["warn", { "functions": false }],
     "typescript/explicit-member-accessibility": ["warn", { "accessibility": "no-public" }],

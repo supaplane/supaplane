@@ -255,8 +255,9 @@ for (const k of Object.keys(PRESETS) as PresetName[]) {
   $<HTMLSelectElement>("#turnShape").add(new Option(k[0]!.toUpperCase() + k.slice(1), k));
 }
 $<HTMLSelectElement>("#turnShape").add(new Option("Custom from lab", "custom"));
-for (const a of ARM_LENGTHS)
+for (const a of ARM_LENGTHS) {
   $<HTMLSelectElement>("#turnArms").add(new Option(a.label, String(a.armK)));
+}
 $<HTMLSelectElement>("#turnArms").add(new Option("Custom from lab", "custom"));
 $<HTMLSelectElement>("#turnArms").value = String(turnParams.armK);
 $<HTMLSelectElement>("#turnShape").onchange = (e) => {
@@ -720,8 +721,9 @@ $<HTMLButtonElement>("#sheetDownload").onclick = () => {
 for (const b of $$<HTMLButtonElement>("[data-download]")) {
   b.onclick = () => {
     const s = Stage.all.find((x) => x.svg.id === b.dataset["download"]);
-    if (s)
+    if (s) {
       save(s.serialize(), `supaplane-${(b.dataset["download"] ?? "").replace("Stage", "")}.svg`);
+    }
   };
 }
 const stagesIn = (el: Element): Stage[] => Stage.all.filter((s) => el.contains(s.svg));
@@ -739,8 +741,9 @@ for (const t of $$<HTMLInputElement>(".grainToggle")) {
   t.onchange = apply;
   apply();
 }
-for (const [id, p] of Object.entries(PALETTES))
+for (const [id, p] of Object.entries(PALETTES)) {
   $<HTMLSelectElement>("#palette").add(new Option(p.label, id));
+}
 $<HTMLSelectElement>("#palette").value = palette;
 $<HTMLSelectElement>("#palette").onchange = (e) => {
   palette = (e.target as HTMLSelectElement).value;
