@@ -32,6 +32,38 @@ function lintFixture(filename: string, source: string) {
 
 describe("lint policy", () => {
   it.each([
+    ["declarations", "export function connect() { return true; }\n"],
+    ["async declarations", "export async function connect() { return true; }\n"],
+    [
+      "nested declarations",
+      "export function connect() { return ready(); function ready() { return true; } }\n",
+    ],
+    ["arrow functions", "export const connect = () => true;\n"],
+    ["async arrow functions", "export const connect = async () => true;\n"],
+    [
+      "callbacks",
+      "export const statuses = [true].map(function (connected) { return connected; });\n",
+    ],
+    ["methods", "export const client = { connect() { return true; } };\n"],
+  ])("allows function style for %s", (_kind, source) => {
+    const result = lintFixture("packages/client/src/entry.ts", source);
+    expect(result.status).toBe(0);
+    expect(result.diagnostics.map(({ code }) => code)).not.toContain("eslint(func-style)");
+  });
+
+  it.each([
+    ["anonymous expressions", "export const connect = function () { return true; };\n"],
+    ["named expressions", "export const connect = function ready() { return true; };\n"],
+    ["async expressions", "export const connect = async function () { return true; };\n"],
+  ])("keeps function style warnings for %s", (_kind, source) => {
+    const result = lintFixture("packages/client/src/entry.ts", source);
+    expect(result.status).toBe(0);
+    expect(result.diagnostics).toContainEqual(
+      expect.objectContaining({ code: "eslint(func-style)", severity: "warning" }),
+    );
+  });
+
+  it.each([
     ["top-level calls", "export const result = connect();\nfunction connect() { return true; }\n"],
     [
       "nested helpers",
