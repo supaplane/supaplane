@@ -44,6 +44,9 @@ Thumbs.db
 coverage/
 .nyc_output/
 
+# Local proof artefacts
+.tmp/
+
 # Mise
 .mise.local.toml
 
