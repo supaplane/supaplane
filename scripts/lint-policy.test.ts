@@ -239,6 +239,50 @@ describe("lint policy", () => {
   });
 
   it.each([
+    [
+      "early return",
+      "export function connect(ready: boolean) { if (ready) return true; return false; }\n",
+    ],
+    [
+      "if and else",
+      "export function connect(ready: boolean) { if (ready) return true; else return false; }\n",
+    ],
+    [
+      "for of",
+      "export function apply(items: number[]) { for (const item of items) applyOne(item); }\n",
+    ],
+    [
+      "while",
+      "export function drain(remaining: number) { while (remaining > 0) remaining -= 1; return remaining; }\n",
+    ],
+    [
+      "nested if",
+      "export function connect(ready: boolean) { if (ready) if (ready) return true; return false; }\n",
+    ],
+  ])("allows a single-line body for %s", (_kind, source) => {
+    const result = lintFixture("packages/server/src/entry.ts", source);
+    expect(result.status).toBe(0);
+    expect(result.diagnostics.map(({ code }) => code)).not.toContain("eslint(curly)");
+  });
+
+  it.each([
+    [
+      "if",
+      "export function connect(ready: boolean) {\n  if (ready)\n    return true;\n  return false;\n}\n",
+    ],
+    [
+      "for of",
+      "export function apply(items: number[]) {\n  for (const item of items)\n    applyOne(item);\n}\n",
+    ],
+  ])("keeps multi-line body warnings for %s", (_kind, source) => {
+    const result = lintFixture("packages/server/src/entry.ts", source);
+    expect(result.status).toBe(0);
+    expect(result.diagnostics).toContainEqual(
+      expect.objectContaining({ code: "eslint(curly)", severity: "warning" }),
+    );
+  });
+
+  it.each([
     ["values", 'export const sessionId = "session";\nexport const providerId = "claude";\n'],
     ["functions", "export function connect() {}\nexport function disconnect() {}\n"],
     ["types", "export type SessionId = string;\nexport type ProviderId = string;\n"],
