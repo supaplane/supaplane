@@ -23,6 +23,7 @@
     "import/no-named-export": "off",
     "import/group-exports": "off",
     "sort-keys": "off",
+    "vitest/require-test-timeout": "off",
     "vitest/require-to-throw-message": "off",
     "vitest/require-hook": "off"
   },
