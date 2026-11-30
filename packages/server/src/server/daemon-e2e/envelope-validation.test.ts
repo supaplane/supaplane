@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { ServerEnvelopeSchema, SUPAPLANE_PROTOCOL_VERSION } from "@echohello/protocol";
+import { SupaplaneClient } from "@echohello/client";
 import pino from "pino";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { WebSocket } from "ws";
@@ -123,7 +124,7 @@ describe("daemon e2e: envelope validation", () => {
   });
 });
 
-it("sends a server error envelope before closing a rejected handshake", async () => {
+it("sends and surfaces an unauthorised handshake error across the WebSocket", async () => {
   const httpServer = createServer();
   const wsServer = new SupaplaneWebsocketServer({
     httpServer,
@@ -153,6 +154,24 @@ it("sends a server error envelope before closing a rejected handshake", async ()
       { type: "error", code: "unauthorized", message: "Unauthorized" },
     ]);
     expect(close).toEqual({ code: 1008, reason: "Unauthorized" });
+
+    const supaplaneClient = new SupaplaneClient({
+      endpoint: `ws://127.0.0.1:${port}`,
+      clientId: HELLO.clientId,
+      clientType: HELLO.clientType,
+      authToken: "invalid-test-token",
+      reconnect: true,
+      maxReconnectAttempts: 1,
+    });
+    try {
+      await expect(supaplaneClient.connect()).rejects.toMatchObject({
+        code: "unauthorized",
+        message: "Unauthorized",
+      });
+      expect(supaplaneClient.helloAck).toBeNull();
+    } finally {
+      supaplaneClient.close();
+    }
     expect(wsServer.sessions.size).toBe(0);
   } finally {
     socket?.terminate();
