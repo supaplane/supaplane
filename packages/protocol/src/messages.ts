@@ -294,12 +294,19 @@ export type ClientCommand = z.infer<typeof ClientCommandSchema>;
 
 /**
  * Generic request/response envelope. Used for one-shot RPCs initiated by the client.
+ *
+ * Strict on purpose. This is the only frame in the protocol without a
+ * discriminator, so an unknown top-level key is how a mistyped or spoofed
+ * `kind` would otherwise slip through the union in `EnvelopeSchema` and be
+ * silently dropped. `args` is the extension point for call-specific payload.
  */
-export const RpcRequestSchema = z.object({
-  rpc: z.string().min(1),
-  requestId: z.string().min(1),
-  args: z.unknown().optional(),
-});
+export const RpcRequestSchema = z
+  .object({
+    rpc: z.string().min(1),
+    requestId: z.string().min(1),
+    args: z.unknown().optional(),
+  })
+  .strict();
 export type RpcRequest = z.infer<typeof RpcRequestSchema>;
 
 export const RpcResponseSchema = z.object({
@@ -325,13 +332,21 @@ export const ServerEnvelopeSchema = z.union([
   z.object({ event: ServerEventSchema }),
 ]);
 
-/** Wire envelope that wraps either an RPC or a one-way command. */
+/**
+ * Wire envelope that wraps either an RPC or a one-way command.
+ *
+ * The discriminated variants come first because a Zod union returns the first
+ * member that parses. `RpcRequestSchema` carries no discriminator and matches
+ * on `rpc` plus `requestId` alone, so it has to come last or it swallows every
+ * other frame that carries those two fields, including the daemon's own
+ * `rpc_response`.
+ */
 export const EnvelopeSchema = z.union([
-  RpcRequestSchema,
+  HelloMessageSchema,
+  HelloAckMessageSchema,
   RpcResponseSchema,
   z.object({ cmd: ClientCommandSchema }),
   z.object({ event: ServerEventSchema }),
-  HelloMessageSchema,
-  HelloAckMessageSchema,
+  RpcRequestSchema,
 ]);
 export type Envelope = z.infer<typeof EnvelopeSchema>;

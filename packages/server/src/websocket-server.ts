@@ -186,6 +186,8 @@ export class SupaplaneWebsocketServer {
           this.#onCommand?.(cmd, session);
           return;
         }
+        // The `kind` discriminator marks a frame the daemon owns, so a
+        // client-sent `rpc_response` never reaches the RPC path.
         if ("rpc" in envelope && !("kind" in envelope) && this.#onRpc) {
           void this.#onRpc(envelope, session)
             .then((response) => this.sendTo(socket, response))
