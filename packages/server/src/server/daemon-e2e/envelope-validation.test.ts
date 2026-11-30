@@ -1,13 +1,17 @@
+import { once } from "node:events";
 import { mkdtemp } from "node:fs/promises";
+import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { SUPAPLANE_PROTOCOL_VERSION } from "@echohello/protocol";
+import { ServerEnvelopeSchema, SUPAPLANE_PROTOCOL_VERSION } from "@echohello/protocol";
+import pino from "pino";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { WebSocket } from "ws";
 
 import { startDaemon, type DaemonHandle } from "../../daemon.js";
+import { SupaplaneWebsocketServer } from "../../websocket-server.js";
 
 interface Frame {
   kind?: string;
@@ -117,4 +121,42 @@ describe("daemon e2e: envelope validation", () => {
     );
     await expectSilence((frame) => frame.requestId === "req-echo");
   });
+});
+
+it("sends a server error envelope before closing a rejected handshake", async () => {
+  const httpServer = createServer();
+  const wsServer = new SupaplaneWebsocketServer({
+    httpServer,
+    logger: pino({ level: "silent" }),
+    identity: { serverId: "srv_test", publicKeyB64: "", publicKeyFingerprint: "" },
+    authToken: "envelope-test-token",
+    serverVersion: "0.0.0",
+  });
+  let socket: WebSocket | undefined;
+  try {
+    httpServer.listen(0, "127.0.0.1");
+    await once(httpServer, "listening");
+    const { port } = httpServer.address() as AddressInfo;
+    const client = new WebSocket(`ws://127.0.0.1:${port}`);
+    socket = client;
+    const frames: string[] = [];
+    const close = await new Promise<{ code: number; reason: string }>((resolve, reject) => {
+      client.on("message", (data) => frames.push(data.toString()));
+      client.once("error", reject);
+      client.once("close", (code, reason) => resolve({ code, reason: reason.toString() }));
+      client.once("open", () => {
+        client.send(JSON.stringify({ ...HELLO, authToken: "invalid-test-token" }));
+      });
+    });
+
+    expect(frames.map((frame) => ServerEnvelopeSchema.parse(JSON.parse(frame)))).toEqual([
+      { type: "error", code: "unauthorized", message: "Unauthorized" },
+    ]);
+    expect(close).toEqual({ code: 1008, reason: "Unauthorized" });
+    expect(wsServer.sessions.size).toBe(0);
+  } finally {
+    socket?.terminate();
+    // Bun 1.3.14 can miss the HTTP close callback after a server-initiated WebSocket close.
+    httpServer.close();
+  }
 });

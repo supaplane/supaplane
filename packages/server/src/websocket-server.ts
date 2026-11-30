@@ -10,6 +10,7 @@ import {
   type HelloAckMessage,
   type RpcRequest,
   type RpcResponse,
+  type ServerEnvelope,
   type ServerEvent,
 } from "@echohello/protocol";
 
@@ -106,8 +107,8 @@ export class SupaplaneWebsocketServer {
     }
   }
 
-  /** Send a one-way command to a specific session (used by the daemon to drive RPC replies). */
-  sendTo(socket: WebSocket, payload: Record<string, unknown>): void {
+  /** Send a server envelope to a specific socket. */
+  sendTo(socket: WebSocket, payload: ServerEnvelope): void {
     if (socket.readyState !== socket.OPEN) return;
     socket.send(JSON.stringify(payload));
   }
@@ -131,14 +132,9 @@ export class SupaplaneWebsocketServer {
             ...(this.#authToken ? { authToken: this.#authToken } : {}),
           });
           if (!result.ok || !result.reply) {
-            socket.send(
-              JSON.stringify({
-                type: "error",
-                code: "unauthorized",
-                message: result.error ?? "Handshake failed",
-              }),
-            );
-            socket.close(1008, result.error ?? "Handshake failed");
+            const message = result.error ?? "Handshake failed";
+            this.sendTo(socket, { type: "error", code: "unauthorized", message });
+            socket.close(1008, message);
             return;
           }
           const ack = result.reply as unknown as HelloAckMessage;

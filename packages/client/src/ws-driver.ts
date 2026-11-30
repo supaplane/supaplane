@@ -5,6 +5,7 @@ import {
   type Envelope,
   type HelloAckMessage,
   HelloMessageSchema,
+  type ServerEnvelope,
   ServerEnvelopeSchema,
   SupaplaneError,
   type ServerEvent,
@@ -79,7 +80,7 @@ export class WsDriver {
       ws.send(JSON.stringify(hello));
     });
     ws.addEventListener("message", (evt) => {
-      let envelope: Envelope;
+      let envelope: ServerEnvelope;
       try {
         const data =
           typeof evt.data === "string"
@@ -91,6 +92,10 @@ export class WsDriver {
           "error",
           new SupaplaneError({ code: "bad_request", message: "Invalid server envelope", cause }),
         );
+        return;
+      }
+      if ("type" in envelope && envelope.type === "error") {
+        this.#emit("error", new SupaplaneError(envelope));
         return;
       }
       this.#onEnvelope?.(envelope);

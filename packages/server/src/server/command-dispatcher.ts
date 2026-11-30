@@ -3,6 +3,7 @@ import {
   AgentError,
   SupaplaneError,
   type ClientCommand,
+  type ErrorCode,
   type ServerEvent,
 } from "@echohello/protocol";
 
@@ -13,7 +14,7 @@ import type { WorktreeService } from "./worktree-service.js";
 export interface CommandContext {
   clientId: string;
   /** Report an error back to the originating socket (no ack frames exist for one-way commands). */
-  sendError: (error: { code: string; message: string }) => void;
+  sendError: (error: { code: ErrorCode; message: string }) => void;
 }
 
 export interface CommandDispatcherOptions {
