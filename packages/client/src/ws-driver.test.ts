@@ -370,6 +370,7 @@ describe("Client RPC contract", () => {
 });
 
 describe("WebSocket handshake retries", () => {
+  const rejection = { type: "error", code: "unauthorized", message: "Unauthorized" };
   const originalWebSocket = globalThis.WebSocket;
   let driver: WsDriver;
   let scheduled: { callback: () => void; delayMs: number }[];
@@ -492,6 +493,60 @@ describe("WebSocket handshake retries", () => {
     expect(TestWebSocket.instances).toHaveLength(1);
     expect(scheduled).toEqual([]);
     expect(onExhausted).not.toHaveBeenCalled();
+  });
+
+  it.each([true, false])(
+    "rejects connect immediately on a daemon hello rejection (reconnect=%s)",
+    async (reconnect) => {
+      const client = new SupaplaneClient({
+        endpoint: "ws://127.0.0.1:17687/ws",
+        clientId: "test-client",
+        clientType: "web",
+        reconnect,
+      });
+      const onError = vi.fn<SupaplaneClientListener<"error">>();
+      client.on("error", onError);
+      try {
+        const connection = client.connect();
+        socket().open();
+        socket().receive(JSON.stringify(rejection));
+
+        const settled = Promise.race([connection, Promise.resolve("pending")]);
+        await expect(settled).rejects.toBeInstanceOf(SupaplaneError);
+        await expect(settled).rejects.toMatchObject({
+          code: rejection.code,
+          message: rejection.message,
+        });
+        expect(onError).toHaveBeenCalledTimes(1);
+
+        socket().close(1008, rejection.message);
+        expect(scheduled).toEqual([]);
+        expect(TestWebSocket.instances).toHaveLength(1);
+      } finally {
+        client.close();
+      }
+    },
+  );
+
+  it("keeps retrying after an error received on an acknowledged socket", () => {
+    const onError = vi.fn<SupaplaneClientListener<"error">>();
+    driver.on("error", onError);
+    driver.connect();
+    socket().open();
+    socket().receive(JSON.stringify(helloAck));
+    socket().receive(JSON.stringify(rejection));
+    socket().close();
+
+    expect(onError).toHaveBeenCalledTimes(1);
+    expect(scheduled.map((task) => task.delayMs)).toEqual([100]);
+
+    retry();
+    socket().open();
+    socket().receive(JSON.stringify(rejection));
+    socket().close(1008, rejection.message);
+
+    expect(onError).toHaveBeenCalledTimes(2);
+    expect(scheduled).toEqual([]);
   });
 
   it.each([0, 2])("rejects a pending client connection after %i retries", async (attempts) => {

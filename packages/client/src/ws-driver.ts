@@ -41,6 +41,7 @@ export class WsDriver {
   #helloAck: HelloAckMessage | null = null;
   #disposed = false;
   #onEnvelope: ((envelope: Envelope) => void) | undefined;
+  #onHandshakeRejected: ((error: SupaplaneError) => void) | undefined;
 
   constructor(args: {
     endpoint: string;
@@ -52,6 +53,7 @@ export class WsDriver {
     maxReconnectAttempts?: number;
     reconnectBackoffMs?: number;
     onEnvelope?: (envelope: Envelope) => void;
+    onHandshakeRejected?: (error: SupaplaneError) => void;
   }) {
     this.#endpoint = args.endpoint;
     this.#clientId = args.clientId;
@@ -62,11 +64,13 @@ export class WsDriver {
     this.#maxReconnectAttempts = args.maxReconnectAttempts ?? 10;
     this.#reconnectBackoffMs = args.reconnectBackoffMs ?? 500;
     this.#onEnvelope = args.onEnvelope;
+    this.#onHandshakeRejected = args.onHandshakeRejected;
   }
 
   connect(): void {
-    if (this.#disposed) return;
+    if (this.#disposed || this.#ws) return;
     const ws = new WebSocket(this.#endpoint);
+    let acknowledged = false;
     this.#ws = ws;
     ws.addEventListener("open", () => {
       const hello = HelloMessageSchema.parse({
@@ -80,6 +84,7 @@ export class WsDriver {
       ws.send(JSON.stringify(hello));
     });
     ws.addEventListener("message", (evt) => {
+      if (this.#disposed) return;
       let envelope: ServerEnvelope;
       try {
         const data =
@@ -95,11 +100,17 @@ export class WsDriver {
         return;
       }
       if ("type" in envelope && envelope.type === "error") {
-        this.#emit("error", new SupaplaneError(envelope));
+        const error = new SupaplaneError(envelope);
+        if (!acknowledged) {
+          this.#disposed = true;
+          this.#onHandshakeRejected?.(error);
+        }
+        this.#emit("error", error);
         return;
       }
       this.#onEnvelope?.(envelope);
       if ("type" in envelope && envelope.type === "hello_ack") {
+        acknowledged = true;
         this.#attempt = 0;
         this.#helloAck = envelope;
         this.#emit("open", envelope);
@@ -113,8 +124,8 @@ export class WsDriver {
       this.#emit("error", new Error(`WebSocket error connecting to ${this.#endpoint}`));
     });
     ws.addEventListener("close", (evt) => {
-      this.#emit("close", { code: evt.code, reason: evt.reason });
       this.#ws = null;
+      this.#emit("close", { code: evt.code, reason: evt.reason });
       if (this.#disposed || !this.#reconnectEnabled) return;
       if (this.#attempt >= this.#maxReconnectAttempts) {
         this.#emit("exhausted", undefined);
