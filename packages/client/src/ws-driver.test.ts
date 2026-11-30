@@ -106,6 +106,7 @@ describe("WsDriver incoming envelopes", () => {
     ["an array", "[]"],
     ["an empty object", "{}"],
     ["an incomplete hello_ack", '{"type":"hello_ack"}'],
+    ["an error without a message", '{"type":"error","code":"unauthorized"}'],
     ["an unsupported protocol version", JSON.stringify({ ...helloAck, protocolVersion: 2 })],
     ["an invalid server event", '{"event":{"kind":"ping","ts":"invalid"}}'],
     ["an incomplete RPC response", '{"kind":"rpc_response","rpc":"test","requestId":"1"}'],
@@ -139,6 +140,23 @@ describe("WsDriver incoming envelopes", () => {
     expect(onServerEvent.mock.calls).toEqual([[event]]);
     expect(onEnvelope.mock.calls).toEqual([[{ event }]]);
     expect(onError).not.toHaveBeenCalled();
+  });
+
+  it("emits the daemon's handshake rejection code and message", () => {
+    socket.open();
+    socket.receive(
+      JSON.stringify({ type: "error", code: "unauthorized", message: "Unauthorized" }),
+    );
+
+    expect(onError).toHaveBeenCalledTimes(1);
+    expect(onError.mock.calls[0]?.[0]).toBeInstanceOf(SupaplaneError);
+    expect(onError.mock.calls[0]?.[0]).toMatchObject({
+      code: "unauthorized",
+      message: "Unauthorized",
+    });
+    expect(onEnvelope).not.toHaveBeenCalled();
+    expect(onOpen).not.toHaveBeenCalled();
+    expect(driver.helloAck).toBeNull();
   });
 
   it.each([

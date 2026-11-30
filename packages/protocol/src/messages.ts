@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { ErrorCodeSchema } from "./errors.js";
+
 /** Current wire-protocol version. Bump on breaking changes. */
 export const SUPAPLANE_PROTOCOL_VERSION = 1 as const;
 
@@ -329,8 +331,10 @@ export type RpcResponse = z.infer<typeof RpcResponseSchema>;
 export const ServerEnvelopeSchema = z.union([
   HelloAckMessageSchema,
   RpcResponseSchema,
+  z.object({ type: z.literal("error"), code: ErrorCodeSchema, message: z.string() }),
   z.object({ event: ServerEventSchema }),
 ]);
+export type ServerEnvelope = z.infer<typeof ServerEnvelopeSchema>;
 
 /**
  * Wire envelope that wraps either an RPC or a one-way command.
