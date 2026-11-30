@@ -32,6 +32,27 @@ function lintFixture(filename: string, source: string) {
 
 describe("lint policy", () => {
   it.each([
+    [
+      "synchronous tests",
+      'import { expect, it } from "vitest";\nit("ready", () => { expect(true).toBe(true); });\n',
+    ],
+    [
+      "asynchronous tests",
+      'import { expect, test } from "vitest";\ntest("ready", async () => { expect(await Promise.resolve(true)).toBe(true); });\n',
+    ],
+    [
+      "parameterised tests",
+      'import { expect, it } from "vitest";\nit.each([true, false])("ready: %s", (ready) => { expect(ready).toBe(ready); });\n',
+    ],
+  ])("allows the runner default timeout for %s", (_kind, source) => {
+    const result = lintFixture("packages/client/src/entry.test.ts", source);
+    expect(result.status).toBe(0);
+    expect(result.diagnostics.map(({ code }) => code)).not.toContain(
+      "eslint-plugin-vitest(require-test-timeout)",
+    );
+  });
+
+  it.each([
     ["declarations", "export function connect() { return true; }\n"],
     ["async declarations", "export async function connect() { return true; }\n"],
     [
