@@ -37,6 +37,7 @@ export type { SupaplaneClientOptions };
  * Lifecycle:
  *  - construct
  *  - `await connect()` resolves once `hello_ack` is received
+ *  - an explicit hello rejection rejects `connect()` and stops automatic retries
  *  - subscribe / send commands
  *  - `close()` on teardown
  */
@@ -76,6 +77,7 @@ export class SupaplaneClient {
         ? { reconnectBackoffMs: options.reconnectBackoffMs }
         : {}),
       onEnvelope: (envelope) => this.#onEnvelope(envelope),
+      onHandshakeRejected: (error) => this.#rejectConnected(error),
     });
     if (options.reconnect === false) {
       this.#driver.on("close", () => {
