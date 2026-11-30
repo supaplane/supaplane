@@ -23,7 +23,7 @@ If you need to know _why_ a decision was made, the build-research notes in the o
 ## Build / dev commands
 
 ```bash
-mise install          # node 22.23 + bun 1.3.14
+mise install          # node 22.23 + bun 1.4.5
 bun install           # install all workspaces
 bun run build         # emit cast, protocol, client, server and CLI
 bun run typecheck     # check cast, protocol, client, server, CLI and web

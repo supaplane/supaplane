@@ -58,6 +58,7 @@ jobs:
       - run: bun install --frozen-lockfile
       - run: bun run build
       - run: bun run test
+      - run: bun test packages/server/src/server/daemon-e2e/envelope-validation.test.ts
 
   build:
     name: build

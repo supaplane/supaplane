@@ -1,18 +1,14 @@
-import { once } from "node:events";
-import { mkdtemp } from "node:fs/promises";
-import { createServer } from "node:http";
+import { mkdtemp, rm } from "node:fs/promises";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { ServerEnvelopeSchema, SUPAPLANE_PROTOCOL_VERSION } from "@echohello/protocol";
 import { SupaplaneClient } from "@echohello/client";
-import pino from "pino";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { WebSocket } from "ws";
 
 import { startDaemon, type DaemonHandle } from "../../daemon.js";
-import { SupaplaneWebsocketServer } from "../../websocket-server.js";
 
 interface Frame {
   kind?: string;
@@ -124,20 +120,20 @@ describe("daemon e2e: envelope validation", () => {
   });
 });
 
-it("sends and surfaces an unauthorised handshake error across the WebSocket", async () => {
-  const httpServer = createServer();
-  const wsServer = new SupaplaneWebsocketServer({
-    httpServer,
-    logger: pino({ level: "silent" }),
-    identity: { serverId: "srv_test", publicKeyB64: "", publicKeyFingerprint: "" },
-    authToken: "envelope-test-token",
-    serverVersion: "0.0.0",
+it("sends and surfaces an unauthorised handshake error, then shuts down", async () => {
+  const supaplaneHome = await mkdtemp(join(tmpdir(), "supaplane-e2e-rejected-hello-"));
+  const daemon = await startDaemon({
+    config: {
+      listenHost: "127.0.0.1",
+      listenPort: 0,
+      logLevel: "error",
+      daemonAuthToken: "envelope-test-token",
+    },
+    supaplaneHome,
   });
   let socket: WebSocket | undefined;
   try {
-    httpServer.listen(0, "127.0.0.1");
-    await once(httpServer, "listening");
-    const { port } = httpServer.address() as AddressInfo;
+    const { port } = daemon.httpServer.address() as AddressInfo;
     const client = new WebSocket(`ws://127.0.0.1:${port}`);
     socket = client;
     const frames: string[] = [];
@@ -172,10 +168,10 @@ it("sends and surfaces an unauthorised handshake error across the WebSocket", as
     } finally {
       supaplaneClient.close();
     }
-    expect(wsServer.sessions.size).toBe(0);
+    expect(daemon.wsServer.sessions.size).toBe(0);
   } finally {
     socket?.terminate();
-    // Bun 1.3.14 can miss the HTTP close callback after a server-initiated WebSocket close.
-    httpServer.close();
+    await daemon.stop();
+    await rm(supaplaneHome, { recursive: true, force: true });
   }
 });

@@ -5,7 +5,7 @@ How to work on Supaplane day-to-day.
 ## Toolchain
 
 ```bash
-mise install      # installs node 22.23 + bun 1.3.14
+mise install      # installs node 22.23 + bun 1.4.5
 bun install       # installs all workspace deps
 ```
 
@@ -65,7 +65,7 @@ bun run test         # Vitest suite used by CI, including workflow tests
 bun run knip         # dead-code detection
 ```
 
-`bun test` invokes Bun's own test runner. It currently skips the workflow tests under `.github/`, so use `bun run test` for the full configured suite. Lefthook runs Vitest and Knip before pushes.
+`bun test` invokes Bun's own test runner. It currently skips the workflow tests under `.github/`, so use `bun run test` for the full configured suite. CI also runs the daemon envelope tests under Bun to cover runtime-specific behaviour such as WebSocket shutdown. Lefthook runs Vitest and Knip before pushes.
 
 ## Dev loops
 
