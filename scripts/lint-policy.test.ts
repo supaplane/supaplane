@@ -33,6 +33,35 @@ function lintFixture(filename: string, source: string) {
 describe("lint policy", () => {
   it.each([
     [
+      "mixed value and type imports",
+      'import { Client, type Options } from "./client.js";\nexport function connect(options: Options) { return new Client(options); }\n',
+    ],
+    [
+      "inline type-only imports",
+      'import { type Options } from "./client.js";\nexport type ClientOptions = Options;\n',
+    ],
+    [
+      "aliased inline types",
+      'import { type Options as ClientOptions } from "./client.js";\nexport type Options = ClientOptions;\n',
+    ],
+    [
+      "top-level type imports",
+      'import type { Options } from "./client.js";\nexport type ClientOptions = Options;\n',
+    ],
+    [
+      "type namespace imports",
+      'import type * as Client from "./client.js";\nexport type ClientOptions = Client.Options;\n',
+    ],
+  ])("allows type import style for %s", (_kind, source) => {
+    const result = lintFixture("packages/client/src/entry.ts", source);
+    expect(result.status).toBe(0);
+    expect(result.diagnostics.map(({ code }) => code)).not.toContain(
+      "eslint-plugin-import(consistent-type-specifier-style)",
+    );
+  });
+
+  it.each([
+    [
       "synchronous tests",
       'import { expect, it } from "vitest";\nit("ready", () => { expect(true).toBe(true); });\n',
     ],
