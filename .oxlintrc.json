@@ -61,6 +61,12 @@
       }
     },
     {
+      "files": ["packages/cast/demo/main.ts"],
+      "rules": {
+        "typescript/explicit-function-return-type": "off"
+      }
+    },
+    {
       "files": ["**/*.{test,spec}.{ts,tsx,js,jsx}"],
       "rules": {
         "vitest/require-hook": "warn"

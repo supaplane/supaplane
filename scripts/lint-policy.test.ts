@@ -31,6 +31,31 @@ function lintFixture(filename: string, source: string) {
 }
 
 describe("lint policy", () => {
+  it("allows inferred return types in the standalone Cast demo", () => {
+    const result = lintFixture(
+      "packages/cast/demo/main.ts",
+      'function formatLabel(name: string) { return name.toUpperCase(); }\nconsole.log(formatLabel("Cast"));\n',
+    );
+    expect(result.status).toBe(0);
+    expect(result.diagnostics.map(({ code }) => code)).not.toContain(
+      "typescript-eslint(explicit-function-return-type)",
+    );
+  });
+
+  it("keeps explicit return type warnings in the Cast library", () => {
+    const result = lintFixture(
+      "packages/cast/src/entry.ts",
+      'function formatLabel(name: string) { return name.toUpperCase(); }\nexport const label = formatLabel("Cast");\n',
+    );
+    expect(result.status).toBe(0);
+    expect(result.diagnostics).toContainEqual(
+      expect.objectContaining({
+        code: "typescript-eslint(explicit-function-return-type)",
+        severity: "warning",
+      }),
+    );
+  });
+
   it.each([
     [
       "comparisons",
