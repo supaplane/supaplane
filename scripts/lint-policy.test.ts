@@ -33,6 +33,32 @@ function lintFixture(filename: string, source: string) {
 describe("lint policy", () => {
   it.each([
     [
+      "builtin and package imports",
+      'import { tmpdir } from "node:os";\nimport { join } from "node:path";\n\nimport { Client, type Options } from "@echohello/client";\nexport const directory = join(tmpdir(), "client");\nexport function connect(options: Options) { return new Client(options); }\n',
+    ],
+    [
+      "side-effect and local imports",
+      'import "./bootstrap.js";\nimport { start } from "./start.js";\nimport { configure } from "./configure.js";\nexport const client = start(configure());\n',
+    ],
+  ])("allows declaration order for %s", (_kind, source) => {
+    const result = lintFixture("packages/server/src/entry.ts", source);
+    expect(result.status).toBe(0);
+    expect(result.diagnostics.map(({ code }) => code)).not.toContain("eslint(sort-imports)");
+  });
+
+  it("keeps import member order warnings", () => {
+    const result = lintFixture(
+      "packages/server/src/entry.ts",
+      'import { start, configure } from "./client.js";\nexport const client = start(configure());\n',
+    );
+    expect(result.status).toBe(0);
+    expect(result.diagnostics).toContainEqual(
+      expect.objectContaining({ code: "eslint(sort-imports)", severity: "warning" }),
+    );
+  });
+
+  it.each([
+    [
       "mixed value and type imports",
       'import { Client, type Options } from "./client.js";\nexport function connect(options: Options) { return new Client(options); }\n',
     ],
