@@ -23,6 +23,7 @@
     "import/consistent-type-specifier-style": "off",
     "import/no-named-export": "off",
     "import/group-exports": "off",
+    "import/exports-last": "off",
     "sort-keys": "off",
     "vitest/require-test-timeout": "off",
     "vitest/require-to-throw-message": "off",

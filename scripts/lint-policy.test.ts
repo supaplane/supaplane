@@ -371,6 +371,23 @@ describe("lint policy", () => {
   });
 
   it.each([
+    [
+      "types and functions",
+      'export type Options = { endpoint?: string };\nconst defaultEndpoint = "ws://localhost";\nexport function endpoint(options: Options) { return options.endpoint ?? defaultEndpoint; }\n',
+    ],
+    [
+      "classes and private helpers",
+      "export class Client { connect() { return isReady(); } }\nfunction isReady() { return true; }\n",
+    ],
+  ])("allows %s to be declared alongside private code", (_kind, source) => {
+    const result = lintFixture("entry.ts", source);
+    expect(result.status).toBe(0);
+    expect(result.diagnostics.map(({ code }) => code)).not.toContain(
+      "eslint-plugin-import(exports-last)",
+    );
+  });
+
+  it.each([
     "packages/server/src/entry.ts",
     "packages/server/src/server/entry.test.ts",
     "packages/cli/src/entry.ts",
