@@ -16,7 +16,7 @@ const policyWarnings = new Set([
 ]);
 const nodeSource = 'import path from "node:path";\nexport const root = path.resolve(String(42));\n';
 
-describe("renderer package lint", () => {
+describe("package lint", () => {
   beforeAll(() => {
     copyFileSync(
       new URL("../.oxlintrc.json", import.meta.url),
@@ -30,33 +30,57 @@ describe("renderer package lint", () => {
 
   it.each([
     {
-      renderer: "app",
+      packageName: "app",
       filename: "app/entry.tsx",
       source:
         "export function Screen() { return <div>{previewSize + 42}</div>; }\nconst previewSize = 1;\n",
       warnings: [magicNumberWarning],
     },
     {
-      renderer: "desktop",
+      packageName: "cli",
+      filename: "src/entry.ts",
+      source: nodeSource,
+      warnings: [magicNumberWarning],
+    },
+    {
+      packageName: "client",
+      filename: "src/entry.ts",
+      source: nodeSource,
+      warnings: [nodeImportWarning, magicNumberWarning],
+    },
+    {
+      packageName: "protocol",
+      filename: "src/entry.ts",
+      source: nodeSource,
+      warnings: [nodeImportWarning, magicNumberWarning],
+    },
+    {
+      packageName: "server",
+      filename: "src/entry.ts",
+      source: nodeSource,
+      warnings: [magicNumberWarning],
+    },
+    {
+      packageName: "desktop",
       filename: "src/main.ts",
       source: nodeSource,
       warnings: [magicNumberWarning],
     },
     {
-      renderer: "web",
+      packageName: "web",
       filename: "src/entry.ts",
       source: nodeSource,
       warnings: [nodeImportWarning, magicNumberWarning],
     },
   ])(
-    "applies the root policy when running $renderer lint",
-    ({ renderer, filename, source, warnings }) => {
-      const packageDir = join(fixtureRoot, "packages", renderer);
+    "applies the root policy when running $packageName lint",
+    ({ packageName, filename, source, warnings }) => {
+      const packageDir = join(fixtureRoot, "packages", packageName);
       const fixturePath = join(packageDir, filename);
       mkdirSync(dirname(fixturePath), { recursive: true });
       writeFileSync(fixturePath, source);
       copyFileSync(
-        new URL(`../packages/${renderer}/package.json`, import.meta.url),
+        new URL(`../packages/${packageName}/package.json`, import.meta.url),
         join(packageDir, "package.json"),
       );
 
