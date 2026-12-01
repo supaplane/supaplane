@@ -28,7 +28,7 @@
     "typecheck": "tsgo -p tsconfig.typecheck.json --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "lint": "oxlint src --config ../../oxlint.jsonc"
+    "lint": "cd ../.. && oxlint packages/server/src"
   },
   "dependencies": {
     "@agentclientprotocol/sdk": "^1.3.0",
