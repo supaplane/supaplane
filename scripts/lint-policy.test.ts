@@ -33,6 +33,34 @@ function lintFixture(filename: string, source: string) {
 describe("lint policy", () => {
   it.each([
     [
+      "comparisons",
+      "export function isMissing(value: string | undefined): boolean { return value === undefined; }\n",
+    ],
+    [
+      "optional return values",
+      "export function findLabel(labels: readonly string[]): string | undefined { return labels.length > 0 ? labels[0] : undefined; }\n",
+    ],
+  ])("allows explicit undefined in %s", (_kind, source) => {
+    const result = lintFixture("packages/server/src/entry.ts", source);
+    expect(result.status).toBe(0);
+    expect(result.diagnostics.map(({ code }) => code)).not.toContain("eslint(no-undefined)");
+  });
+
+  it.each([
+    [
+      "shadowing undefined",
+      "export function isMissing(undefined: string): boolean { return undefined.length === 0; }\n",
+      "eslint(no-shadow-restricted-names)",
+    ],
+    ["assigning to global undefined", "export {};\nundefined = 1;\n", "eslint(no-global-assign)"],
+  ])("rejects %s", (_kind, source, code) => {
+    const result = lintFixture("packages/server/src/entry.ts", source);
+    expect(result.status).toBe(1);
+    expect(result.diagnostics).toContainEqual(expect.objectContaining({ code, severity: "error" }));
+  });
+
+  it.each([
+    [
       "builtin and package imports",
       'import { tmpdir } from "node:os";\nimport { join } from "node:path";\n\nimport { Client, type Options } from "@echohello/client";\nexport const directory = join(tmpdir(), "client");\nexport function connect(options: Options) { return new Client(options); }\n',
     ],
