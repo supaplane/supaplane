@@ -710,6 +710,17 @@ describe("lint policy", () => {
     );
   });
 
+  it("allows explicit Vitest API imports", () => {
+    const result = lintFixture(
+      "packages/server/src/entry.test.ts",
+      'import { describe, expect, it } from "vitest";\ndescribe("entry", () => { it("works", () => { expect(true).toBe(true); }); });\n',
+    );
+    expect(result.status).toBe(0);
+    expect(result.diagnostics.map(({ code }) => code)).not.toContain(
+      "eslint-plugin-vitest(no-importing-vitest-globals)",
+    );
+  });
+
   it("rejects focused tests", () => {
     const result = lintFixture(
       "focused.test.ts",

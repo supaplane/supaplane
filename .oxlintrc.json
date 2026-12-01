@@ -28,6 +28,7 @@
     "import/exports-last": "off",
     "sort-keys": "off",
     "sort-imports": ["warn", { "ignoreDeclarationSort": true }],
+    "vitest/no-importing-vitest-globals": "off",
     "vitest/require-test-timeout": "off",
     "vitest/require-to-throw-message": "off",
     "vitest/require-hook": "off"
