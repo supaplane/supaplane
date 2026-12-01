@@ -496,6 +496,28 @@ describe("lint policy", () => {
     },
   );
 
+  it.each([
+    ["zero", "export function isFirst(index: number) { return index === 0; }\n"],
+    ["one", "export function next(index: number) { return index + 1; }\n"],
+    ["two", "export function half(value: number) { return value / 2; }\n"],
+    ["negative one", "export function last(items: string[]) { return items[items.length - 1]; }\n"],
+  ])("allows the trivial numeric literal %s", (_kind, source) => {
+    const result = lintFixture("packages/server/src/entry.ts", source);
+    expect(result.status).toBe(0);
+    expect(result.diagnostics.map(({ code }) => code)).not.toContain("eslint(no-magic-numbers)");
+  });
+
+  it("keeps numeric literal warnings for meaningful values", () => {
+    const result = lintFixture(
+      "packages/server/src/entry.ts",
+      "export function closeSocket(code: number = 1008) { return code; }\n",
+    );
+    expect(result.status).toBe(0);
+    expect(result.diagnostics).toContainEqual(
+      expect.objectContaining({ code: "eslint(no-magic-numbers)", severity: "warning" }),
+    );
+  });
+
   it.each(["packages/cast/src/geometry.ts", "packages/cast/src/rig.test.ts"])(
     "keeps correctness errors in %s",
     (filename) => {
