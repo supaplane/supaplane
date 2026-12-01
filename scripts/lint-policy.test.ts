@@ -216,6 +216,38 @@ describe("lint policy", () => {
     );
   });
 
+  it.each(["packages/app/app/session/[id].tsx", "packages/app/src/components/Button.tsx"])(
+    "allows mobile styles declared below the component in %s",
+    (filename) => {
+      const result = lintFixture(
+        filename,
+        'import { View } from "react-native";\nexport function Screen() { return <View style={styles.container} />; }\nconst styles = { container: { flex: 1 } };\n',
+      );
+      expect(result.status).toBe(0);
+      expect(result.diagnostics.map(({ code }) => code)).not.toContain(
+        "eslint(no-use-before-define)",
+      );
+    },
+  );
+
+  it.each([
+    ["module scope", "export const result = styles;\nconst styles = {};\n"],
+    [
+      "component scope",
+      "export function Screen() { const result = styles; const styles = {}; return result; }\n",
+    ],
+    [
+      "class declarations",
+      "export function Screen() { return new Styles(); }\nclass Styles { color = 'red'; }\n",
+    ],
+  ])("keeps mobile early use warnings for %s", (_kind, source) => {
+    const result = lintFixture("packages/app/app/entry.tsx", source);
+    expect(result.status).toBe(0);
+    expect(result.diagnostics).toContainEqual(
+      expect.objectContaining({ code: "eslint(no-use-before-define)", severity: "warning" }),
+    );
+  });
+
   it.each([
     [
       "constructors",

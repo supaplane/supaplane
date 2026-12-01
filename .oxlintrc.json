@@ -34,6 +34,12 @@
   },
   "overrides": [
     {
+      "files": ["packages/app/app/**/*.tsx", "packages/app/src/components/**/*.tsx"],
+      "rules": {
+        "no-use-before-define": ["warn", { "functions": false, "variables": false }]
+      }
+    },
+    {
       "files": [
         "packages/server/**",
         "packages/cli/**",
