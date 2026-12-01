@@ -112,6 +112,31 @@ describe("lint policy", () => {
 
   it.each([
     [
+      "value imports",
+      'import { workspaceName } from "../shared.js";\nexport const name = workspaceName;\n',
+    ],
+    [
+      "type imports",
+      'import type { WorkspaceName } from "../shared.js";\nexport type Name = WorkspaceName;\n',
+    ],
+    ["re-exports", 'export { workspaceName } from "../shared.js";\n'],
+  ])("allows parent-relative %s in a workspace package", (_kind, source) => {
+    const sharedPath = join(fixtureDir, "packages/server/src/relative-imports/shared.ts");
+    mkdirSync(dirname(sharedPath), { recursive: true });
+    writeFileSync(
+      sharedPath,
+      'export type WorkspaceName = string;\nexport const workspaceName: WorkspaceName = "demo";\n',
+    );
+
+    const result = lintFixture("packages/server/src/relative-imports/nested/entry.ts", source);
+    expect(result.status).toBe(0);
+    expect(result.diagnostics.map(({ code }) => code)).not.toContain(
+      "eslint-plugin-import(no-relative-parent-imports)",
+    );
+  });
+
+  it.each([
+    [
       "mixed value and type imports",
       'import { Client, type Options } from "./client.js";\nexport function connect(options: Options) { return new Client(options); }\n',
     ],
