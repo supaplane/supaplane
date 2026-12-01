@@ -716,6 +716,20 @@ describe("lint policy", () => {
     );
   });
 
+  it.each([
+    ["packages/cli/src/commands/daemon.ts", "export function registerDaemon(): void {}\n"],
+    [
+      "packages/web/src/components/ConnectionBanner.tsx",
+      "export function ConnectionBanner() { return <div>Disconnected</div>; }\n",
+    ],
+  ])("allows a single named export in %s", (filename, source) => {
+    const result = lintFixture(filename, source);
+    expect(result.status).toBe(0);
+    expect(result.diagnostics.map(({ code }) => code)).not.toContain(
+      "eslint-plugin-import(prefer-default-export)",
+    );
+  });
+
   it("allows production module initialisation without test setup warnings", () => {
     const result = lintFixture("entry.ts", "initialise();\n");
     expect(result.status).toBe(0);
