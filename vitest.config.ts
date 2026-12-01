@@ -10,6 +10,8 @@ export default defineConfig({
       "packages/client/src/**/*.{test,spec}.{ts,tsx,js,jsx}",
       "packages/server/src/**/*.{test,spec}.{ts,tsx,js,jsx}",
       "packages/cli/src/**/*.{test,spec}.{ts,tsx,js,jsx}",
+      "packages/web/src/**/*.{test,spec}.{ts,tsx,js,jsx}",
+      "packages/app/src/**/*.{test,spec}.{ts,tsx,js,jsx}",
     ],
     exclude: ["**/dist/**", "**/node_modules/**"],
     setupFiles: ["./vitest.setup.ts"],

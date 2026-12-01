@@ -7,7 +7,7 @@ Supaplane is a local-first, multi-surface coding-agent workbench. A single super
 The architectural decisions are documented in `docs/` — read them before making non-trivial changes:
 
 - `docs/architecture.md` — overall architecture, package boundaries, build order
-- `BRAND.md` - landed brand guidance. The Fold spec (`docs/design.md`) and tokens (`docs/fold-tokens.css`) are pending in [PR #19](https://github.com/supaplane/supaplane/pull/19), not yet on main.
+- `BRAND.md` - brand guidance. See `docs/design.md` for the Fold spec and `docs/fold-tokens.css` for its tokens.
 - `docs/onboarding-relay.md` — pairing, relay, settings sync model
 - `docs/providers.md` — agent runtime integrations (OpenCode, Claude Code, Cursor, MCP)
 

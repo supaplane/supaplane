@@ -2,7 +2,7 @@
 
 Public-facing brand assets for [Supaplane](https://github.com/supaplane/supaplane) — the local-first, multi-surface coding-agent workbench. This directory is the source of truth for how the project presents itself outside the codebase: in the GitHub repo header, on the website, in docs, on social media, and in app store listings.
 
-The **in-app** visual system (the Fold design language, surface tokens, motion timings) lives separately in [`docs/design.md`](../docs/design.md) and [`docs/fold-tokens.css`](../docs/fold-tokens.css). When the two overlap — for example the colour palette or iconography — the brand layer is the public-facing abstraction, and the design system layer is the implementation inside the renderers.
+The **in-app** visual system (the Fold design language, surface tokens, motion timings) lives separately in [`docs/design.md`](docs/design.md) and [`docs/fold-tokens.css`](docs/fold-tokens.css). When the two overlap — for example the colour palette or iconography — the brand layer is the public-facing abstraction, and the design system layer is the implementation inside the renderers.
 
 ![Cover overview](cover/cover-overview.png)
 
@@ -55,7 +55,7 @@ Reserve a margin equal to **one half of the mark's bounding-box width** on every
 
 ## Cover lockup
 
-The cover lockup is the canonical wordmark + mark combination used in the GitHub repo header, README hero, and the public website. The lockup uses the dark mark on a Paper 100 background by default; the wordmark is set in the typeface chosen by the design system (see [`docs/design.md`](../docs/design.md)).
+The cover lockup is the canonical wordmark + mark combination used in the GitHub repo header, README hero, and the public website. The lockup uses the dark mark on a Paper 100 background by default; the wordmark is set in the typeface chosen by the design system (see [`docs/design.md`](docs/design.md)).
 
 The lockup uses a centred mark above a wordmark and a one-line surface-metadata strip beneath. The layout proportions are:
 
@@ -82,7 +82,7 @@ The brand ships four named palettes, each pairing a base surface with a compleme
 | **Crash**     | Emerald 950                 | Amber 400 accent | Status / launch announcements — limited use                        |
 | **Fly**       | Sky 400                     | Cream accent     | Promotional / feature reveals — limited use                        |
 
-The semantic palette underneath is shared with the in-app design system. See [`docs/design.md`](../docs/design.md) for the canonical token names once it lands.
+The semantic palette underneath is shared with the in-app design system. See [`docs/design.md`](docs/design.md) for the canonical token names.
 
 ## Colour tokens
 
@@ -127,4 +127,4 @@ See [`../AGENTS.md`](../AGENTS.md) for tone rules inside the repo. The same rule
 
 - [`../AGENTS.md`](../AGENTS.md) — repo operating manual
 - [`../docs/architecture.md`](../docs/architecture.md) — Supaplane architecture
-- [`../docs/design.md`](../docs/design.md) — in-app Fold design system (when it lands)
+- [`docs/design.md`](docs/design.md) - in-app Fold design system

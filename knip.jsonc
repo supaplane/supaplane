@@ -31,7 +31,10 @@
       // This scaffold has no update client, updates URL or runtimeVersion (#21).
       "ignoreDependencies": ["expo-updates"],
     },
-    ".": {},
+    ".": {
+      // The static mascot preview pages load this script through HTML.
+      "entry": ["docs/mascots/landing/pages/fleet.js"],
+    },
   },
   "ignoreBinaries": ["mise"],
   "ignoreExportsUsedInFile": true,

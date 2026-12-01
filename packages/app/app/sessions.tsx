@@ -114,11 +114,11 @@ function labelForSession(session: SessionState): string {
 function FreshnessPill({ freshness }: { freshness: WorkspaceState["freshness"] }) {
   const palette =
     freshness === "active"
-      ? { bg: "#0e2a22", fg: colors.success }
+      ? { bg: colors.surfaceSuccess, fg: colors.success }
       : freshness === "blocked"
-        ? { bg: "#2a2010", fg: colors.warning }
+        ? { bg: colors.surfaceWarning, fg: colors.warning }
         : freshness === "done"
-          ? { bg: "#10202e", fg: colors.info }
+          ? { bg: colors.surfaceRaised, fg: colors.textSecondary }
           : { bg: colors.surfaceRaised, fg: colors.textMuted };
   return (
     <View style={[styles.pill, { backgroundColor: palette.bg }]}>
