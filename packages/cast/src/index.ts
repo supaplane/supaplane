@@ -34,6 +34,8 @@ export {
   PROPS,
   HATS,
   NAMES,
+  ARM_LENGTHS,
+  VIEWS,
   rng,
   randomParams,
   describe,
@@ -71,6 +73,7 @@ export {
   ACTION_NAMES,
   isLoop,
   restHands,
+  handTarget,
   type Action,
   type ActionContext,
   type ActionHost,
@@ -81,9 +84,19 @@ export {
 
 export {
   Passenger,
+  HALO,
+  type View,
   type PassengerOpts,
   type Burst,
   type ArmChain,
   type Pose,
 } from "./passenger.js";
-export { Stage, clock, stepAll, startClock, type StageOpts, type Link } from "./stage.js";
+export {
+  Stage,
+  clock,
+  stepAll,
+  startClock,
+  type StageOpts,
+  type Link,
+  type OverlapMode,
+} from "./stage.js";

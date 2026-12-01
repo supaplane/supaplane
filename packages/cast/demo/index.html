@@ -11,9 +11,18 @@
     <header class="bar">
       <a class="brand" href="#family">supaplane <span>/ the cast</span></a>
       <nav>
-        <a href="#family">Family</a><a href="#variants">Variants</a><a href="#lab">Rig lab</a
-        ><a href="#parade">Parade</a><a href="#sheet">Pose sheet</a>
+        <a href="#family">Family</a><a href="#turnaround">Turnaround</a
+        ><a href="#variants">Variants</a><a href="#lab">Rig lab</a><a href="#parade">Parade</a
+        ><a href="#sheet">Pose sheet</a>
       </nav>
+      <label class="pal"
+        >Overlap
+        <select id="overlap">
+          <option value="outline">Outline</option>
+          <option value="shadow">Shadow</option>
+          <option value="none">None</option>
+        </select></label
+      >
       <label class="pal"
         >Palette
         <select id="palette"></select
@@ -51,6 +60,55 @@
         </div>
       </section>
 
+      <section id="turnaround" class="block">
+        <div class="head">
+          <h1>Every angle</h1>
+          <p>
+            The same soft shoulders and rounded arms, all the way around. Compare front,
+            three-quarter, profile and back views, or turn a passenger while they walk and wave.
+          </p>
+        </div>
+        <div class="turn-workbench">
+          <svg
+            id="turnStage"
+            class="stage"
+            viewBox="0 0 440 350"
+            role="img"
+            aria-label="Rotating passenger preview"
+          ></svg>
+          <div class="turn-controls">
+            <div class="row selects">
+              <label
+                >Passenger
+                <select id="turnShape"></select></label
+              ><label
+                >Arms
+                <select id="turnArms"></select
+              ></label>
+            </div>
+            <div class="chips" id="turnActions" aria-label="Turnaround movement"></div>
+            <label class="turn-angle"
+              >Viewing angle <output id="turnAngleValue">0°</output
+              ><input id="turnAngle" type="range" min="-180" max="180" step="1" value="0"
+            /></label>
+            <div class="chips" id="turnViews" aria-label="Choose viewing angle"></div>
+            <div class="row">
+              <button id="turnSpin" aria-pressed="true">Auto rotate</button
+              ><label><input type="checkbox" class="rigToggle" /> Show rig</label>
+            </div>
+            <div class="row">
+              <button id="turnFromLab">Use lab passenger</button
+              ><button id="turnToLab">Edit in rig lab</button>
+            </div>
+            <div class="row">
+              <button id="turnDownload">Download turnaround SVG</button
+              ><a class="clean" href="?clean=turnaround&ratio=4:3">Clean embed ↗</a>
+            </div>
+          </div>
+        </div>
+        <div class="turn-grid" id="turnGrid"></div>
+      </section>
+
       <section id="variants" class="block">
         <div class="head">
           <h1>Variants</h1>
@@ -59,6 +117,13 @@
             curvature, leg stance, arm reach, face placement, props and hats. Click a card to cycle
             its feeling; edit sends it to the rig lab.
           </p>
+        </div>
+        <div class="arm-study" id="armStudy">
+          <div class="controls top">
+            <span class="study-title">Same passenger, four arm lengths</span>
+            <div class="chips" id="armActions" aria-label="Compare arm movements"></div>
+          </div>
+          <div class="arm-grid" id="armGrid"></div>
         </div>
         <div class="controls top">
           <button id="reroll">Reroll all</button>
@@ -95,8 +160,10 @@
         <aside class="panel">
           <div class="row">
             <button id="labRandom">Randomise</button
-            ><button id="labPreset" data-i="0">Preset: tall</button>
+            ><button id="labPreset" data-i="0">Preset: classic</button>
           </div>
+          <div class="row arm-presets" id="armPresets" aria-label="Arm length presets"></div>
+          <div class="row arm-presets" id="viewPresets" aria-label="Viewing angle presets"></div>
           <div id="sliders"></div>
           <div class="row selects">
             <label

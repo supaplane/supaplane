@@ -19,7 +19,7 @@
     "typecheck": "tsgo -p tsconfig.typecheck.json --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "lint": "oxlint src --config ../../oxlint.jsonc"
+    "lint": "cd ../.. && oxlint packages/protocol/src"
   },
   "dependencies": {
     "zod": "^3.23.8"

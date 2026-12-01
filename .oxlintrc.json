@@ -11,11 +11,69 @@
   "rules": {
     "no-console": "allow",
     "no-unused-vars": "error",
+    "no-undefined": "off",
+    "no-ternary": "off",
+    "no-magic-numbers": ["warn", { "ignore": [-1, 0, 1, 2] }],
+    "curly": ["warn", "multi-line"],
+    "func-style": ["warn", "declaration", { "allowArrowFunctions": true }],
+    "no-use-before-define": ["warn", { "functions": false }],
+    "typescript/explicit-member-accessibility": ["warn", { "accessibility": "no-public" }],
     "react/react-in-jsx-scope": "off",
     "react/style-prop-object": "off",
+    "react/jsx-filename-extension": ["warn", { "extensions": [".jsx", ".tsx"] }],
     "import/no-unassigned-import": "off",
-    "vitest/require-to-throw-message": "off"
+    "import/consistent-type-specifier-style": "off",
+    "import/no-named-export": "off",
+    "import/group-exports": "off",
+    "import/exports-last": "off",
+    "sort-keys": "off",
+    "sort-imports": ["warn", { "ignoreDeclarationSort": true }],
+    "vitest/no-importing-vitest-globals": "off",
+    "vitest/require-test-timeout": "off",
+    "vitest/require-to-throw-message": "off",
+    "vitest/require-hook": "off"
   },
+  "overrides": [
+    {
+      "files": ["packages/app/app/**/*.tsx", "packages/app/src/components/**/*.tsx"],
+      "rules": {
+        "no-use-before-define": ["warn", { "functions": false, "variables": false }]
+      }
+    },
+    {
+      "files": [
+        "packages/server/**",
+        "packages/cli/**",
+        "packages/desktop/src/main.ts",
+        "scripts/**",
+        "packages/cast/vite.config.ts",
+        "packages/web/vite.config.ts",
+        "packages/app/metro.config.cjs"
+      ],
+      "rules": {
+        "import/no-nodejs-modules": "off"
+      }
+    },
+    {
+      "files": ["packages/cast/**"],
+      "rules": {
+        "id-length": "off",
+        "no-magic-numbers": "off"
+      }
+    },
+    {
+      "files": ["packages/cast/demo/main.ts"],
+      "rules": {
+        "typescript/explicit-function-return-type": "off"
+      }
+    },
+    {
+      "files": ["**/*.{test,spec}.{ts,tsx,js,jsx}"],
+      "rules": {
+        "vitest/require-hook": "warn"
+      }
+    }
+  ],
   "ignorePatterns": [
     "**/dist/**",
     "**/node_modules/**",

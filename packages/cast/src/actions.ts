@@ -1,4 +1,4 @@
-import { clamp, mix, ss, type EyeType, type MouthType, type Pt } from "./geometry.js";
+import { TAU, clamp, mix, ss, type EyeType, type MouthType, type Pt } from "./geometry.js";
 import type { PropName, RuntimeParams } from "./params.js";
 import type { Targets } from "./springs.js";
 
@@ -47,35 +47,65 @@ export interface Action {
 
 const face = (eyes: FaceState["eyes"], mouth: FaceState["mouth"]): FaceState => ({ eyes, mouth });
 
-/** Resting hand targets in body-rest units (origin body bottom centre, -y up). */
-export function restHands(p: RuntimeParams): Targets {
+/** Did `lt` cross an integer multiple of 1/`rate` during the last `dt`? Used for rhythmic bursts. */
+const ticked = (lt: number, dt: number, rate: number): boolean =>
+  Math.floor(lt * rate) !== Math.floor((lt - dt) * rate);
+
+/**
+ * Hand target for one arm, in body-rest units (origin body bottom centre, -y up). `angle` is
+ * measured from straight down and mirrored per side; `reach` is a fraction of the arm length.
+ * Very long hanging arms turn outward enough to keep their tips off the floor.
+ */
+export function handTarget(p: RuntimeParams, side: number, angle: number, reach = 0.96): Targets {
   const [sx, sy] = p._sh;
-  const L = p._armL * 0.96;
-  const a = 0.5;
-  const r: Targets = {
-    lhx: -sx - Math.sin(a) * L,
-    lhy: sy + Math.cos(a) * L,
-    rhx: sx + Math.sin(a) * L,
-    rhy: sy + Math.cos(a) * L,
-  };
-  // a suitcase hand reaches out and down to the handle, like the source art
+  const L = p._armL * reach;
+  const drop = Math.min(Math.cos(angle) * L, -sy + p.legLen - p.armW / 2 - 7);
+  const outward = Math.sign(Math.sin(angle)) * Math.sqrt(Math.max(0, L * L - drop * drop));
+  const k = side < 0 ? "l" : "r";
+  return { [k + "hx"]: side * (sx + outward), [k + "hy"]: sy + drop };
+}
+
+/** Resting hands: near-full reach so the flipper hangs straight, like the source art. */
+export function restHands(p: RuntimeParams, angle = 0.46): Targets {
+  const r: Targets = { ...handTarget(p, -1, angle, 0.995), ...handTarget(p, 1, angle, 0.995) };
+  // Keep the suitcase grip high enough for its grounded body, reaching farther sideways with
+  // longer arms rather than folding every length to the same handle.
   if (p.prop === "case") {
+    const [sx, sy] = p._sh;
+    const L = p._armL * 0.96;
+    const drop = Math.min(-p.h * 0.36 - sy, L * 0.8);
     const k = p.propSide < 0 ? "l" : "r";
-    r[k + "hx"] = p.propSide * p.w * 0.74;
-    r[k + "hy"] = -p.h * 0.38;
+    r[k + "hx"] = p.propSide * (sx + Math.sqrt(Math.max(0, L * L - drop * drop)));
+    r[k + "hy"] = sy + drop;
   }
   return r;
 }
 
+const both = (p: RuntimeParams, angle: number): Targets => ({
+  ...handTarget(p, -1, angle),
+  ...handTarget(p, 1, angle),
+});
+
 function gait(o: ActionContext, rate: number, amp: number): ActionResult {
   const { p, lt, c } = o;
   const stride = p.legGap * 0.42 * amp;
-  if (c.pace) rate = clamp(c.pace / (stride * Math.PI * 2 * 0.64 * p.scale), 0.8, 5);
-  const ph = lt * rate * Math.PI * 2;
+  if (c.pace) rate = clamp(c.pace / (stride * TAU * 0.64 * p.scale), 0.8, 5);
+  const ph = lt * rate * TAU;
   const s = Math.sin(ph);
   const cs = Math.cos(ph);
   const rh = restHands(p);
-  const sw = p.prop === "case" ? 0.3 : 1;
+  const left = handTarget(p, -1, 0.5 - s * 0.32 * amp * c.dir);
+  const right = handTarget(p, 1, 0.5 + s * 0.32 * amp * c.dir);
+  // Keep a held suitcase steady while the free arm swings through its full length.
+  if (p.prop === "case") {
+    const k = p.propSide < 0 ? "l" : "r";
+    const moving = p.propSide < 0 ? left : right;
+    const neutral = handTarget(p, p.propSide, 0.5);
+    for (const axis of ["hx", "hy"]) {
+      const key = k + axis;
+      moving[key] = (rh[key] ?? 0) + ((moving[key] ?? 0) - (neutral[key] ?? 0)) * 0.25;
+    }
+  }
   return {
     T: {
       ...rh,
@@ -86,14 +116,12 @@ function gait(o: ActionContext, rate: number, amp: number): ActionResult {
       bob: -Math.abs(cs) * 3 * amp,
       lean: c.dir * 0.03,
       stretch: Math.abs(s) * 0.02,
-      lhx: (rh["lhx"] ?? 0) - s * p.w * 0.12 * amp * c.dir * (p.propSide < 0 ? sw : 1),
-      rhx: (rh["rhx"] ?? 0) + s * p.w * 0.12 * amp * c.dir * (p.propSide > 0 ? sw : 1),
-      lhy: (rh["lhy"] ?? 0) - Math.max(0, -s) * 5,
-      rhy: (rh["rhy"] ?? 0) - Math.max(0, s) * 5,
+      ...left,
+      ...right,
       lx: c.dir * 2.5,
     },
     F: face("dot", "smile"),
-    speed: stride * rate * Math.PI * 2 * 0.64 * p.scale,
+    speed: stride * rate * TAU * 0.64 * p.scale,
   };
 }
 
@@ -125,13 +153,14 @@ export const ACTIONS: Record<ActionName, Action> = {
     fn(o) {
       const { p, t, c } = o;
       const b = Math.sin(t * 1.7 + c.phase);
+      const rh = restHands(p);
       return {
         T: {
-          ...restHands(p),
+          ...rh,
           stretch: b * 0.018,
           lean: Math.sin(t * 0.6 + c.phase) * 0.012,
-          rhy: -p.h * 0.2 + b * 2,
-          lhy: -p.h * 0.2 - b * 2,
+          rhy: (rh["rhy"] ?? 0) + b,
+          lhy: (rh["lhy"] ?? 0) - b,
         },
         F: face("dot", "smile"),
       };
@@ -160,16 +189,12 @@ export const ACTIONS: Record<ActionName, Action> = {
       const land = ph < 0.18 ? 1 - ph / 0.18 : ph > 0.82 ? (ph - 0.82) / 0.18 : 0;
       return {
         T: {
-          ...restHands(p),
+          ...restHands(p, 0.5 + air * 0.8),
           y: -air * p.h * 0.22,
           stretch: air * 0.08 - land * 0.14,
           lean: c.dir * 0.04,
           llift: air * 6,
           rlift: air * 6,
-          lhy: -p.h * (0.2 + air * 0.25),
-          rhy: -p.h * (0.2 + air * 0.25),
-          lhx: -p.w * (0.55 + air * 0.15),
-          rhx: p.w * (0.55 + air * 0.15),
         },
         F: face("happy", "grin"),
         mouth: air,
@@ -183,10 +208,8 @@ export const ACTIONS: Record<ActionName, Action> = {
       const { p, lt, c } = o;
       const s = c.waveSide;
       const up = ss(0, 0.25, lt) * (1 - ss(2.3, 2.6, lt));
-      const w = Math.sin(lt * 13) * p.w * 0.16 * up;
       const T: Targets = { ...restHands(p), lean: s * 0.03 * up, stretch: 0.03 * up };
-      T[s < 0 ? "lhx" : "rhx"] = s * p.w * mix(0.55, 0.7, up) + w;
-      T[s < 0 ? "lhy" : "rhy"] = mix(-p.h * 0.2, -p.h * 1.08, up);
+      Object.assign(T, handTarget(p, s, mix(0.5, 2.55 + Math.sin(lt * 13) * 0.24, up)));
       return { T, F: face("happy", "grin"), mouth: 0.4 * up, blush: 0.5 };
     },
   },
@@ -197,14 +220,10 @@ export const ACTIONS: Record<ActionName, Action> = {
       const { p, lt } = o;
       const up = ss(0, 0.2, lt) * (1 - ss(2.5, 2.8, lt));
       const hop = Math.abs(Math.sin(lt * 7)) * up;
-      if (Math.floor((lt * 7) / Math.PI) !== Math.floor(((lt - o.dt) * 7) / Math.PI))
-        o.c.burst("spark", 3, [0, -p.h * 1.05], 60);
+      if (ticked(lt, o.dt, 7 / Math.PI)) o.c.burst("spark", 3, [0, -p.h * 1.05], 60);
       return {
         T: {
-          lhx: -p.w * 0.62,
-          rhx: p.w * 0.62,
-          lhy: mix(-p.h * 0.2, -p.h * 1.12, up) + hop * 8,
-          rhy: mix(-p.h * 0.2, -p.h * 1.12, up) + hop * 8,
+          ...both(p, mix(0.5, 2.65 - hop * 0.12, up)),
           y: -hop * p.h * 0.12,
           stretch: hop * 0.06 - (1 - hop) * 0.04 * up,
           llift: hop * 4,
@@ -226,13 +245,9 @@ export const ACTIONS: Record<ActionName, Action> = {
       const air = Math.sin(airT * Math.PI);
       const land = ss(0.86, 0.92, lt) * (1 - ss(0.95, 1.35, lt));
       if (lt >= 0.88 && lt - o.dt < 0.88) o.c.burst("puff", 4, [0, 0], 40);
-      const armsUp = air > 0 ? air : 0;
       return {
         T: {
-          lhx: -p.w * mix(0.6, 0.7, armsUp),
-          rhx: p.w * mix(0.6, 0.7, armsUp),
-          lhy: mix(-p.h * 0.12 * (1 + crouch), -p.h * 1.1, armsUp),
-          rhy: mix(-p.h * 0.12 * (1 + crouch), -p.h * 1.1, armsUp),
+          ...both(p, mix(0.55, 2.7, Math.max(0, air))),
           y: -air * p.h * 0.6,
           stretch: -crouch * 0.2 + air * 0.12 * (1 - airT) - land * 0.2,
           bob: crouch * 6,
@@ -252,17 +267,14 @@ export const ACTIONS: Record<ActionName, Action> = {
       const beat = lt * 2.2 * Math.PI;
       const s = Math.sin(beat);
       const b = Math.abs(Math.cos(beat));
-      if (Math.floor(lt * 1.1) !== Math.floor((lt - o.dt) * 1.1))
-        o.c.burst("note", 1, [s * p.w * 0.6, -p.h * 1.05], 30);
+      if (ticked(lt, o.dt, 1.1)) o.c.burst("note", 1, [s * p.w * 0.6, -p.h * 1.05], 30);
       return {
         T: {
           lean: s * 0.1,
           y: -b * 10,
           stretch: b * 0.05 - 0.02,
-          lhx: -p.w * 0.62,
-          rhx: p.w * 0.62,
-          lhy: -p.h * (s > 0 ? 1.0 : 0.25),
-          rhy: -p.h * (s > 0 ? 0.25 : 1.0),
+          ...handTarget(p, -1, s > 0 ? 2.5 : 0.65),
+          ...handTarget(p, 1, s > 0 ? 0.65 : 2.5),
           llift: Math.max(0, s) * 9,
           rlift: Math.max(0, -s) * 9,
         },
@@ -278,8 +290,9 @@ export const ACTIONS: Record<ActionName, Action> = {
     fn(o) {
       const { p, lt, t } = o;
       const beat = Math.pow(Math.max(0, Math.sin(t * 7.5)), 8);
-      if (Math.floor(lt * 1.4) !== Math.floor((lt - o.dt) * 1.4))
+      if (ticked(lt, o.dt, 1.4)) {
         o.c.burst("heart", 1, [(o.c.rand() - 0.5) * p.w * 0.6, -p.h * 1.02], 40);
+      }
       return {
         T: {
           lhx: -p.w * 0.2,
@@ -321,10 +334,9 @@ export const ACTIONS: Record<ActionName, Action> = {
     label: "Think",
     loop: true,
     fn(o) {
-      const { p, lt, c } = o;
-      const s = c.waveSide;
-      if (Math.floor(lt * 0.9) !== Math.floor((lt - o.dt) * 0.9))
-        o.c.burst("dot", 1, [s * p.w * 0.35, -p.h * 1.08], 0);
+      const { p, lt } = o;
+      const s = o.c.waveSide;
+      if (ticked(lt, o.dt, 0.9)) o.c.burst("dot", 1, [s * p.w * 0.35, -p.h * 1.08], 0);
       const T: Targets = { ...restHands(p), lean: s * 0.05, lx: s * 3, ly: -3 };
       T[s < 0 ? "lhx" : "rhx"] = s * p.w * 0.22;
       T[s < 0 ? "lhy" : "rhy"] = -p.h * (p.eyeY - 0.13) + Math.sin(lt * 5) * 1.5;
@@ -337,19 +349,11 @@ export const ACTIONS: Record<ActionName, Action> = {
     fn(o) {
       const { p, lt } = o;
       const sigh = Math.pow(Math.max(0, Math.sin(lt * 1.2)), 6);
-      if (Math.floor(lt * 0.7) !== Math.floor((lt - o.dt) * 0.7))
+      if (ticked(lt, o.dt, 0.7)) {
         o.c.burst("tear", 1, [-p.eyeGap * 1.1, -p.h * p.eyeY + p.eyeR], 0);
+      }
       return {
-        T: {
-          lhx: -p.w * 0.44,
-          rhx: p.w * 0.44,
-          lhy: -p.h * 0.06,
-          rhy: -p.h * 0.06,
-          stretch: -0.07 - sigh * 0.05,
-          bulge: 0.05,
-          lean: 0.01,
-          ly: 3,
-        },
+        T: { ...restHands(p, 0.18), stretch: -0.07 - sigh * 0.05, bulge: 0.05, lean: 0.01, ly: 3 },
         F: face("dot", "frown"),
         brow: 1,
       };
@@ -364,15 +368,7 @@ export const ACTIONS: Record<ActionName, Action> = {
       const hop = Math.sin(clamp(lt / 0.45, 0, 1) * Math.PI);
       if (lt < o.dt * 1.5) o.c.burst("bang", 1, [p.w * 0.45, -p.h * 1.08], 0);
       return {
-        T: {
-          lhx: -p.w * mix(0.55, 0.85, pop),
-          rhx: p.w * mix(0.55, 0.85, pop),
-          lhy: mix(-p.h * 0.2, -p.h * 0.72, pop),
-          rhy: mix(-p.h * 0.2, -p.h * 0.72, pop),
-          y: -hop * 18,
-          stretch: pop * 0.12,
-          ly: -2,
-        },
+        T: { ...both(p, mix(0.5, 1.95, pop)), y: -hop * 18, stretch: pop * 0.12, ly: -2 },
         F: face("wide", "o"),
         mouth: 0.7 * pop,
         brow: 0.4 * pop,
@@ -385,8 +381,7 @@ export const ACTIONS: Record<ActionName, Action> = {
     fn(o) {
       const { p, lt } = o;
       const sh = Math.sin(lt * 55) * 1.6;
-      if (Math.floor(lt * 0.8) !== Math.floor((lt - o.dt) * 0.8))
-        o.c.burst("sweat", 1, [p.w * 0.32, -p.h * 0.9], 0);
+      if (ticked(lt, o.dt, 0.8)) o.c.burst("sweat", 1, [p.w * 0.32, -p.h * 0.9], 0);
       return {
         T: {
           lhx: -p.w * 0.2 + sh,
@@ -409,8 +404,9 @@ export const ACTIONS: Record<ActionName, Action> = {
     fn(o) {
       const { p, lt } = o;
       const huff = Math.pow(Math.max(0, Math.sin(lt * 2)), 10);
-      if (huff > 0.9 && Math.floor((lt * 2) / Math.PI) !== Math.floor(((lt - o.dt) * 2) / Math.PI))
+      if (huff > 0.9 && ticked(lt, o.dt, 2 / Math.PI)) {
         o.c.burst("puff", 2, [0, -p.h * 1.02], 25);
+      }
       return {
         T: {
           lhx: -p.w * 0.47,
@@ -431,14 +427,10 @@ export const ACTIONS: Record<ActionName, Action> = {
     fn(o) {
       const { p, lt } = o;
       const br = Math.sin(lt * 1.3);
-      if (Math.floor(lt * 0.6) !== Math.floor((lt - o.dt) * 0.6))
-        o.c.burst("z", 1, [p.w * 0.3, -p.h * 1.02], 0);
+      if (ticked(lt, o.dt, 0.6)) o.c.burst("z", 1, [p.w * 0.3, -p.h * 1.02], 0);
       return {
         T: {
-          lhx: -p.w * 0.5,
-          rhx: p.w * 0.5,
-          lhy: -p.h * 0.08,
-          rhy: -p.h * 0.08,
+          ...restHands(p, 0.22),
           stretch: br * 0.035 - 0.03,
           lean: Math.sin(lt * 0.7) * 0.05,
           ly: 1,
@@ -475,16 +467,15 @@ export const ACTIONS: Record<ActionName, Action> = {
     label: "Dizzy",
     loop: true,
     fn(o) {
-      const { p, lt, c } = o;
+      const { p, lt } = o;
       const a = lt * 3.4;
-      c.orbit = 1;
+      o.c.orbit = 1;
       return {
         T: {
-          ...restHands(p),
+          ...handTarget(p, -1, 0.65 + Math.sin(a) * 0.25),
+          ...handTarget(p, 1, 0.65 - Math.sin(a) * 0.25),
           lean: Math.sin(a) * 0.08,
           x: Math.cos(a) * 5,
-          lhy: -p.h * 0.3 + Math.sin(a) * 8,
-          rhy: -p.h * 0.3 - Math.sin(a) * 8,
         },
         F: face("spiral", "wavy"),
       };

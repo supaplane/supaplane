@@ -1,6 +1,7 @@
 import {
   ACTIONS,
   ACTION_NAMES,
+  ARM_LENGTHS,
   BASE,
   clock,
   describe as describeParams,
@@ -15,7 +16,9 @@ import {
   Stage,
   startClock,
   stepAll,
+  VIEWS,
   type ActionName,
+  type OverlapMode,
   type PassengerParams,
   type PresetName,
   type Rng,
@@ -112,7 +115,7 @@ const fam = new Stage($<SVGSVGElement>("#familyStage"), {
 });
 fam.fit([0, 0, 760, 380]);
 const G = 318;
-fam.add({ ...PRESETS.tall }, { x: 150, ground: G, phase: 0 });
+fam.add({ ...PRESETS.classic }, { x: 150, ground: G, phase: 0 });
 fam.add({ ...PRESETS.round, prop: "case", propSide: -1 }, { x: 338, ground: G, phase: 1.3 });
 const K = fam.add({ ...PRESETS.kid }, { x: 522, ground: G, phase: 2.1 }) as Tagged;
 const D = fam.add({ ...PRESETS.bean, h: 176, w: 124 }, { x: 612, ground: G, phase: 0.6 }) as Tagged;
@@ -187,6 +190,183 @@ fam.svg.addEventListener("click", (ev) => {
   c.autoAt = clock.t + 5;
 });
 
+/* ---------- turnaround ---------- */
+const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const turn = new Stage($<SVGSVGElement>("#turnStage"), { seed: 17, palette });
+const turnHero = turn.add(
+  { ...PRESETS.classic, yaw: 30 },
+  { x: 220, ground: 295, phase: 0, seed: 17 },
+);
+turnHero.inPlace = true;
+let turnParams: PassengerParams = { ...BASE, ...PRESETS.classic };
+let turnAction: ActionName = "idle";
+let turnSpinning = !q.has("yaw") && q.get("spin") !== "0" && !reduceMotion;
+let turnLast = clock.t;
+const turnViews = VIEWS.map((view) => {
+  const fig = document.createElement("figure");
+  fig.className = "card";
+  fig.innerHTML = `<svg viewBox="0 0 300 300" role="img" aria-label="${view.label} passenger"></svg><figcaption><span><b>${view.label}</b><span class="tags">${view.yaw}°</span></span><span class="acts"><button>View</button></span></figcaption>`;
+  $<Element>("#turnGrid").appendChild(fig);
+  const st = new Stage(fig.querySelector("svg") as unknown as SVGSVGElement, { seed: 17, palette });
+  const c = st.add({ ...turnParams, yaw: view.yaw }, { x: 150, ground: 251, phase: 0, seed: 17 });
+  c.inPlace = true;
+  fig.querySelector<HTMLButtonElement>("button")!.onclick = () => {
+    setTurnAngle(view.yaw, true);
+    $<HTMLElement>("#turnStage").scrollIntoView({ block: "center" });
+  };
+  st.label = view.label;
+  return st;
+});
+function setTurnAngle(yaw: number, manual = false): void {
+  if (manual) turnSpinning = false;
+  turnHero.p.yaw = yaw;
+  $<HTMLInputElement>("#turnAngle").value = String(Math.round(yaw));
+  $<HTMLOutputElement>("#turnAngleValue").value = `${Math.round(yaw)}°`;
+  $<HTMLButtonElement>("#turnSpin").setAttribute("aria-pressed", String(turnSpinning));
+  for (const b of $$<HTMLButtonElement>("#turnViews button")) {
+    b.setAttribute("aria-pressed", String(Math.abs(Number(b.dataset["yaw"]) - yaw) < 0.5));
+  }
+}
+function updateTurn(p: Partial<PassengerParams>): void {
+  turnParams = { ...turnParams, ...p };
+  const extent = turnParams.w / 2 + turnParams.h * turnParams.armK * 0.75 + turnParams.armW;
+  const tall = turnParams.h + turnParams.legLen;
+  turnHero.setParams({
+    ...turnParams,
+    yaw: turnHero.p.yaw,
+    scale: Math.min(1.12, 180 / extent, 240 / tall),
+  });
+  turnViews.forEach((st, i) =>
+    st.chars[0]?.setParams({
+      ...turnParams,
+      yaw: VIEWS[i]?.yaw ?? 0,
+      scale: Math.min(0.95, 130 / extent, 195 / tall),
+    }),
+  );
+}
+function playTurn(n: ActionName): void {
+  turnAction = n;
+  for (const st of [turn, ...turnViews]) st.chars[0]?.play(n, { then: n });
+  for (const b of $$<HTMLButtonElement>("#turnActions button")) {
+    b.setAttribute("aria-pressed", String(b.dataset["action"] === n));
+  }
+}
+for (const k of Object.keys(PRESETS) as PresetName[]) {
+  $<HTMLSelectElement>("#turnShape").add(new Option(k[0]!.toUpperCase() + k.slice(1), k));
+}
+$<HTMLSelectElement>("#turnShape").add(new Option("Custom from lab", "custom"));
+for (const a of ARM_LENGTHS) {
+  $<HTMLSelectElement>("#turnArms").add(new Option(a.label, String(a.armK)));
+}
+$<HTMLSelectElement>("#turnArms").add(new Option("Custom from lab", "custom"));
+$<HTMLSelectElement>("#turnArms").value = String(turnParams.armK);
+$<HTMLSelectElement>("#turnShape").onchange = (e) => {
+  const v = (e.target as HTMLSelectElement).value;
+  if (v === "custom") useLabTurn();
+  else updateTurn({ ...BASE, ...PRESETS[v as PresetName], armK: turnParams.armK });
+};
+$<HTMLSelectElement>("#turnArms").onchange = (e) => {
+  const v = (e.target as HTMLSelectElement).value;
+  updateTurn({ armK: v === "custom" ? L.p.armK : Number(v) });
+};
+$<HTMLInputElement>("#turnAngle").oninput = (e) =>
+  setTurnAngle(Number((e.target as HTMLInputElement).value), true);
+$<HTMLButtonElement>("#turnSpin").onclick = () => {
+  turnSpinning = !turnSpinning;
+  setTurnAngle(turnHero.p.yaw);
+};
+for (const view of VIEWS.filter((v) => [0, 45, 90, 180, -90].includes(v.yaw))) {
+  const b = document.createElement("button");
+  b.textContent = view.label;
+  b.dataset["yaw"] = String(view.yaw);
+  b.onclick = () => setTurnAngle(view.yaw, true);
+  $<Element>("#turnViews").appendChild(b);
+}
+chips($<Element>("#turnActions"), ["idle", "walk", "wave", "run", "dance"], playTurn);
+const qAction = q.get("action");
+playTurn(qAction && qAction in ACTIONS ? (qAction as ActionName) : "idle");
+updateTurn({});
+setTurnAngle(q.has("yaw") && Number.isFinite(Number(q.get("yaw"))) ? Number(q.get("yaw")) : 30);
+ticks.push((t) => {
+  const dt = Math.max(0, Math.min(0.1, t - turnLast));
+  turnLast = t;
+  if (turnSpinning) setTurnAngle(((turnHero.p.yaw + dt * 24 + 180) % 360) - 180);
+});
+function useLabTurn(): void {
+  updateTurn({ ...L.p });
+  $<HTMLSelectElement>("#turnShape").value = "custom";
+  $<HTMLSelectElement>("#turnArms").value = ARM_LENGTHS.some((a) => a.armK === L.p.armK)
+    ? String(L.p.armK)
+    : "custom";
+  setTurnAngle(L.p.yaw, true);
+  playTurn(turnAction);
+}
+$<HTMLButtonElement>("#turnFromLab").onclick = useLabTurn;
+$<HTMLButtonElement>("#turnToLab").onclick = () => {
+  setLab({ ...turnParams, yaw: turnHero.p.yaw, scale: 1 });
+  $<HTMLElement>("#lab").scrollIntoView();
+};
+$<HTMLButtonElement>("#turnDownload").onclick = () => {
+  const NS = "http://www.w3.org/2000/svg";
+  const big = document.createElementNS(NS, "svg");
+  big.setAttribute("xmlns", NS);
+  big.setAttribute("viewBox", "0 0 1200 660");
+  turnViews.forEach((st, i) => {
+    const n = st.svg.cloneNode(true) as SVGSVGElement;
+    n.querySelectorAll(".rigview").forEach((el) => el.remove());
+    const box: Record<string, string | number> = {
+      x: (i % 4) * 300,
+      y: Math.floor(i / 4) * 330,
+      width: 300,
+      height: 330,
+      viewBox: "0 0 300 330",
+    };
+    for (const [k, v] of Object.entries(box)) n.setAttribute(k, String(v));
+    n.querySelectorAll(":scope > rect").forEach((el) => el.setAttribute("height", "330"));
+    const label = document.createElementNS(NS, "text");
+    label.textContent = `${st.label} · ${VIEWS[i]?.yaw ?? 0}°`;
+    const attrs: Record<string, string | number> = {
+      x: 150,
+      y: 303,
+      "text-anchor": "middle",
+      fill: PALETTES[palette as keyof typeof PALETTES]?.body ?? "#EDE3C4",
+      "font-family": "Avenir Next, sans-serif",
+      "font-size": 12,
+    };
+    for (const [k, v] of Object.entries(attrs)) label.setAttribute(k, String(v));
+    n.appendChild(label);
+    big.appendChild(n);
+  });
+  save(new XMLSerializer().serializeToString(big), "supaplane-turnaround.svg");
+};
+
+/* ---------- arm lengths ---------- */
+const armStudies = ARM_LENGTHS.map(({ label, armK }) => {
+  const fig = document.createElement("figure");
+  fig.className = "card";
+  fig.innerHTML = `<svg viewBox="0 0 300 300" role="img" aria-label="${label} rounded arms"></svg><figcaption><span><b>${label}</b><span class="tags">${Math.round((armK / 0.42) * 100)}% of classic length</span></span><span class="acts"><button>Edit</button></span></figcaption>`;
+  $<Element>("#armGrid").appendChild(fig);
+  const st = new Stage(fig.querySelector("svg") as unknown as SVGSVGElement, { seed: 17, palette });
+  const c = st.add(
+    { ...PRESETS.bean, h: 166, w: 112, armK, armW: 19, scale: 0.95 },
+    { x: 150, ground: 256, seed: 17, phase: 0 },
+  );
+  c.inPlace = true;
+  fig.querySelector<HTMLButtonElement>("button")!.onclick = () => {
+    setLab({ ...c.p, scale: 1 });
+    $<HTMLElement>("#lab").scrollIntoView();
+  };
+  return st;
+});
+function compareArms(n: ActionName): void {
+  for (const st of armStudies) st.chars[0]?.play(n, { then: n });
+  for (const b of $$<HTMLButtonElement>("#armActions button")) {
+    b.setAttribute("aria-pressed", String(b.dataset["action"] === n));
+  }
+}
+chips($<Element>("#armActions"), ["idle", "walk", "wave"], compareArms);
+compareArms("idle");
+
 /* ---------- variants ---------- */
 let baseSeed = Number(q.get("seed")) || Math.floor(Math.random() * 1e6);
 interface Card {
@@ -205,16 +385,20 @@ function roll(card: Card, seed: number): void {
   card.st.clear();
   const r = rng(seed);
   const p = randomParams(r);
+  const tags = describeParams(p);
+  p.scale = Math.max(0.62, p.scale);
+  // fit height and arm reach (plus a held case or plane) inside the card
   const tall = (p.h + p.legLen) * p.scale;
-  if (tall > 190) p.scale *= 190 / tall;
-  if (p.scale < 0.62) p.scale = 0.62;
+  const held = p.prop === "case" ? p.w * 0.16 : p.prop === "plane" ? 24 : 0;
+  const reach = (p.w / 2 + p.h * p.armK * 0.75 + p.armW + held) * p.scale;
+  p.scale *= Math.min(1, 190 / tall, 122 / reach);
   const c = card.st.add(p, { x: 130, ground: 226, seed, phase: r() * 6 }) as Tagged;
   c.inPlace = true;
   c.base = "idle";
   c.name = NAMES[seed % NAMES.length] ?? "Pip";
   if (everyone) c.play(everyone as ActionName);
   card.fig.querySelector("b")!.textContent = c.name;
-  card.fig.querySelector(".tags")!.textContent = describeParams(p).join(" · ");
+  card.fig.querySelector(".tags")!.textContent = tags.join(" · ");
 }
 
 function makeCard(i: number): Card {
@@ -288,22 +472,24 @@ $<HTMLSelectElement>("#everyone").onchange = (e) => {
 const lab = new Stage($<SVGSVGElement>("#labStage"), { seed: 5, palette });
 lab.fit([0, 0, 400, 350]);
 lab.rig = true;
-const L = lab.add(
-  { ...PRESETS.tall, prop: "case", propSide: 1 },
-  { x: 200, ground: 300, phase: 0 },
-) as Tagged;
+const L = lab.add({ ...PRESETS.classic }, { x: 200, ground: 300, phase: 0 }) as Tagged;
 L.base = "idle";
 const SL: Array<[keyof PassengerParams, string, number, number, number]> = [
+  ["yaw", "Viewing angle", -180, 180, 1],
+  ["depth", "Body depth", 0.5, 1, 0.01],
   ["h", "Height", 100, 220, 1],
   ["w", "Width", 80, 150, 1],
   ["topN", "Dome", 1.6, 3.2, 0.05],
   ["botN", "Base flat", 2, 5, 0.05],
   ["egg", "Taper", -0.1, 0.3, 0.01],
+  ["dome", "Dome (0 = egg)", 0, 2, 0.05],
+  ["head", "Head (0 = egg)", 0, 1, 0.01],
+  ["neck", "Neck", 0, 0.3, 0.01],
   ["legLen", "Leg length", 4, 34, 1],
   ["legW", "Leg width", 16, 34, 1],
   ["legGap", "Stance", 26, 64, 1],
   ["armK", "Arm length", 0.22, 0.85, 0.01],
-  ["armW", "Arm tip", 7, 26, 0.5],
+  ["armW", "Arm thickness", 7, 26, 0.5],
   ["armTaper", "Shoulder flare", 1, 2.2, 0.05],
   ["shoulderY", "Shoulder", 0.36, 0.7, 0.01],
   ["eyeY", "Eye height", 0.6, 0.88, 0.01],
@@ -320,6 +506,20 @@ for (const [k, label, min, max, step] of SL) {
     setLab({ [k]: Number((e.target as HTMLInputElement).value) } as Partial<PassengerParams>);
   };
   $<Element>("#sliders").appendChild(row);
+}
+for (const { label, armK } of ARM_LENGTHS) {
+  const b = document.createElement("button");
+  b.textContent = label;
+  b.dataset["armK"] = String(armK);
+  b.onclick = () => setLab({ armK });
+  $<Element>("#armPresets").appendChild(b);
+}
+for (const { label, yaw } of VIEWS.filter((v) => [0, 45, 90, 180, -90].includes(v.yaw))) {
+  const b = document.createElement("button");
+  b.textContent = label;
+  b.dataset["yaw"] = String(yaw);
+  b.onclick = () => setLab({ yaw });
+  $<Element>("#viewPresets").appendChild(b);
 }
 for (const p of PROPS) $<HTMLSelectElement>("#labProp").add(new Option(p, p));
 for (const p of HATS) $<HTMLSelectElement>("#labHat").add(new Option(p, p));
@@ -342,6 +542,12 @@ function setLab(p: Partial<PassengerParams>): void {
   $<HTMLSelectElement>("#labProp").value = L.p.prop;
   $<HTMLSelectElement>("#labHat").value = L.p.hat;
   $<HTMLSelectElement>("#labSide").value = String(L.p.propSide);
+  for (const b of $$<HTMLButtonElement>("#armPresets button")) {
+    b.setAttribute("aria-pressed", String(Math.abs(Number(b.dataset["armK"]) - L.p.armK) < 0.005));
+  }
+  for (const b of $$<HTMLButtonElement>("#viewPresets button")) {
+    b.setAttribute("aria-pressed", String(Math.abs(Number(b.dataset["yaw"]) - L.p.yaw) < 0.5));
+  }
   const out: Record<string, unknown> = {};
   for (const k of Object.keys(BASE) as Array<keyof PassengerParams>) {
     const v = L.p[k];
@@ -366,7 +572,7 @@ $<HTMLButtonElement>("#labPreset").onclick = (e) => {
   const btn = e.currentTarget as HTMLButtonElement;
   const i = (Number(btn.dataset["i"]) + 1) % presetNames.length;
   btn.dataset["i"] = String(i);
-  const name = presetNames[i] ?? "tall";
+  const name = presetNames[i] ?? "classic";
   btn.textContent = "Preset: " + name;
   setLab({ ...BASE, ...PRESETS[name], scale: 1, prop: L.p.prop, hat: L.p.hat });
 };
@@ -515,8 +721,9 @@ $<HTMLButtonElement>("#sheetDownload").onclick = () => {
 for (const b of $$<HTMLButtonElement>("[data-download]")) {
   b.onclick = () => {
     const s = Stage.all.find((x) => x.svg.id === b.dataset["download"]);
-    if (s)
+    if (s) {
       save(s.serialize(), `supaplane-${(b.dataset["download"] ?? "").replace("Stage", "")}.svg`);
+    }
   };
 }
 const stagesIn = (el: Element): Stage[] => Stage.all.filter((s) => el.contains(s.svg));
@@ -534,14 +741,23 @@ for (const t of $$<HTMLInputElement>(".grainToggle")) {
   t.onchange = apply;
   apply();
 }
-for (const [id, p] of Object.entries(PALETTES))
+for (const [id, p] of Object.entries(PALETTES)) {
   $<HTMLSelectElement>("#palette").add(new Option(p.label, id));
+}
 $<HTMLSelectElement>("#palette").value = palette;
 $<HTMLSelectElement>("#palette").onchange = (e) => {
   palette = (e.target as HTMLSelectElement).value;
   for (const s of Stage.all) s.setPalette(palette);
 };
-for (const s of Stage.all) s.setPalette(palette);
+const overlapSel = $<HTMLSelectElement>("#overlap");
+overlapSel.value = q.get("overlap") ?? "outline";
+overlapSel.onchange = () => {
+  for (const s of Stage.all) s.setOverlap(overlapSel.value as OverlapMode);
+};
+for (const s of Stage.all) {
+  s.setOverlap(overlapSel.value as OverlapMode);
+  s.setPalette(palette);
+}
 
 /* ---------- clean embed / video capture ---------- */
 const clean = q.get("clean");

@@ -9,11 +9,12 @@ import { freshnessChip } from "./loading.js";
 
 interface Props {
   client: SupaplaneClient | null;
+  connecting: boolean;
   /** Fired when the user clicks "Open diff" on a workspace card. */
   onDemoDiff?: (workspaceId: string) => void;
 }
 
-export function WorkspaceSidebar({ client, onDemoDiff }: Props) {
+export function WorkspaceSidebar({ client, connecting, onDemoDiff }: Props) {
   const [workspaces, setWorkspaces] = useState<WorkspaceState[]>([]);
 
   useEffect(() => {
@@ -36,7 +37,7 @@ export function WorkspaceSidebar({ client, onDemoDiff }: Props) {
         Workspaces
       </div>
       <ul className="flex-1 overflow-y-auto">
-        {client === null && (
+        {connecting && (
           <li className="flex items-center gap-2 px-4 py-3 text-sm text-fold-muted">
             <ActivityMark state="working" label="Looking for workspaces" />
             <span>Looking for workspaces…</span>

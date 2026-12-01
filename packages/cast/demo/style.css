@@ -355,10 +355,15 @@ body.clean {
   background: #000;
 }
 body.clean .bar,
-body.clean .block > *:not(.stage):not(.labStage),
+body.clean .block > *:not(.stage):not(.labStage):not(.turn-workbench),
 body.clean .labStage > *:not(.stage),
+body.clean .turn-workbench > *:not(.stage),
 body.clean .panel {
   display: none !important;
+}
+body.clean .turn-workbench {
+  display: block;
+  margin: 0;
 }
 body.clean main {
   max-width: none;
@@ -383,7 +388,8 @@ body.clean .stage {
   height: 100vh;
 }
 @media (max-width: 900px) {
-  .lab {
+  .lab,
+  .turn-workbench {
     grid-template-columns: 1fr;
   }
   .panel {
@@ -409,5 +415,69 @@ body.clean .stage {
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
+  }
+}
+
+/* turnaround */
+.turn-workbench {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(280px, 0.9fr);
+  gap: 32px;
+  align-items: center;
+  margin-bottom: 24px;
+}
+.turn-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+.turn-controls .row {
+  margin: 0;
+}
+.turn-angle {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 12px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.turn-angle input {
+  grid-column: 1 / -1;
+  width: 100%;
+  margin: 0;
+}
+.turn-angle output {
+  color: var(--cream);
+  font-variant-numeric: tabular-nums;
+}
+.turn-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 24px;
+}
+.turn-grid figcaption {
+  min-height: 58px;
+}
+.turn-grid .tags {
+  display: block;
+  margin-top: 4px;
+  font-variant-numeric: tabular-nums;
+}
+.turn-grid .card b {
+  font-size: 12px;
+}
+@media (max-width: 900px) {
+  .turn-workbench {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 600px) {
+  .turn-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .turn-grid .card figcaption {
+    padding: 10px;
+    gap: 4px;
   }
 }

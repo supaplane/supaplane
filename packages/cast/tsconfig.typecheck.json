@@ -4,5 +4,5 @@
     "noEmit": true
   },
   "include": ["src/**/*", "demo/**/*", "vite.config.ts"],
-  "exclude": []
+  "exclude": ["node_modules", "dist", "demo-dist"]
 }

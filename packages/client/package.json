@@ -14,11 +14,10 @@
     "typecheck": "tsgo -p tsconfig.typecheck.json --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "lint": "oxlint src --config ../../oxlint.jsonc"
+    "lint": "cd ../.. && oxlint packages/client/src"
   },
   "dependencies": {
-    "@echohello/protocol": "workspace:*",
-    "zod": "^3.23.8"
+    "@echohello/protocol": "workspace:*"
   },
   "devDependencies": {
     "vitest": "^2.1.0"

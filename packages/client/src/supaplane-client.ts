@@ -8,6 +8,7 @@ import {
   type ServerEvent,
   type WorkspaceState,
   type SessionState,
+  SupaplaneError,
 } from "@echohello/protocol";
 
 import { WsDriver } from "./ws-driver.js";
@@ -36,6 +37,7 @@ export type { SupaplaneClientOptions };
  * Lifecycle:
  *  - construct
  *  - `await connect()` resolves once `hello_ack` is received
+ *  - an explicit hello rejection rejects `connect()` and stops automatic retries
  *  - subscribe / send commands
  *  - `close()` on teardown
  */
@@ -75,6 +77,19 @@ export class SupaplaneClient {
         ? { reconnectBackoffMs: options.reconnectBackoffMs }
         : {}),
       onEnvelope: (envelope) => this.#onEnvelope(envelope),
+      onHandshakeRejected: (error) => this.#rejectConnected(error),
+    });
+    if (options.reconnect === false) {
+      this.#driver.on("close", () => {
+        this.#rejectConnected(
+          new SupaplaneError({ code: "unknown", message: "WebSocket closed before hello_ack" }),
+        );
+      });
+    }
+    this.#driver.on("exhausted", () => {
+      this.#rejectConnected(
+        new SupaplaneError({ code: "unknown", message: "WebSocket reconnect attempts exhausted" }),
+      );
     });
   }
 

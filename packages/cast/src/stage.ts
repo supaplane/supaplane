@@ -1,12 +1,19 @@
 import { fmt, ss, FX_SHAPES, type Pt } from "./geometry.js";
-import { Passenger, type PassengerOpts, type Pose } from "./passenger.js";
+import { HALO, Passenger, type PassengerOpts, type Pose } from "./passenger.js";
 import { resolvePalette, type Palette, type PaletteName } from "./palettes.js";
 import { rng, type PassengerParams } from "./params.js";
 
 const NS = "http://www.w3.org/2000/svg";
 
+/**
+ * How overlapping passengers separate: an outline in the background colour (the brand default,
+ * matching the source art), an offset darker shadow, or nothing.
+ */
+export type OverlapMode = "outline" | "shadow" | "none";
+
 export interface StageOpts {
   seed?: number;
+  overlap?: OverlapMode;
   palette?: PaletteName | string;
   grain?: boolean;
   wrap?: (c: Passenger) => void;
@@ -45,6 +52,7 @@ export class Stage {
   paused = false;
   speed = 1;
   palette: string;
+  overlap: OverlapMode;
   vb: [number, number, number, number] = [0, 0, 0, 0];
   pointer: Pt | null = null;
   pointerT = 0;
@@ -60,6 +68,7 @@ export class Stage {
   constructor(svg: SVGSVGElement, opts: StageOpts = {}) {
     this.svg = svg;
     this.palette = opts.palette ?? "navy";
+    this.overlap = opts.overlap ?? "outline";
     this.rand = opts.seed != null ? rng(opts.seed) : rng(7);
     if (opts.wrap) this.wrap = opts.wrap;
     svg.classList.add("cast");
@@ -99,8 +108,13 @@ export class Stage {
   setPalette(id: string): void {
     const c = resolvePalette(id);
     this.palette = id;
-    this.style.textContent = paletteCss(this.gid, c);
+    this.style.textContent = haloCss(this.overlap, c) + paletteCss(this.gid, c);
     this.svg.style.background = c.bg;
+  }
+
+  setOverlap(mode: OverlapMode): void {
+    this.overlap = mode;
+    this.setPalette(this.palette);
   }
 
   fit(vb?: number[]): void {
@@ -310,6 +324,24 @@ export function startClock(onFrame?: (t: number) => void): void {
     requestAnimationFrame(frame);
   };
   requestAnimationFrame(frame);
+}
+
+const darken = (hex: string, k: number): string =>
+  `#${[1, 3, 5]
+    .map((i) =>
+      Math.round(parseInt(hex.slice(i, i + 2), 16) * (1 - k))
+        .toString(16)
+        .padStart(2, "0"),
+    )
+    .join("")}`;
+
+function haloCss(mode: OverlapMode, c: Palette): string {
+  if (mode === "none") return ".halo{display:none}";
+  if (mode === "shadow") {
+    const sh = darken(c.bg, 0.38);
+    return `.halo{transform:translate(4px,3px)}.halo path{fill:${sh};stroke:${sh};stroke-linejoin:round;stroke-linecap:round}.halo .hb,.halo .ha{stroke-width:0!important}.halo .hl{stroke-width:var(--lw)!important}`;
+  }
+  return `.halo path{fill:${c.gap};stroke:${c.gap};stroke-linejoin:round;stroke-linecap:round}.case .b{stroke:${c.gap};stroke-width:${HALO * 2}px;paint-order:stroke;stroke-linejoin:round}`;
 }
 
 function paletteCss(gid: string, c: Palette): string {

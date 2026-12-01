@@ -20,6 +20,14 @@ export interface OutlineParams {
   topN: number;
   botN: number;
   egg: number;
+  /** Egg bodies: height of a round top cap as a multiple of the half-width (0 = plain egg). */
+  dome?: number;
+  /** Ghost bodies: head radius as a fraction of the half-width (0 = use the egg outline). */
+  head?: number;
+  /** Ghost bodies: straight neck length as a fraction of the height. */
+  neck?: number;
+  /** Ghost bodies: where the flare reaches the belly, as a fraction of the lower body. */
+  bellyAt?: number;
 }
 
 export interface ArmParams {
@@ -41,9 +49,58 @@ export interface ShapePath {
 export type EyeType = "dot" | "happy" | "closed" | "spiral" | "heart" | "wide";
 export type MouthType = "smile" | "grin" | "o" | "frown" | "flat" | "wavy";
 
-/** Superellipse silhouette: domed top, flatter base, optional vertical taper. */
+/**
+ * Ghost profile (head > 0): a slightly squashed round dome, a straight neck, a smooth flare out to
+ * the belly and a round bottom. Every joint is tangent-continuous, so there are no kinks.
+ */
+function ghostProfile(p: OutlineParams): Pt[] {
+  const h = p.h;
+  const B = p.w / 2;
+  const R = B * (p.head ?? 0);
+  const dH = R * (p.dome || 1);
+  const yDome = -h + dH;
+  const yNeck = Math.min(yDome + h * (p.neck ?? 0), -h * 0.3);
+  const L = -yNeck;
+  const tb = p.bellyAt ?? 0.62;
+  const n = p.botN || 2.4;
+  const prof: Pt[] = [];
+  for (let i = 0; i <= 12; i++) {
+    const a = ((i / 12) * Math.PI) / 2;
+    prof.push([R * Math.sin(a), yDome - dH * Math.cos(a)]);
+  }
+  if (yNeck > yDome + 1) prof.push([R, (yDome + yNeck) / 2], [R, yNeck]);
+  for (let i = 1; i <= 10; i++) {
+    const t = (i / 10) * tb;
+    prof.push([R + (B - R) * ss(0, tb, t), yNeck + L * t]);
+  }
+  for (let i = 1; i <= 9; i++) {
+    const a = ((i / 9) * Math.PI) / 2;
+    prof.push([
+      B * Math.pow(Math.cos(a), 2 / n),
+      yNeck + L * (tb + (1 - tb) * Math.pow(Math.sin(a), 2 / n)),
+    ]);
+  }
+  prof[prof.length - 1] = [0, 0];
+  // ring order matches the egg outline: right middle → over the top → down the left → back up the right
+  let m = prof.findIndex((q) => q[1] >= -h / 2);
+  if (m < 1) m = 1;
+  const mirror = (q: Pt): Pt => [-q[0], q[1]];
+  return [
+    ...prof.slice(0, m + 1).reverse(),
+    ...prof.slice(1).map(mirror),
+    ...prof.slice(m + 1, -1).reverse(),
+  ];
+}
+
+/**
+ * Body silhouette in body-rest coordinates (origin bottom centre, -y up). Ghost bodies use the
+ * dome/neck/belly profile; otherwise a superellipse with a domed top, flatter base and taper.
+ */
 export function outline(p: OutlineParams, N = 56): Pt[] {
+  if ((p.head ?? 0) > 0) return ghostProfile(p);
   const pts: Pt[] = [];
+  // dome > 0: the top is a round cap sized to the width on straight sides, so heads stay broad
+  const rTop = (p.dome ?? 0) > 0 ? Math.min(p.h / 2, ((p.dome ?? 0) * p.w) / 2) : p.h / 2;
   for (let i = 0; i < N; i++) {
     const a = (i / N) * TAU;
     const c = Math.cos(a);
@@ -52,16 +109,23 @@ export function outline(p: OutlineParams, N = 56): Pt[] {
     const yy = Math.sign(s) * Math.pow(Math.abs(s), 2 / n);
     let x = (p.w / 2) * Math.sign(c) * Math.pow(Math.abs(c), 2 / n);
     x *= 1 + p.egg * yy;
-    pts.push([x, -p.h / 2 + (p.h / 2) * yy]);
+    pts.push([x, s < 0 ? -p.h + rTop + rTop * yy : -p.h / 2 + (p.h / 2) * yy]);
   }
   return pts;
 }
 
+/** Half-width of the outline at height y, intersecting segments so sparse samples never miss. */
 export function halfWidthAt(pts: Pt[], y: number): number {
   let best = 0;
-  for (const [x, py] of pts) {
-    if (Math.abs(py - y) < 6 && Math.abs(x) > best) best = Math.abs(x);
-  }
+  pts.forEach((a, i) => {
+    const b = pts[(i + 1) % pts.length] ?? a;
+    if (y < Math.min(a[1], b[1]) || y > Math.max(a[1], b[1])) return;
+    const x =
+      Math.abs(b[1] - a[1]) < 0.0001
+        ? Math.max(Math.abs(a[0]), Math.abs(b[0]))
+        : Math.abs(mix(a[0], b[0], (y - a[1]) / (b[1] - a[1])));
+    best = Math.max(best, x);
+  });
   return best;
 }
 
@@ -178,25 +242,53 @@ export function armShape(p: ArmParams, S: Pt, C: Pt, H: Pt): string {
   return sweep(S, C, H, (t) => armWidth(p, t), 0, true);
 }
 
-/** The negative line: an even stroke along the body-facing edge, armpit to short of the tip. */
-export function crease(p: ArmParams, S: Pt, C: Pt, H: Pt, gm: number, side: number): string {
-  const pts: Pt[] = [];
-  for (let i = 0; i <= 16; i++) {
-    const t = 0.24 + (0.68 * i) / 16;
+/**
+ * The negative line: round-ended at the armpit, down the body-facing edge and a short way around
+ * the underside of the tip, so it opens into the background where the tip parts from the belly.
+ * The inner side is chosen once per arm (toward `bodyC`, else away from `side`) and kept along the
+ * whole curve, so folded or raised arms never flip the line across the arm mid-way.
+ */
+export function crease(
+  p: ArmParams,
+  S: Pt,
+  C: Pt,
+  H: Pt,
+  gm: number,
+  side: number,
+  bodyC?: Pt,
+): string {
+  const at = (t: number): { x: number; y: number; tx: number; ty: number } => {
     const u = 1 - t;
     const dx = 2 * u * (C[0] - S[0]) + 2 * t * (H[0] - C[0]);
     const dy = 2 * u * (C[1] - S[1]) + 2 * t * (H[1] - C[1]);
     const l = Math.hypot(dx, dy) || 1;
-    let nx = -dy / l;
-    let ny = dx / l;
-    if (nx * side > 0) {
-      nx = -nx;
-      ny = -ny;
-    }
+    return {
+      x: u * u * S[0] + 2 * u * t * C[0] + t * t * H[0],
+      y: u * u * S[1] + 2 * u * t * C[1] + t * t * H[1],
+      tx: dx / l,
+      ty: dy / l,
+    };
+  };
+  const m = at(0.5);
+  const toward: Pt = bodyC ? [bodyC[0] - m.x, bodyC[1] - m.y] : [-side, 0];
+  const sg = -m.ty * toward[0] + m.tx * toward[1] >= 0 ? 1 : -1;
+  const pts: Pt[] = [];
+  let last = { nx: 0, ny: 1, tx: 1, ty: 0 };
+  for (let i = 0; i <= 18; i++) {
+    const t = 0.3 + (0.7 * i) / 18;
+    const q = at(t);
+    const nx = -q.ty * sg;
+    const ny = q.tx * sg;
     const o = armWidth(p, t) + gm * 0.38;
+    pts.push([q.x + nx * o, q.y + ny * o]);
+    last = { nx, ny, tx: q.tx, ty: q.ty };
+  }
+  const o = armWidth(p, 1) + gm * 0.38;
+  for (let k = 1; k <= 6; k++) {
+    const th = (k / 6) * 1.75;
     pts.push([
-      u * u * S[0] + 2 * u * t * C[0] + t * t * H[0] + nx * o,
-      u * u * S[1] + 2 * u * t * C[1] + t * t * H[1] + ny * o,
+      H[0] + (last.nx * Math.cos(th) + last.tx * Math.sin(th)) * o,
+      H[1] + (last.ny * Math.cos(th) + last.ty * Math.sin(th)) * o,
     ]);
   }
   return `M${pts.map(ptStr).join("L")}`;

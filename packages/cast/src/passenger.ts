@@ -37,6 +37,22 @@ import { CHANNELS, zeroChannels, type ChannelName, type Targets } from "./spring
 const NS = "http://www.w3.org/2000/svg";
 const TAU = Math.PI * 2;
 
+/** Outline thickness (local units) drawn behind each passenger to separate overlapping ones. */
+export const HALO = 3.4;
+
+/** How the current yaw maps rest coordinates onto the page, plus face/eye visibility. */
+export interface View {
+  yaw: number;
+  c: number;
+  s: number;
+  side: number;
+  body: Deform;
+  project: (q: Pt, z?: number) => Pt;
+  front: Deform;
+  eyes: [number, number];
+  face: number;
+}
+
 export interface PassengerOpts {
   name?: string;
   x?: number;
@@ -79,6 +95,12 @@ interface PassengerEls {
   string: SVGPathElement;
   ball: SVGPathElement;
   knot: SVGPathElement;
+  pack: SVGGElement;
+  packBody: SVGPathElement;
+  halo: SVGGElement;
+  hBody: SVGPathElement;
+  hLegs: [SVGPathElement, SVGPathElement];
+  hArms: [SVGPathElement, SVGPathElement];
   goo: SVGGElement;
   body: SVGPathElement;
   legL: SVGPathElement;
@@ -91,6 +113,7 @@ interface PassengerEls {
   hatBand: SVGPathElement;
   hatBrim: SVGPathElement;
   hatMark: SVGPathElement;
+  face: SVGGElement;
   blushL: SVGEllipseElement;
   blushR: SVGEllipseElement;
   eyeL: SVGPathElement;
@@ -160,6 +183,7 @@ export class Passenger implements ActionHost {
   private bInit = false;
   private planeW: Pt | null = null;
   private now = 0;
+  private layerKey = "";
 
   constructor(params: Partial<PassengerParams> = {}, opts: PassengerOpts = {}) {
     this.id = ++UID;
@@ -301,15 +325,68 @@ export class Passenger implements ActionHost {
     return { D, shoulders, hands };
   }
 
+  /** Turnaround projection for the current yaw: body width, limb depth, face placement. */
+  view(D: Deform): View {
+    const p = this.p;
+    const P = this.v;
+    const yaw = ((((p.yaw + 180) % 360) + 360) % 360) - 180;
+    const a = (yaw * Math.PI) / 180;
+    const c = Math.cos(a);
+    const s = Math.sin(a);
+    const side = Math.abs(s) < 0.001 ? 0 : Math.sign(s);
+    const width = Math.hypot(c, p.depth * s);
+    const body: Deform = (x, y) => D(x * width, y);
+    const project = (q: Pt, z = 0): Pt => {
+      const y = (q[1] - P.y - P.bob + p.legLen) / (1 + P.stretch);
+      const mid = D(0, y)[0];
+      return [mid + (q[0] - mid) * c + z * s, q[1]];
+    };
+    const front: Deform = (x, y) => {
+      const hw = Math.max(p.eyeGap + 1, halfWidthAt(this.rest, y));
+      const z = p.depth * 0.82 * Math.sqrt(Math.max(0, hw * hw - x * x));
+      return D(x * c + z * s, y);
+    };
+    const eyeAngle = Math.asin(
+      clamp(p.eyeGap / Math.max(p.eyeGap + 1, halfWidthAt(this.rest, -p.h * p.eyeY)), 0, 0.95),
+    );
+    const eyes: [number, number] = [
+      ss(-0.05, 0.2, Math.cos(a - eyeAngle)),
+      ss(-0.05, 0.2, Math.cos(a + eyeAngle)),
+    ];
+    return { yaw, c, s, side, body, project, front, eyes, face: 1 - ss(93, 108, Math.abs(yaw)) };
+  }
+
+  /** Re-stack arms and props when the passenger turns so far-side parts sit behind the body. */
+  private orderView(V: View): void {
+    const e = this.els;
+    const key = `${V.side}:${this.p.propSide}:${V.c < 0}`;
+    if (key === this.layerKey) return;
+    this.layerKey = key;
+    e.arms.forEach((arm, i) => {
+      const far = V.side !== 0 && (i ? 1 : -1) === V.side;
+      e.goo2.insertBefore(arm.fill, far ? e.body2 : null);
+      this.el.insertBefore(arm.crease, e.straps);
+    });
+    const propFar = this.p.propSide * V.side > 0;
+    for (const el of [e.prop, e.held]) this.el.insertBefore(el, propFar ? e.goo : e.orbit);
+    this.el.insertBefore(e.balloon, e.goo);
+    this.el.insertBefore(e.pack, V.c < 0 ? e.straps : e.goo);
+  }
+
   render(pose: Pose, rigOn: boolean): void {
     const p = this.p;
     const P = this.v;
     const e = this.els;
     const { D } = pose;
+    const V = this.view(D);
+    const DB = V.body;
+    this.orderView(V);
     this.el.setAttribute("transform", `translate(${fmt(this.X)} ${fmt(this.G)}) scale(${p.scale})`);
-    const bodyD = smoothClosed(this.rest.map((q) => D(q[0], q[1])));
+    const bodyD = smoothClosed(this.rest.map((q) => DB(q[0], q[1])));
     e.body.setAttribute("d", bodyD);
     e.body2.setAttribute("d", bodyD);
+    e.hBody.setAttribute("d", bodyD);
+    e.hBody.style.strokeWidth = String(HALO * 2);
     // legs
     const legs: Array<[Pt, Pt]> = (
       [
@@ -317,46 +394,77 @@ export class Passenger implements ActionHost {
         [1, P.rfx, P.rlift],
       ] as Array<[number, number, number]>
     ).map(([s, fx, lift]) => {
-      const hip = D((s * p.legGap) / 2, -p.legW * 0.7);
-      const foot: Pt = [(s * p.legGap) / 2 + fx + P.x, P.y - p.legW / 2 - lift];
+      const hip = V.project(D((s * p.legGap) / 2, -p.legW * 0.7));
+      const foot: Pt = [((s * p.legGap) / 2) * V.c + fx * V.s + P.x, P.y - p.legW / 2 - lift];
       hip[1] = Math.min(hip[1], foot[1] - 3);
       return [hip, foot];
     });
-    [e.legL, e.legR].forEach((el, i) => {
-      const leg = legs[i] ?? [
-        [0, 0],
-        [0, 0],
-      ];
-      el.setAttribute("d", `M${ptStr(leg[0])}L${ptStr(leg[1])}`);
+    legs.forEach((leg, i) => {
+      const d = `M${ptStr(leg[0])}L${ptStr(leg[1])}`;
+      const el = i ? e.legR : e.legL;
+      el.setAttribute("d", d);
       el.style.strokeWidth = String(p.legW);
+      const halo = e.hLegs[i === 0 ? 0 : 1];
+      halo.setAttribute("d", d);
+      halo.style.strokeWidth = String(p.legW + HALO * 2);
+      halo.style.setProperty("--lw", `${p.legW}px`);
     });
-    // arms (IK)
+    // arms (IK), then projected for the current view
     const gap = Math.max(2.6, p.armW * 0.27);
+    const rh = restHands(p);
     const arms: ArmChain[] = pose.shoulders.map((S, i) => {
       const side = i ? 1 : -1;
       const linked = pose.links?.[i];
       const H: Pt = linked ?? pose.hands[i] ?? [0, 0];
-      const L = this.armL * (linked ? 1.3 : p.prop === "case" && side === p.propSide ? 1.25 : 1);
-      return { S, ...ik(S, H, L * 0.5, L * 0.5, side) };
+      const L = this.armL * (linked ? 1.3 : 1);
+      const raw = ik(S, H, L * 0.5, L * 0.5, side);
+      const k = i ? "rhx" : "lhx";
+      // the authored frontal swing gains a forward/back component in profile
+      const swing = this.act.travel
+        ? side * ((P[k] ?? 0) - (rh[k] ?? 0)) * 1.35
+        : Math.max(0, S[1] - raw.H[1]) * 0.16;
+      const z = -p.w * 0.05 + swing;
+      return {
+        S: V.project(S),
+        E: V.project(raw.E, z * 0.5 - p.armW * 0.5 * Math.abs(V.s)),
+        H: V.project(raw.H, z),
+        reach: raw.reach,
+      };
     });
     this.handsW = arms.map((a) => a.H);
+    const bodyC = DB(0, -p.h * 0.42);
     arms.forEach((a, i) => {
-      const C: Pt = [2 * a.E[0] - (a.S[0] + a.H[0]) / 2, 2 * a.E[1] - (a.S[1] + a.H[1]) / 2];
       const A = e.arms[i];
       if (!A) return;
-      A.fill.setAttribute("d", armShape(p, a.S, C, a.H));
-      A.crease.setAttribute("d", crease(p, a.S, C, a.H, gap, i ? 1 : -1));
-      A.crease.style.strokeWidth = String(gap);
+      // control point through the elbow, clamped so sharp folds don't balloon the curve
+      const M: Pt = [(a.S[0] + a.H[0]) / 2, (a.S[1] + a.H[1]) / 2];
+      const dv: Pt = [a.E[0] - M[0], a.E[1] - M[1]];
+      const ck = Math.min(1, (this.armL * 0.22) / (Math.hypot(dv[0], dv[1]) || 1));
+      const C: Pt = [a.E[0] + dv[0] * ck, a.E[1] + dv[1] * ck];
+      const shape = armShape(p, a.S, C, a.H);
+      A.fill.setAttribute("d", shape);
+      const halo = e.hArms[i === 0 ? 0 : 1];
+      halo.setAttribute("d", shape);
+      halo.style.strokeWidth = String(HALO * 2);
+      const screenSide = Math.abs(V.c) < 0.15 ? -V.side : (i ? 1 : -1) * Math.sign(V.c);
+      // the far arm's line thins away as it turns behind the body (solid ink, never a grey fade)
+      const fade = (i ? 1 : -1) * V.s > 0 ? 1 - ss(0.05, 0.75, Math.abs(V.s)) : 1;
+      A.crease.setAttribute(
+        "d",
+        fade < 0.08 ? "" : crease(p, a.S, C, a.H, gap * fade, screenSide, bodyC),
+      );
+      A.crease.style.strokeWidth = String(gap * fade);
     });
     // face
     const eyeY = -p.h * p.eyeY;
     const lk = [P.lx, P.ly] as const;
+    e.face.style.opacity = String(V.face);
     const eyes: Pt[] = [-1, 1].map((s) => {
-      const q = D(s * p.eyeGap, eyeY);
-      return [q[0] + lk[0], q[1] + lk[1]];
+      const q = V.front(s * p.eyeGap, eyeY);
+      return [q[0] + lk[0] * Math.abs(V.c), q[1] + lk[1]];
     });
-    const m = D(0, eyeY + p.eyeR * 1.7);
-    m[0] += lk[0] * 0.9;
+    const m = V.front(0, eyeY + p.eyeR * 1.7);
+    m[0] += lk[0] * 0.9 * Math.abs(V.c);
     m[1] += lk[1] * 0.9;
     const eyeType = p.hat === "shades" ? "dot" : this.face.eyes;
     [e.eyeL, e.eyeR].forEach((el, i) => {
@@ -373,8 +481,15 @@ export class Passenger implements ActionHost {
       el.classList.toggle("stroke", !!ep.stroke);
       el.style.strokeWidth = String(p.eyeR * 0.72);
       el.style.display = p.hat === "shades" ? "none" : "";
+      el.style.opacity = String(V.eyes[i === 0 ? 0 : 1]);
     });
-    const mp = mouthPath(this.face.mouth, m[0], m[1], p.mouthW, clamp(P.mouth, 0, 1.2));
+    const mp = mouthPath(
+      this.face.mouth,
+      m[0],
+      m[1],
+      p.mouthW * Math.max(0.35, Math.abs(V.c)),
+      clamp(P.mouth, 0, 1.2),
+    );
     e.mouth.setAttribute("d", mp.d);
     e.mouth.classList.toggle("stroke", !!mp.stroke);
     e.mouth.style.strokeWidth = String(p.eyeR * 0.6);
@@ -385,6 +500,7 @@ export class Passenger implements ActionHost {
         ? ""
         : eyes
             .map(([x, y], i) => {
+              if (V.eyes[i === 0 ? 0 : 1] < 0.1) return "";
               const s = i ? 1 : -1;
               const r = p.eyeR;
               const by = y - r * 2.5;
@@ -401,40 +517,61 @@ export class Passenger implements ActionHost {
       el.setAttribute("cy", String(fmt(eye[1] + p.eyeR * 2.1)));
       el.setAttribute("rx", String(fmt(p.eyeR * 1.6)));
       el.setAttribute("ry", String(fmt(p.eyeR * 0.8)));
-      el.style.opacity = String(clamp(P.blush, 0, 1) * 0.22);
+      el.style.opacity = String(clamp(P.blush, 0, 1) * 0.22 * V.eyes[i === 0 ? 0 : 1]);
     });
     // hats + shades
     if (p.hat !== "shades") e.shades.setAttribute("d", "");
     else {
+      const r = p.eyeR * 2.1;
+      const lens = eyes
+        .map(([x, y], i) =>
+          V.eyes[i === 0 ? 0 : 1] < 0.1
+            ? ""
+            : `M${fmt(x - r)} ${fmt(y - r * 0.6)}h${fmt(r * 2)}v${fmt(r * 0.7)}q0 ${fmt(r * 0.7)} ${fmt(-r)} ${fmt(
+                r * 0.7,
+              )}q${fmt(-r)} 0 ${fmt(-r)} ${fmt(-r * 0.7)}Z`,
+        )
+        .join("");
       const a = eyes[0] ?? [0, 0];
       const b = eyes[1] ?? [0, 0];
-      const r = p.eyeR * 2.1;
-      e.shades.setAttribute(
-        "d",
-        `M${fmt(a[0] - r)} ${fmt(a[1] - r * 0.6)}h${fmt(r * 2)}v${fmt(r * 0.7)}q0 ${fmt(r * 0.7)} ${fmt(-r)} ${fmt(
-          r * 0.7,
-        )}q${fmt(-r)} 0 ${fmt(-r)} ${fmt(-r * 0.7)}Z` +
-          `M${fmt(b[0] - r)} ${fmt(b[1] - r * 0.6)}h${fmt(r * 2)}v${fmt(r * 0.7)}q0 ${fmt(r * 0.7)} ${fmt(-r)} ${fmt(
-            r * 0.7,
-          )}q${fmt(-r)} 0 ${fmt(-r)} ${fmt(-r * 0.7)}Z` +
-          `M${fmt(a[0] + r)} ${fmt(a[1] - r * 0.4)}L${fmt(b[0] - r)} ${fmt(b[1] - r * 0.4)}`,
-      );
+      const bridge = V.eyes.every((v) => v > 0.1)
+        ? `M${fmt(a[0] + r)} ${fmt(a[1] - r * 0.4)}L${fmt(b[0] - r)} ${fmt(b[1] - r * 0.4)}`
+        : "";
+      e.shades.setAttribute("d", lens + bridge);
     }
-    this.renderHat(D);
+    this.renderHat(DB);
+    e.hatMark.style.opacity = p.hat === "beanie" ? "1" : String(V.face);
+    e.hatBrim.style.opacity = p.hat === "beanie" ? "1" : String(V.face);
     e.straps.setAttribute(
       "d",
       p.prop !== "backpack"
         ? ""
         : [-1, 1]
             .map((s) => {
-              const a = D(s * p.w * 0.27, -p.h * 0.66);
-              const b = D(s * p.w * 0.38, -p.h * 0.5);
-              const c = D(s * p.w * 0.33, -p.h * 0.3);
+              const a = V.front(s * p.w * 0.27, -p.h * 0.66);
+              const b = V.front(s * p.w * 0.38, -p.h * 0.5);
+              const c = V.front(s * p.w * 0.33, -p.h * 0.3);
               return `M${ptStr(a)}Q${ptStr(b)} ${ptStr(c)}`;
             })
             .join(""),
     );
     e.straps.style.strokeWidth = String(p.armW * 0.45);
+    e.straps.style.opacity = String(V.face);
+    e.pack.style.display = p.prop === "backpack" ? "" : "none";
+    if (p.prop === "backpack") {
+      const c = V.project(D(0, -p.h * 0.47), -p.w * p.depth * 0.48);
+      const w = p.w * 0.5 * Math.max(0.25, Math.abs(V.c));
+      const h = p.h * 0.43;
+      const r = Math.min(8, w / 3);
+      const x = c[0] - w / 2;
+      const y = c[1] - h / 2;
+      e.packBody.setAttribute(
+        "d",
+        `M${fmt(x + r)} ${fmt(y)}h${fmt(w - 2 * r)}q${r} 0 ${r} ${r}v${fmt(h - 2 * r)}q0 ${r} ${-r} ${r}h${fmt(
+          -w + 2 * r,
+        )}q${-r} 0 ${-r} ${-r}v${fmt(-h + 2 * r)}q0 ${-r} ${r} ${-r}Z`,
+      );
+    }
     this.renderProps(arms);
     e.orbit.style.display = this.orbit ? "" : "none";
     if (this.orbit) {
@@ -448,7 +585,7 @@ export class Passenger implements ActionHost {
         );
       });
     }
-    this.renderRig(rigOn, arms, legs, D);
+    this.renderRig(rigOn, arms, legs, DB);
   }
 
   private renderHat(D: Deform): void {
@@ -472,7 +609,8 @@ export class Passenger implements ActionHost {
     }
     e.hatBand.setAttribute("d", `M${[...crown, ...band].map(ptStr).join("L")}Z`);
     e.hatBand.setAttribute("class", "hatfill");
-    const s = this.dir || 1;
+    const facing = Math.sin((p.yaw * Math.PI) / 180);
+    const s = Math.abs(facing) > 0.15 ? Math.sign(facing) : this.dir || 1;
     if (hat === "cap") {
       const a = D(s * hw * 0.15, yb + p.h * 0.02);
       const b = D(s * (hw + p.w * 0.3), yb + p.h * 0.045);
@@ -662,8 +800,9 @@ export class Passenger implements ActionHost {
     const bits: string[] = [];
     for (const a of arms) {
       bits.push(`<path d="M${ptStr(a.S)}L${ptStr(a.E)}L${ptStr(a.H)}"/>`);
-      for (const q of [a.S, a.E, a.H])
+      for (const q of [a.S, a.E, a.H]) {
         bits.push(`<circle cx="${fmt(q[0])}" cy="${fmt(q[1])}" r="2.6"/>`);
+      }
     }
     for (const [h, ft] of legs) {
       bits.push(`<path d="M${ptStr(h)}L${ptStr(ft)}"/>`);
@@ -672,8 +811,9 @@ export class Passenger implements ActionHost {
     }
     const spine: Pt[] = [0, 0.25, 0.5, 0.75, 1].map((u) => D(0, -p.h * u));
     bits.push(`<path class="spine" d="M${spine.map(ptStr).join("L")}"/>`);
-    for (const q of spine)
+    for (const q of spine) {
       bits.push(`<rect x="${fmt(q[0] - 2.5)}" y="${fmt(q[1] - 2.5)}" width="5" height="5"/>`);
+    }
     this.rest.forEach((q, i) => {
       if (i % 4 === 0) {
         const r = D(q[0], q[1]);
@@ -699,6 +839,20 @@ export class Passenger implements ActionHost {
     const string = mk("path", "string", balloon);
     const ball = mk("path", "b", balloon);
     const knot = mk("path", "b", balloon);
+    const pack = mk("g", "pack");
+    const packBody = mk("path", "b outlined", pack);
+    // separation halo: a slightly fatter silhouette in the gap colour (outline) or an offset dark
+    // copy (shadow); it only reads where this passenger overlaps someone behind it
+    const halo = mk("g", "halo");
+    const hBody = mk("path", "hb", halo);
+    const hLegs: [SVGPathElement, SVGPathElement] = [
+      mk("path", "hl", halo),
+      mk("path", "hl", halo),
+    ];
+    const hArms: [SVGPathElement, SVGPathElement] = [
+      mk("path", "ha", halo),
+      mk("path", "ha", halo),
+    ];
     const goo = mk("g", "goo");
     const body = mk("path", "b", goo);
     const legL = mk("path", "leg", goo);
@@ -716,13 +870,14 @@ export class Passenger implements ActionHost {
     const hatBand = mk("path", "gapline", hat);
     const hatBrim = mk("path", "brim", hat);
     const hatMark = mk("path", "ink", hat);
-    const blushL = mk("ellipse", "blush");
-    const blushR = mk("ellipse", "blush");
-    const eyeL = mk("path", "eye");
-    const eyeR = mk("path", "eye");
-    const brows = mk("path", "brow");
-    const mouth = mk("path", "mouth");
-    const shades = mk("path", "shades");
+    const face = mk("g", "faceview");
+    const blushL = mk("ellipse", "blush", face);
+    const blushR = mk("ellipse", "blush", face);
+    const eyeL = mk("path", "eye", face);
+    const eyeR = mk("path", "eye", face);
+    const brows = mk("path", "brow", face);
+    const mouth = mk("path", "mouth", face);
+    const shades = mk("path", "shades", face);
     const prop = mk("g", "prop");
     const caseEl = mk("g", "case", prop);
     const handleO = mk("path", "limb-o", caseEl);
@@ -753,6 +908,12 @@ export class Passenger implements ActionHost {
       string,
       ball,
       knot,
+      pack,
+      packBody,
+      halo,
+      hBody,
+      hLegs,
+      hArms,
       goo,
       body,
       legL,
@@ -765,6 +926,7 @@ export class Passenger implements ActionHost {
       hatBand,
       hatBrim,
       hatMark,
+      face,
       blushL,
       blushR,
       eyeL,

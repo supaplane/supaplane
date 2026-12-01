@@ -44,6 +44,9 @@ Thumbs.db
 coverage/
 .nyc_output/
 
+# Local proof artefacts
+.tmp/
+
 # Mise
 .mise.local.toml
 
@@ -97,3 +100,5 @@ packages/*/src/**/generated/
 .agents/**/dist/
 .agents/**/*.log
 .agents/**/.DS_Store
+# cast demo build
+packages/cast/demo-dist/

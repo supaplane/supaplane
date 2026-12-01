@@ -38,6 +38,7 @@ export function App() {
       .then((ack) => {
         setHelloAck(ack);
         setClient(c);
+        setError(null);
       })
       .catch((err: Error) => setError(err.message));
     return () => c.close();
@@ -53,6 +54,7 @@ export function App() {
       <div className="flex flex-1 overflow-hidden">
         <WorkspaceSidebar
           client={client}
+          connecting={client === null && error === null}
           onDemoDiff={(wsId) =>
             setOpenDiff({
               name: `${wsId}/README.md`,

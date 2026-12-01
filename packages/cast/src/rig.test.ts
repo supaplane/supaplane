@@ -11,8 +11,15 @@ import {
   smoothClosed,
   sweep,
 } from "./geometry.js";
-import { BASE, describe as describeParams, randomParams, rng, withMetrics } from "./params.js";
-import { ACTIONS, ACTION_NAMES, restHands } from "./actions.js";
+import {
+  BASE,
+  PRESETS,
+  describe as describeParams,
+  randomParams,
+  rng,
+  withMetrics,
+} from "./params.js";
+import { ACTIONS, ACTION_NAMES, handTarget, restHands } from "./actions.js";
 import type { ActionHost } from "./actions.js";
 import type { RuntimeParams } from "./params.js";
 
@@ -33,14 +40,36 @@ const host = (over: Partial<ActionHost> = {}): ActionHost => ({
 });
 
 describe("geometry", () => {
-  it("builds a closed silhouette with the requested sample count", () => {
-    const pts = outline(BASE, 56);
+  it("builds an egg silhouette with the requested sample count", () => {
+    const egg = { ...BASE, ...PRESETS.tall };
+    const pts = outline(egg, 56);
     expect(pts).toHaveLength(56);
     const top = pts.reduce((a, b) => (b[1] < a[1] ? b : a));
     const bottom = pts.reduce((a, b) => (b[1] > a[1] ? b : a));
     expect(top[1]).toBeLessThan(0);
     expect(bottom[1]).toBeGreaterThanOrEqual(0);
-    expect(Math.abs(halfWidthAt(outline(BASE, 256), -BASE.h / 2))).toBeGreaterThan(BASE.w * 0.4);
+    expect(Math.abs(halfWidthAt(outline(egg, 256), -egg.h / 2))).toBeGreaterThan(egg.w * 0.4);
+  });
+
+  it("builds the classic ghost silhouette: dome, straight neck, wider belly", () => {
+    const pts = outline(BASE);
+    const top = Math.min(...pts.map((q) => q[1]));
+    expect(top).toBeCloseTo(-BASE.h, 5);
+    expect(Math.max(...pts.map((q) => q[1]))).toBeCloseTo(0, 5);
+    const R = (BASE.w / 2) * BASE.head;
+    const neckY = -BASE.h + R * BASE.dome + (BASE.h * BASE.neck) / 2;
+    expect(halfWidthAt(pts, neckY)).toBeCloseTo(R, 1);
+    expect(halfWidthAt(pts, -BASE.h * 0.25)).toBeGreaterThan(R);
+  });
+
+  it("measures half-width between samples, not only at them", () => {
+    const square: Array<[number, number]> = [
+      [10, -20],
+      [-10, -20],
+      [-10, 0],
+      [10, 0],
+    ];
+    expect(halfWidthAt(square, -7)).toBeCloseTo(10, 5);
   });
 
   it("smooths a closed path from M to Z", () => {
@@ -76,6 +105,24 @@ describe("geometry", () => {
     expect(shape.endsWith("Z")).toBe(true);
     const line = crease(p, S, C, H, 4, -1);
     expect(line.startsWith("M")).toBe(true);
+  });
+
+  it("keeps the crease on the body-facing side of a folded arm", () => {
+    const p = params();
+    const S: [number, number] = [-40, -100];
+    const H: [number, number] = [-20, -130];
+    const C: [number, number] = [-80, -140];
+    const bodyC: [number, number] = [0, -80];
+    const pts = crease(p, S, C, H, 4, -1, bodyC)
+      .slice(1)
+      .split("L")
+      .map((q) => q.split(" ").map(Number) as [number, number]);
+    const mid = pts[Math.floor(pts.length / 3)] ?? [0, 0];
+    // the line hugs the inner edge: closer to the body centre than the arm's own control point
+    expect(Math.hypot(mid[0] - bodyC[0], mid[1] - bodyC[1])).toBeLessThan(
+      Math.hypot(C[0] - bodyC[0], C[1] - bodyC[1]),
+    );
+    expect(pts.every(([x, y]) => Number.isFinite(x) && Number.isFinite(y))).toBe(true);
   });
 
   it("sweep supports a trimmed, rounded start", () => {
@@ -114,6 +161,15 @@ describe("params", () => {
     expect(describeParams({ ...BASE, h: 118, w: 100, scale: 0.6 })).toContain("tot");
     expect(describeParams({ ...BASE, prop: "case" })).toContain("case");
     expect(describeParams({ ...BASE, hat: "cap" })).toContain("cap");
+    expect(describeParams({ ...BASE, armK: 0.24 })).toContain("short arms");
+    expect(describeParams({ ...BASE, armK: 0.82 })).toContain("extra-long arms");
+  });
+
+  it("defaults to the classic passenger", () => {
+    expect(BASE).toMatchObject(
+      PRESETS.classic.yaw ? { ...PRESETS.classic, yaw: 0 } : PRESETS.classic,
+    );
+    expect(BASE.head).toBeGreaterThan(0);
   });
 
   it("derives shoulder anchors inside the body", () => {
@@ -146,11 +202,26 @@ describe("actions", () => {
     expect(hand).toBeLessThan(p._armL * 1.1);
   });
 
-  it("a suitcase hand reaches out to the handle height", () => {
-    const p = params({ prop: "case", propSide: 1 });
-    const r = restHands(p);
-    expect(r["rhx"]).toBeCloseTo(p.w * 0.74, 5);
-    expect(r["rhy"]).toBeCloseTo(-p.h * 0.38, 5);
+  it("a suitcase hand reaches out at arm's length and holds the grip high", () => {
+    for (const armK of [0.24, 0.42, 0.82]) {
+      const p = params({ prop: "case", propSide: 1, armK });
+      const r = restHands(p);
+      const [sx, sy] = p._sh;
+      const reach = Math.hypot((r["rhx"] ?? 0) - sx, (r["rhy"] ?? 0) - sy);
+      expect(reach).toBeCloseTo(p._armL * 0.96, 3);
+      expect(r["rhy"] ?? 0).toBeLessThanOrEqual(-p.h * 0.36 + 1e-9);
+      expect(r["rhx"] ?? 0).toBeGreaterThan(sx);
+    }
+  });
+
+  it("handTarget hangs straight down at angle 0 and mirrors per side", () => {
+    const p = params();
+    const [sx] = p._sh;
+    expect(handTarget(p, 1, 0)["rhx"]).toBeCloseTo(sx, 5);
+    const l = handTarget(p, -1, 0.8);
+    const r = handTarget(p, 1, 0.8);
+    expect(l["lhx"]).toBeCloseTo(-(r["rhx"] ?? 0), 5);
+    expect(l["lhy"]).toBeCloseTo(r["rhy"] ?? 0, 5);
   });
 
   it("gaits travel at the walker's pace", () => {
