@@ -605,6 +605,15 @@ describe("lint policy", () => {
     },
   );
 
+  it("allows conventional TypeScript type parameters", () => {
+    const result = lintFixture(
+      "packages/client/src/entry.ts",
+      "export type EventValue<T, K extends keyof T, E extends T[K]> = E;\n",
+    );
+    expect(result.status).toBe(0);
+    expect(result.diagnostics.map(({ code }) => code)).not.toContain("eslint(id-length)");
+  });
+
   it.each([
     "packages/cast/src/geometry.ts",
     "packages/cast/demo/main.ts",
