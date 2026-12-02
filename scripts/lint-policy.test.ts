@@ -31,6 +31,35 @@ function lintFixture(filename: string, source: string) {
 }
 
 describe("lint policy", () => {
+  it.each([
+    ["entry.test.ts", false],
+    ["entry.spec.ts", false],
+    ["entry.ts", true],
+  ])("checks the statement-count rule in %s", (filename, warns) => {
+    const source = `
+export function checkSequence(check: (step: number) => void): void {
+  check(1);
+  check(2);
+  check(3);
+  check(4);
+  check(5);
+  check(6);
+  check(7);
+  check(8);
+  check(9);
+  check(10);
+  check(11);
+}
+`;
+    const result = lintFixture(`packages/server/src/${filename}`, source);
+    expect(result.status).toBe(0);
+    expect(
+      result.diagnostics.some(
+        ({ code, severity }) => code === "eslint(max-statements)" && severity === "warning",
+      ),
+    ).toBe(warns);
+  });
+
   it("allows inferred return types in the standalone Cast demo", () => {
     const result = lintFixture(
       "packages/cast/demo/main.ts",
