@@ -11,6 +11,7 @@
   "rules": {
     "no-console": "allow",
     "no-unused-vars": "error",
+    "id-length": ["warn", { "exceptions": ["E", "K", "T"] }],
     "no-undefined": "off",
     "no-ternary": "off",
     "no-magic-numbers": ["warn", { "ignore": [-1, 0, 1, 2] }],
