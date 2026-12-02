@@ -32,6 +32,7 @@
     "sort-keys": "off",
     "sort-imports": ["warn", { "ignoreDeclarationSort": true }],
     "vitest/no-importing-vitest-globals": "off",
+    "vitest/no-hooks": "off",
     "vitest/require-test-timeout": "off",
     "vitest/require-to-throw-message": "off",
     "vitest/require-hook": "off"
