@@ -798,6 +798,27 @@ export function checkSequence(check: (step: number) => void): void {
     );
   });
 
+  it("allows Vitest setup and teardown hooks", () => {
+    const result = lintFixture(
+      "packages/server/src/entry.test.ts",
+      `
+import { afterEach, beforeEach, expect, it } from "vitest";
+import { createFixture } from "./fixture.js";
+
+const fixture = createFixture();
+beforeEach(() => fixture.start());
+afterEach(() => fixture.stop());
+it("starts the fixture", () => {
+  expect(fixture.started).toBe(true);
+});
+`,
+    );
+    expect(result.status).toBe(0);
+    expect(result.diagnostics.map(({ code }) => code)).not.toContain(
+      "eslint-plugin-jest(no-hooks)",
+    );
+  });
+
   it("rejects focused tests", () => {
     const result = lintFixture(
       "focused.test.ts",
