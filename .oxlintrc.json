@@ -41,6 +41,12 @@
   },
   "overrides": [
     {
+      "files": ["packages/web/**/*.{jsx,tsx}", "packages/app/**/*.{jsx,tsx}"],
+      "rules": {
+        "react/jsx-max-depth": ["warn", { "max": 5 }]
+      }
+    },
+    {
       "files": [
         "packages/app/app/**/*.tsx",
         "packages/*/vite.config.ts",
