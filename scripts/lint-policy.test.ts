@@ -128,6 +128,39 @@ export function checkSequence(check: (step: number) => void): void {
     );
   });
 
+  it.each([
+    ["packages/web/src/components/Label.tsx", false],
+    ["packages/app/app/connect.tsx", false],
+    ["packages/web/src/label.ts", true],
+    ["packages/app/src/label.ts", true],
+  ])("checks inferred return types in %s", (filename, warns) => {
+    const result = lintFixture(
+      filename,
+      'function formatLabel(name: string) { return name.toUpperCase(); }\nexport const label = formatLabel("Supaplane");\n',
+    );
+    expect(result.status).toBe(0);
+    expect(
+      result.diagnostics.some(
+        ({ code, severity }) =>
+          code === "typescript-eslint(explicit-function-return-type)" && severity === "warning",
+      ),
+    ).toBe(warns);
+  });
+
+  it("keeps module boundary type warnings in renderer TSX", () => {
+    const result = lintFixture(
+      "packages/web/src/components/Label.tsx",
+      "export function Label({ text }) { return <span>{text}</span>; }\n",
+    );
+    expect(result.status).toBe(0);
+    expect(result.diagnostics).toContainEqual(
+      expect.objectContaining({
+        code: "typescript-eslint(explicit-module-boundary-types)",
+        severity: "warning",
+      }),
+    );
+  });
+
   it("keeps explicit return type warnings in the Cast library", () => {
     const result = lintFixture(
       "packages/cast/src/entry.ts",
