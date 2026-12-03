@@ -47,6 +47,12 @@
       }
     },
     {
+      "files": ["packages/web/**/*.tsx", "packages/app/**/*.tsx"],
+      "rules": {
+        "typescript/explicit-function-return-type": "off"
+      }
+    },
+    {
       "files": [
         "packages/app/app/**/*.tsx",
         "packages/*/vite.config.ts",
