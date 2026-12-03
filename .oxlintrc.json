@@ -87,7 +87,14 @@
     {
       "files": ["packages/cast/demo/main.ts"],
       "rules": {
+        "new-cap": ["warn", { "capIsNewExceptions": ["R"] }],
         "typescript/explicit-function-return-type": "off"
+      }
+    },
+    {
+      "files": ["packages/cast/src/passenger.ts"],
+      "rules": {
+        "new-cap": ["warn", { "capIsNewExceptions": ["D", "DB"] }]
       }
     },
     {
