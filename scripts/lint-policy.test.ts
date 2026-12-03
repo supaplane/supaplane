@@ -143,6 +143,40 @@ export function checkSequence(check: (step: number) => void): void {
   });
 
   it.each([
+    ["packages/cast/src/passenger.ts", "D", false],
+    ["packages/cast/src/passenger.ts", "DB", false],
+    ["packages/cast/demo/main.ts", "R", false],
+    ["packages/cast/src/passenger.ts", "R", true],
+    ["packages/cast/demo/main.ts", "D", true],
+    ["packages/cast/src/entry.ts", "DB", true],
+  ])("checks constructor lint in %s for %s", (filename, name, warns) => {
+    const result = lintFixture(
+      filename,
+      `export function sample(${name}: () => number): number { return ${name}(); }\n`,
+    );
+    expect(result.status).toBe(0);
+    expect(
+      result.diagnostics.some(
+        ({ code, severity }) => code === "eslint(new-cap)" && severity === "warning",
+      ),
+    ).toBe(warns);
+  });
+
+  it.each(["packages/cast/src/passenger.ts", "packages/cast/demo/main.ts"])(
+    "keeps lowercase constructor warnings in %s",
+    (filename) => {
+      const result = lintFixture(
+        filename,
+        "export function make(sample: new () => object): object { return new sample(); }\n",
+      );
+      expect(result.status).toBe(0);
+      expect(result.diagnostics).toContainEqual(
+        expect.objectContaining({ code: "eslint(new-cap)", severity: "warning" }),
+      );
+    },
+  );
+
+  it.each([
     [
       "comparisons",
       "export function isMissing(value: string | undefined): boolean { return value === undefined; }\n",
