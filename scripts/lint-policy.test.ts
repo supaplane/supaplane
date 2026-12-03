@@ -925,6 +925,36 @@ it("starts the fixture", () => {
     );
   });
 
+  it("allows multiple assertions about the same fixture", () => {
+    const result = lintFixture(
+      "packages/server/src/entry.test.ts",
+      `
+import { expect, it } from "vitest";
+
+it("reports the rejected request", () => {
+  const response = {
+    status: 400,
+    code: "invalid_request",
+    message: "Invalid request",
+    retryable: false,
+    result: null,
+    requestId: "request-1",
+  };
+  expect(response.status).toBe(400);
+  expect(response.code).toBe("invalid_request");
+  expect(response.message).toBe("Invalid request");
+  expect(response.retryable).toBe(false);
+  expect(response.result).toBeNull();
+  expect(response.requestId).toBe("request-1");
+});
+`,
+    );
+    expect(result.status).toBe(0);
+    expect(result.diagnostics.map(({ code }) => code)).not.toContain(
+      "eslint-plugin-jest(max-expects)",
+    );
+  });
+
   it("rejects focused tests", () => {
     const result = lintFixture(
       "focused.test.ts",

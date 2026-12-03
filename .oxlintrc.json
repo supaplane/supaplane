@@ -88,6 +88,7 @@
       "files": ["**/*.{test,spec}.{ts,tsx,js,jsx}"],
       "rules": {
         "max-statements": "off",
+        "vitest/max-expects": "off",
         "vitest/prefer-strict-equal": "off",
         "vitest/require-hook": "warn"
       }
