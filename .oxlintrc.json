@@ -75,6 +75,7 @@
       "files": ["**/*.{test,spec}.{ts,tsx,js,jsx}"],
       "rules": {
         "max-statements": "off",
+        "vitest/prefer-strict-equal": "off",
         "vitest/require-hook": "warn"
       }
     }

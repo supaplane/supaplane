@@ -798,6 +798,24 @@ export function checkSequence(check: (step: number) => void): void {
     );
   });
 
+  it.each(["test", "spec"])("allows toEqual in .%s.ts files", (suffix) => {
+    const result = lintFixture(
+      `packages/server/src/entry.${suffix}.ts`,
+      `
+import { expect, it } from "vitest";
+
+it("compares mapped events", () => {
+  const event = { type: "ready" };
+  expect([event]).toEqual([{ type: "ready" }]);
+});
+`,
+    );
+    expect(result.status).toBe(0);
+    expect(result.diagnostics.map(({ code }) => code)).not.toContain(
+      "eslint-plugin-jest(prefer-strict-equal)",
+    );
+  });
+
   it("allows Vitest setup and teardown hooks", () => {
     const result = lintFixture(
       "packages/server/src/entry.test.ts",
