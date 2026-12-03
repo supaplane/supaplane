@@ -31,6 +31,43 @@ function lintFixture(filename: string, source: string) {
 }
 
 describe("lint policy", () => {
+  it.each([
+    [
+      "assignments inside try blocks",
+      "entry.ts",
+      `export function readLabel(read: () => string): string {
+  let label: string;
+  try {
+    label = read();
+  } catch {
+    return "Unavailable";
+  }
+  return label;
+}
+`,
+    ],
+    [
+      "test fixture setup",
+      "entry.test.ts",
+      `import { beforeEach, describe, expect, it } from "vitest";
+
+describe("label fixture", () => {
+  let labels: string[];
+  beforeEach(() => {
+    labels = ["Ready"];
+  });
+  it("reads the fixture label", () => {
+    expect(labels[0]).toBe("Ready");
+  });
+});
+`,
+    ],
+  ])("allows deferred initialisation for %s", (_kind, filename, source) => {
+    const result = lintFixture(`packages/server/src/${filename}`, source);
+    expect(result.status).toBe(0);
+    expect(result.diagnostics.map(({ code }) => code)).not.toContain("eslint(init-declarations)");
+  });
+
   it("allows void as a standalone statement", () => {
     const result = lintFixture(
       "packages/server/src/entry.ts",

@@ -13,6 +13,7 @@
     "no-unused-vars": "error",
     "id-length": ["warn", { "exceptions": ["E", "K", "T"] }],
     "no-undefined": "off",
+    "init-declarations": "off",
     "no-void": ["warn", { "allowAsStatement": true }],
     "no-ternary": "off",
     "no-magic-numbers": ["warn", { "ignore": [-1, 0, 1, 2] }],
