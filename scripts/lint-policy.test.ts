@@ -825,6 +825,37 @@ export function checkSequence(check: (step: number) => void): void {
     );
   });
 
+  it.each([
+    ["packages/app/app/index.tsx", "export default function Home() { return <div />; }\n"],
+    [
+      "packages/app/app/session/[id].tsx",
+      "export default function Session() { return <div />; }\n",
+    ],
+    ["packages/web/vite.config.ts", "export default {};\n"],
+    ["packages/server/vitest.config.ts", "export default {};\n"],
+    ["packages/web/postcss.config.mjs", "export default {};\n"],
+  ])("allows framework default exports in %s", (filename, source) => {
+    const result = lintFixture(filename, source);
+    expect(result.status).toBe(0);
+    expect(result.diagnostics.map(({ code }) => code)).not.toContain(
+      "eslint-plugin-import(no-default-export)",
+    );
+  });
+
+  it("warns about default exports in ordinary mobile source", () => {
+    const result = lintFixture(
+      "packages/app/src/components/Panel.tsx",
+      "export default function Panel() { return <div />; }\n",
+    );
+    expect(result.status).toBe(0);
+    expect(result.diagnostics).toContainEqual(
+      expect.objectContaining({
+        code: "eslint-plugin-import(no-default-export)",
+        severity: "warning",
+      }),
+    );
+  });
+
   it("allows production module initialisation without test setup warnings", () => {
     const result = lintFixture("entry.ts", "initialise();\n");
     expect(result.status).toBe(0);
