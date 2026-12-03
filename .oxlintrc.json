@@ -41,6 +41,17 @@
   },
   "overrides": [
     {
+      "files": [
+        "packages/app/app/**/*.tsx",
+        "packages/*/vite.config.ts",
+        "packages/*/vitest.config.ts",
+        "packages/web/postcss.config.mjs"
+      ],
+      "rules": {
+        "import/no-default-export": "off"
+      }
+    },
+    {
       "files": ["packages/app/app/**/*.tsx", "packages/app/src/components/**/*.tsx"],
       "rules": {
         "no-use-before-define": ["warn", { "functions": false, "variables": false }]
