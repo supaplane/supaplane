@@ -31,6 +31,26 @@ function lintFixture(filename: string, source: string) {
 }
 
 describe("lint policy", () => {
+  it("allows void as a standalone statement", () => {
+    const result = lintFixture(
+      "packages/server/src/entry.ts",
+      "export function dispatch(run: () => Promise<void>): void { void run(); }\n",
+    );
+    expect(result.status).toBe(0);
+    expect(result.diagnostics.map(({ code }) => code)).not.toContain("eslint(no-void)");
+  });
+
+  it("warns when a void expression is used as a value", () => {
+    const result = lintFixture(
+      "packages/server/src/entry.ts",
+      "export function dispatch(run: () => Promise<void>): undefined { return void run(); }\n",
+    );
+    expect(result.status).toBe(0);
+    expect(result.diagnostics).toContainEqual(
+      expect.objectContaining({ code: "eslint(no-void)", severity: "warning" }),
+    );
+  });
+
   it.each([
     ["entry.test.ts", false],
     ["entry.spec.ts", false],
