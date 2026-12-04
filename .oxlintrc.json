@@ -106,6 +106,7 @@
     {
       "files": ["**/*.{test,spec}.{ts,tsx,js,jsx}"],
       "rules": {
+        "id-length": "off",
         "max-statements": "off",
         "no-magic-numbers": "off",
         "vitest/max-expects": "off",
