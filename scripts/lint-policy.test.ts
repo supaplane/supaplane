@@ -1091,6 +1091,39 @@ it("reports the rejected request", () => {
     );
   });
 
+  it.each([
+    [
+      "cleanup after assertions",
+      "entry.test.ts",
+      `import { close, read } from "./fixture.js";
+it("reads the fixture", () => {
+  expect(read()).toBe(true);
+  close();
+});
+`,
+    ],
+    [
+      "assertions inside a loop",
+      "entry.spec.ts",
+      `import { values } from "./fixture.js";
+it("checks fixture values", () => {
+  for (const value of values) {
+    expect(value).toBe(true);
+  }
+});
+`,
+    ],
+  ])("allows %s", (_kind, filename, source) => {
+    const result = lintFixture(
+      `packages/server/src/${filename}`,
+      `import { expect, it } from "vitest";\n${source}`,
+    );
+    expect(result.status).toBe(0);
+    expect(result.diagnostics.map(({ code }) => code)).not.toContain(
+      "eslint-plugin-jest(prefer-ending-with-an-expect)",
+    );
+  });
+
   it("rejects focused tests", () => {
     const result = lintFixture(
       "focused.test.ts",

@@ -110,6 +110,7 @@
         "max-statements": "off",
         "no-magic-numbers": "off",
         "vitest/max-expects": "off",
+        "jest/prefer-ending-with-an-expect": "off",
         "vitest/prefer-strict-equal": "off",
         "vitest/require-hook": "warn"
       }
