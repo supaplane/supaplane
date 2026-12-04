@@ -107,6 +107,7 @@
       "files": ["**/*.{test,spec}.{ts,tsx,js,jsx}"],
       "rules": {
         "max-statements": "off",
+        "no-magic-numbers": "off",
         "vitest/max-expects": "off",
         "vitest/prefer-strict-equal": "off",
         "vitest/require-hook": "warn"
