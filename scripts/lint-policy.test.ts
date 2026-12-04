@@ -32,6 +32,27 @@ function lintFixture(filename: string, source: string) {
 
 describe("lint policy", () => {
   it.each([
+    ["numeric assertions in test files", "entry.test.ts", false],
+    ["numeric assertions in spec files", "entry.spec.ts", false],
+    ["numeric literals in production files", "entry.ts", true],
+  ])("checks %s", (_kind, filename, warns) => {
+    const source = warns
+      ? "export function delay(retries: number): number { return retries * 250; }\n"
+      : `import { expect, it } from "vitest";
+it("reports the expected delay", () => {
+  expect(Number("250")).toBe(250);
+});
+`;
+    const result = lintFixture(`packages/server/src/${filename}`, source);
+    expect(result.status).toBe(0);
+    expect(
+      result.diagnostics.some(
+        ({ code, severity }) => code === "eslint(no-magic-numbers)" && severity === "warning",
+      ),
+    ).toBe(warns);
+  });
+
+  it.each([
     [
       "assignments inside try blocks",
       "entry.ts",
@@ -811,8 +832,8 @@ export function checkSequence(check: (step: number) => void): void {
     expect(result.diagnostics.map(({ code }) => code)).not.toContain("eslint(no-magic-numbers)");
   });
 
-  it.each(["packages/server/src/entry.ts", "packages/castaway/entry.test.ts"])(
-    "keeps numeric literal warnings outside Cast in %s",
+  it.each(["packages/server/src/entry.ts", "packages/castaway/entry.ts"])(
+    "keeps numeric literal warnings in production outside Cast in %s",
     (filename) => {
       const result = lintFixture(
         filename,
