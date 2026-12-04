@@ -1124,6 +1124,28 @@ it("checks fixture values", () => {
     );
   });
 
+  it.each(["entry.test.ts", "entry.spec.ts"])(
+    "allows an imported function name as a suite title in %s",
+    (filename) => {
+      const result = lintFixture(
+        `packages/server/src/${filename}`,
+        `import { describe, expect, it } from "vitest";
+import { sanitizeCwd } from "./handle-store.js";
+
+describe("sanitizeCwd", () => {
+  it("replaces path separators", () => {
+    expect(sanitizeCwd("a/b")).toBe("a-b");
+  });
+});
+`,
+      );
+      expect(result.status).toBe(0);
+      expect(result.diagnostics.map(({ code }) => code)).not.toContain(
+        "eslint-plugin-vitest(prefer-describe-function-title)",
+      );
+    },
+  );
+
   it("rejects focused tests", () => {
     const result = lintFixture(
       "focused.test.ts",
