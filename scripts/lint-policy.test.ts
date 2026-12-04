@@ -796,7 +796,24 @@ export function checkSequence(check: (step: number) => void): void {
     expect(result.diagnostics.map(({ code }) => code)).not.toContain("eslint(id-length)");
   });
 
-  it.each(["packages/server/src/entry.ts", "packages/castaway/entry.test.ts"])(
+  it.each([
+    ["packages/server/src/entry.test.ts", 0],
+    ["packages/server/src/entry.spec.ts", 0],
+    ["packages/server/src/entry.ts", 2],
+  ])("checks identifier length in %s", (filename, warningCount) => {
+    const result = lintFixture(
+      filename,
+      "export function versions(events: { v: number }[]): number[] { return events.map((e) => e.v); }\n",
+    );
+    expect(result.status).toBe(0);
+    expect(
+      result.diagnostics.filter(
+        ({ code, severity }) => code === "eslint(id-length)" && severity === "warning",
+      ),
+    ).toHaveLength(warningCount);
+  });
+
+  it.each(["packages/server/src/entry.ts", "packages/castaway/entry.ts"])(
     "keeps short identifier warnings outside Cast in %s",
     (filename) => {
       const result = lintFixture(
