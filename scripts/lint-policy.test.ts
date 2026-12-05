@@ -1146,6 +1146,27 @@ describe("sanitizeCwd", () => {
     },
   );
 
+  it.each([
+    ["a top-level suite", 'describe("WorktreeService", () => {});', false],
+    [
+      "a nested suite",
+      'describe("worktree service", () => { describe("Create", () => {}); });',
+      true,
+    ],
+    ["an individual test", 'it("Creates a worktree", () => {});', true],
+  ])("checks title casing for %s", (_kind, source, warns) => {
+    const result = lintFixture(
+      "packages/server/src/suite-title.test.ts",
+      `import { describe, it } from "vitest";\n${source}`,
+    );
+    expect(
+      result.diagnostics.some(
+        ({ code, severity }) =>
+          code === "eslint-plugin-jest(prefer-lowercase-title)" && severity === "warning",
+      ),
+    ).toBe(warns);
+  });
+
   it("rejects focused tests", () => {
     const result = lintFixture(
       "focused.test.ts",
