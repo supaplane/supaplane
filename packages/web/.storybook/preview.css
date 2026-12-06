@@ -1,0 +1,5 @@
+body.sb-show-main {
+  background: var(--fold-bg-app);
+  color: var(--fold-text-primary);
+  font-family: var(--font-sans);
+}

@@ -90,6 +90,15 @@ Run `bun run build` once before starting a dev loop so the workspace dependencie
 
 The Vite dev server proxies `/api` and `/ws` to `http://127.0.0.1:17687` (the daemon). The desktop shell expects the daemon to be running separately. Default ports avoid conflicts with Paseo (6767), Vite default (5173), Metro/Expo (8081, 19000), and other well-known dev tools.
 
+## Fold Storybook
+
+```bash
+bun run --cwd packages/web storybook        # http://127.0.0.1:6006
+bun run --cwd packages/web build-storybook  # packages/web/storybook-static/
+```
+
+Open **Fold / Start here** for usage guidance and **Fold / Foundations** for the theme tokens. The component stories run the web renderer's actual components with sample props, so a daemon is unnecessary.
+
 ## Day-to-day workflow
 
 1. Make a change in a package (e.g. `packages/server/src/handshake.ts`).

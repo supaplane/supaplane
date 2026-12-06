@@ -70,6 +70,7 @@ jobs:
           install: true
       - run: bun install --frozen-lockfile
       - run: bun run build
+      - run: bun run --cwd packages/web build-storybook
 
   all:
     name: all checks pass
