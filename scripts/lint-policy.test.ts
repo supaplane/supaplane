@@ -832,6 +832,31 @@ export function checkSequence(check: (step: number) => void): void {
   });
 
   it.each([
+    ["packages/server/src/config.ts", 0],
+    ["packages/desktop/src/main.ts", 0],
+    ["packages/cast/vite.config.ts", 0],
+    ["scripts/check.test.ts", 0],
+    ["packages/web/src/entry.ts", 1],
+    ["packages/app/src/entry.ts", 1],
+    ["packages/desktop/src/renderer.ts", 1],
+    ["packages/client/src/entry.ts", 1],
+    ["packages/protocol/src/entry.ts", 1],
+    ["packages/cast/demo/main.ts", 1],
+  ])("checks direct environment access in %s", (filename, warningCount) => {
+    const result = lintFixture(
+      filename,
+      "export const listenPort = process.env.SUPAPLANE_LISTEN_PORT;\n",
+    );
+    expect(result.status).toBe(0);
+    expect(
+      result.diagnostics.filter(
+        ({ code, severity }) =>
+          code === "eslint-plugin-node(no-process-env)" && severity === "warning",
+      ),
+    ).toHaveLength(warningCount);
+  });
+
+  it.each([
     "packages/cast/src/geometry.ts",
     "packages/cast/demo/main.ts",
     "packages/cast/src/rig.test.ts",
