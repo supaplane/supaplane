@@ -28,8 +28,8 @@ export function ColourSwatches(): ReactElement {
             fontFamily: "var(--font-sans)",
           }}
         >
-          <p className="mb-3 text-sm font-semibold capitalize">{theme}</p>
-          <ul className="m-0 list-none space-y-3 p-0">
+          <div className="mb-3 text-sm font-semibold capitalize">{theme}</div>
+          <ul className="m-0! grid list-none! gap-3 p-0!">
             {swatches.map(([label, token]) => (
               <li key={token} className="flex items-center gap-3">
                 <span
@@ -40,7 +40,7 @@ export function ColourSwatches(): ReactElement {
                     borderColor: "var(--fold-border-control)",
                   }}
                 />
-                <span className="min-w-0 text-sm">
+                <span className="min-w-0 text-sm" style={{ color: "var(--fold-text-primary)" }}>
                   {label}
                   <span
                     className="block wrap-anywhere font-mono text-xs"
