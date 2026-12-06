@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import type { SessionState } from "@echohello/protocol";
+import { Button } from "./button.js";
 import { FoldIcon } from "./fold-icon.js";
 
 interface Props {
@@ -121,19 +122,19 @@ export function Composer({
             <FoldIcon name="voice" />
           </button>
           {running ? (
-            <button className="stop-button" disabled={!connected || stopping} onClick={onStop}>
+            <Button className="composer-action" disabled={!connected || stopping} onClick={onStop}>
               {stopping ? "Stopping…" : "Stop"}
-            </button>
+            </Button>
           ) : (
-            <button
-              className="send-button"
+            <Button
+              className="composer-action"
               aria-label={pending === "sending" ? "Sending message" : "Send message"}
               title="Send message"
               disabled={!enabled}
               onClick={onSend}
             >
               <FoldIcon name="send" />
-            </button>
+            </Button>
           )}
         </div>
       </div>

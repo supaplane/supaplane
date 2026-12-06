@@ -129,6 +129,7 @@
   ],
   "ignorePatterns": [
     "**/dist/**",
+    "packages/web/storybook-static/**",
     "**/node_modules/**",
     "**/.turbo/**",
     "**/coverage/**",

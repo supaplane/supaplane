@@ -5,7 +5,7 @@ import { ColourSwatches } from "./colour-swatches";
 
 # Foundations
 
-Choose a colour token by its role. The app, panel and elevated surfaces establish depth. Primary and muted text distinguish content from supporting detail. Use the status colours with a visible label, and use the on-accent text colour on amber controls.
+The app surface holds the transcript, the panel surface frames navigation and inspection, and the elevated surface holds the composer. Hover and selection have separate fills so a selected row stays recognisable under the pointer. Pair status colours with a visible label and use on-accent text on amber controls.
 
 <ColourSwatches />
 
@@ -13,4 +13,4 @@ Dark is the default product theme. Light uses paper surfaces, ink text and a dee
 
 ## Type and geometry
 
-Use Inter for product UI and JetBrains Mono for logs and code. Typical corners are 8 px for controls and 12 px for cards. Give primary controls a 44 px minimum touch target and preserve a visible keyboard focus ring.
+Use Inter for product UI and JetBrains Mono for logs and code. Use 8 px corners for controls and 12 px for the composer. Interactive controls have a 44 px minimum target and a 2 px keyboard focus ring. Interface glyphs inherit their control's text colour.

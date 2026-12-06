@@ -41,5 +41,7 @@ const ICONS = {
 };
 
 export function FoldIcon({ name }: { name: keyof typeof ICONS }) {
-  return <img className="fold-icon" src={ICONS[name]} alt="" aria-hidden="true" />;
+  return (
+    <span className="fold-icon" style={{ maskImage: `url("${ICONS[name]}")` }} aria-hidden="true" />
+  );
 }
