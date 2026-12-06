@@ -31,6 +31,35 @@ function lintFixture(filename: string, source: string) {
 }
 
 describe("lint policy", () => {
+  it.each([
+    ["++", "let index = 0; index < limit"],
+    ["--", "let index = limit; index > 0"],
+  ])("allows %s in for loop updates and warns outside them", (operator, loopHeader) => {
+    const loop = lintFixture(
+      "packages/cast/src/loop-counter.ts",
+      `export function walk(limit: number, visit: (index: number) => void): void {
+  for (${loopHeader}; index${operator}) {
+    visit(index);
+  }
+}
+`,
+    );
+    const standalone = lintFixture(
+      "packages/cast/src/standalone-counter.ts",
+      `export function step(start: number): number {
+  let index = start;
+  index${operator};
+  return index;
+}
+`,
+    );
+    const warning = expect.objectContaining({ code: "eslint(no-plusplus)", severity: "warning" });
+    expect(loop.status).toBe(0);
+    expect(loop.diagnostics).not.toContainEqual(warning);
+    expect(standalone.status).toBe(0);
+    expect(standalone.diagnostics).toContainEqual(warning);
+  });
+
   it("checks comment opening lines and allows lowercase continuation lines", () => {
     const result = lintFixture(
       "packages/server/src/comment-capitalization.ts",
