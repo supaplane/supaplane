@@ -1126,6 +1126,24 @@ it("compares mapped events", () => {
     );
   });
 
+  it.each(["test", "spec"])("allows awaiting values inside expect in .%s.ts files", (suffix) => {
+    const result = lintFixture(
+      `packages/server/src/entry.${suffix}.ts`,
+      `
+import { expect, it } from "vitest";
+
+it("reads the stored value", async () => {
+  const value = Promise.resolve("ready");
+  expect(await value).toBe("ready");
+});
+`,
+    );
+    expect(result.status).toBe(0);
+    expect(result.diagnostics.map(({ code }) => code)).not.toContain(
+      "eslint-plugin-jest(prefer-expect-resolves)",
+    );
+  });
+
   it("allows Vitest setup and teardown hooks", () => {
     const result = lintFixture(
       "packages/server/src/entry.test.ts",

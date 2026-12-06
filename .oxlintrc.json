@@ -117,6 +117,7 @@
         "no-magic-numbers": "off",
         "vitest/max-expects": "off",
         "jest/prefer-ending-with-an-expect": "off",
+        "jest/prefer-expect-resolves": "off",
         "jest/prefer-lowercase-title": ["warn", { "ignoreTopLevelDescribe": true }],
         "vitest/prefer-describe-function-title": "off",
         "vitest/prefer-strict-equal": "off",
