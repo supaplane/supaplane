@@ -1,36 +1,74 @@
-name: calver-release
+name: CalVer Release
 
 on:
-  push:
-    branches: [main]
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
 
 permissions:
   contents: write
 
+concurrency:
+  group: calver-release-${{ github.event_name }}
+  cancel-in-progress: false
+
 jobs:
   release:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
         with:
           fetch-depth: 0
 
-      - name: compute calver tag
-        id: calver
-        run: |
-          base="$(date -u +%Y.%m.%d)"
-          git fetch --tags --quiet
-          tag="$base"
-          if git rev-parse -q --verify "refs/tags/$tag" > /dev/null; then
-            n=2
-            while git rev-parse -q --verify "refs/tags/$base-$n" > /dev/null; do
-              n=$((n + 1))
-            done
-            tag="$base-$n"
-          fi
-          echo "tag=$tag" >> "$GITHUB_OUTPUT"
-
-      - name: create release
-        run: gh release create "${{ steps.calver.outputs.tag }}" --generate-notes --title "${{ steps.calver.outputs.tag }}"
+      - name: Publish nightly prerelease
+        if: github.event_name == 'schedule'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+
+          tag="$(date -u +%Y.%m.%d)-nightly"
+          if git show-ref --verify --quiet "refs/tags/$tag"; then
+            echo "Nightly tag $tag already exists."
+            exit 0
+          fi
+
+          previous="$(git for-each-ref --count=1 --sort=-refname --format='%(refname:lstrip=2)' 'refs/tags/????.??.??-nightly')"
+          release_flags=(--prerelease --latest=false --generate-notes)
+          if [[ -n "$previous" ]]; then
+            if git merge-base --is-ancestor HEAD "refs/tags/$previous"; then
+              echo "The latest nightly already includes this commit."
+              exit 0
+            fi
+            release_flags+=(--notes-start-tag "$previous")
+          fi
+
+          gh release create "$tag" --target "$GITHUB_SHA" --title "$tag" "${release_flags[@]}"
+
+      - name: Publish stable release
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+
+          previous="$(gh release list --exclude-drafts --exclude-pre-releases --limit 1 --json tagName --jq '.[0].tagName // empty')"
+          release_flags=(--latest --generate-notes)
+          if [[ -n "$previous" ]]; then
+            if git merge-base --is-ancestor HEAD "refs/tags/$previous"; then
+              echo "The latest stable release already includes this commit."
+              exit 0
+            fi
+            release_flags+=(--notes-start-tag "$previous")
+          fi
+
+          base="$(date -u +%Y.%m.%d)"
+          tag="$base"
+          n=2
+          while git show-ref --verify --quiet "refs/tags/$tag"; do
+            tag="$base-$n"
+            n=$((n + 1))
+          done
+
+          gh release create "$tag" --target "$GITHUB_SHA" --title "$tag" "${release_flags[@]}"
