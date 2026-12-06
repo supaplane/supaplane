@@ -1,6 +1,7 @@
 import { withThemeByDataAttribute } from "@storybook/addon-themes";
 import type { Preview, ReactRenderer } from "@storybook/react-vite";
 
+import { FoldDocsContainer } from "./fold-docs-container.js";
 import "../src/styles.css";
 import "./preview.css";
 
@@ -12,7 +13,10 @@ const preview: Preview = {
       attributeName: "data-theme",
     }),
   ],
-  parameters: { backgrounds: { disable: true } },
+  parameters: {
+    backgrounds: { disable: true },
+    docs: { container: FoldDocsContainer },
+  },
 };
 
 export default preview;
