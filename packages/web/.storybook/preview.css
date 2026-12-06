@@ -1,5 +1,9 @@
 body.sb-show-main {
-  background: var(--fold-bg-app);
+  background: #000000;
   color: var(--fold-text-primary);
   font-family: var(--font-sans);
+}
+
+html[data-theme="light"] body.sb-show-main {
+  background: var(--fold-bg-app);
 }
