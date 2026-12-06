@@ -97,7 +97,7 @@ bun run --cwd packages/web storybook        # http://127.0.0.1:6006
 bun run --cwd packages/web build-storybook  # packages/web/storybook-static/
 ```
 
-Open **Fold / Start here** for usage guidance and **Fold / Foundations** for the theme tokens. The component stories run the web renderer's actual components with sample props, so a daemon is unnecessary.
+Open **Fold / Start here** for usage guidance, **Fold / Foundations** for the theme tokens and **Fold / Cast / Playground** for the interactive passenger rig. Both Storybook commands bundle the same Cast playground used by its standalone dev server. The component stories use sample props and run without a Supaplane daemon.
 
 ## Day-to-day workflow
 

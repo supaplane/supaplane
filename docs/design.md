@@ -212,7 +212,7 @@ The passengers are a rigged, procedural family modelled on the approved family s
 - **Colours.** Product surfaces: `passenger-cream` + `passenger-navy` only. Marketing may use the cast palettes (navy/cream, cream/navy, bronze, charcoal, sky, dusk).
 - **Motion.** IK arms reach hand targets, legs step and plant, the body squashes and leans, and every pose value runs through a damped spring so actions blend with follow-through. 19 actions (idle, walk, run, hop, wave, cheer, jump, dance, love, shy, think, sad, surprised, scared, grumpy, sleepy, laugh, dizzy, throw plane), 6 props (suitcase, plane, balloon, coffee, backpack, passport), 4 hats (cap, pilot, shades, beanie).
 - **Hats.** A navy crown on navy disappears — crowns get a cream rim (`hatfill`) so they read as hats.
-- **Where it lives.** `@echohello/cast` (`packages/cast`) is the rig; `bun run --cwd packages/cast dev` runs the playground (family, variants, rig lab, parade, pose sheet). Design file: the Supaplane Figma file carries tokens, passenger variants, and the family / parade / pose-sheet compositions.
+- **Where it lives.** `@echohello/cast` (`packages/cast`) is the rig. Open **Fold / Cast / Playground** in Storybook to edit proportions, preview actions and export rig JSON or SVGs. Run `bun run --cwd packages/cast dev` to develop the playground independently. The Supaplane Figma file carries tokens, passenger variants and compositions for the family, parade and pose sheet.
 
 ## Components
 

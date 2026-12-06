@@ -61,7 +61,7 @@
         "packages/*/vitest.config.ts",
         "packages/web/postcss.config.mjs",
         "packages/web/.storybook/*.ts",
-        "packages/web/src/components/*.stories.{ts,tsx}"
+        "packages/web/src/**/*.stories.{ts,tsx}"
       ],
       "rules": {
         "import/no-default-export": "off"
@@ -129,6 +129,7 @@
   ],
   "ignorePatterns": [
     "**/dist/**",
+    "packages/cast/demo-dist/**",
     "packages/web/storybook-static/**",
     "**/node_modules/**",
     "**/.turbo/**",

@@ -7,8 +7,8 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -p tsconfig.typecheck.json --noEmit && vite build",
-    "storybook": "storybook dev --host 127.0.0.1 --port 6006",
-    "build-storybook": "storybook build",
+    "storybook": "bun run --cwd ../cast build:demo && storybook dev --host 127.0.0.1 --port 6006",
+    "build-storybook": "bun run --cwd ../cast build:demo && storybook build",
     "preview": "vite preview --port 5179",
     "typecheck": "tsgo -p tsconfig.typecheck.json --noEmit",
     "lint": "cd ../.. && oxlint packages/web/src"
