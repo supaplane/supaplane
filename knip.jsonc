@@ -12,6 +12,8 @@
     },
     "packages/cli": {},
     "packages/web": {
+      // The Foundations MDX page imports this component.
+      "entry": ["src/stories/colour-swatches.tsx"],
       // Planned renderer dependencies retained by the scaffold triage in #21.
       "ignoreDependencies": [
         "@chenglou/pretext",

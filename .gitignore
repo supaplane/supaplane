@@ -75,6 +75,7 @@ out/
 # Web
 .vite/
 *.local
+packages/web/storybook-static/
 
 # Native dependencies for Electron
 packages/desktop/node_modules/

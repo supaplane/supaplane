@@ -1,0 +1,22 @@
+<style>
+  html[data-theme="dark"] {
+    color-scheme: dark;
+    --fold-sidebar-selected-bg: #2a2317;
+    --fold-sidebar-selected-text: #f2c25c;
+  }
+
+  html[data-theme="light"] {
+    color-scheme: light;
+    --fold-sidebar-selected-bg: #e8dfce;
+    --fold-sidebar-selected-text: #724a08;
+  }
+
+  html[data-theme] .sidebar-item[data-selected="true"],
+  html[data-theme] .sidebar-item[data-selected="true"] svg {
+    color: var(--fold-sidebar-selected-text);
+  }
+
+  html[data-theme] .sidebar-item[data-selected="true"]::before {
+    background: var(--fold-sidebar-selected-bg);
+  }
+</style>
