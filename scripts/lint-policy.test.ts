@@ -1167,6 +1167,27 @@ describe("sanitizeCwd", () => {
     ).toBe(warns);
   });
 
+  it.each(["entry.test.ts", "entry.spec.ts"])(
+    "allows exact Boolean assertions in %s",
+    (filename) => {
+      const result = lintFixture(
+        `packages/server/src/${filename}`,
+        `import { expect, it } from "vitest";
+import { isReady } from "./fixture.js";
+
+it("reports readiness as a Boolean", () => {
+  expect(isReady("configured")).toBe(true);
+  expect(isReady("unconfigured")).toBe(false);
+});
+`,
+      );
+      expect(result.status).toBe(0);
+      const codes = result.diagnostics.map(({ code }) => code);
+      expect(codes).not.toContain("eslint-plugin-vitest(prefer-to-be-truthy)");
+      expect(codes).not.toContain("eslint-plugin-vitest(prefer-to-be-falsy)");
+    },
+  );
+
   it("rejects focused tests", () => {
     const result = lintFixture(
       "focused.test.ts",
