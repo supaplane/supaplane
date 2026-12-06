@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { fn } from "storybook/test";
 
 import { ConnectionBanner } from "./ConnectionBanner.js";
 
@@ -6,7 +7,7 @@ const meta = {
   title: "Components/Connection banner",
   component: ConnectionBanner,
   tags: ["autodocs"],
-  args: { serverId: null, error: null },
+  args: { onSettings: fn() },
   parameters: { layout: "fullscreen" },
 } satisfies Meta<typeof ConnectionBanner>;
 
@@ -14,13 +15,13 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const Connecting: Story = {
-  args: { connected: false },
+  args: { phase: "connecting" },
 };
 
-export const Connected: Story = {
-  args: { connected: true, serverId: "work-mac" },
+export const Reconnecting: Story = {
+  args: { phase: "reconnecting" },
 };
 
 export const Offline: Story = {
-  args: { connected: false, error: "Could not reach Work Mac" },
+  args: { phase: "offline" },
 };

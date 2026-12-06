@@ -19,7 +19,7 @@ export default defineConfig(({ mode }) => {
     plugins: [react()],
     server: {
       fs: { allow: [repoRoot] },
-      port: Number(env.VITE_PORT ?? 5179),
+      port: Number(env.VITE_PORT ?? env.SUPAPLANE_WEB_PORT ?? 5179),
       strictPort: true,
       host: "127.0.0.1",
       proxy: {

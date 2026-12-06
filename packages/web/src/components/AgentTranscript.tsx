@@ -1,183 +1,264 @@
-import { useEffect, useRef, useState } from "react";
-import type { SupaplaneClient } from "@echohello/client";
-import type { AgentEvent, SessionStatus } from "@echohello/protocol";
-
-import { ActivityMark } from "./ActivityMark.js";
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { defaultRangeExtractor, useVirtualizer } from "@tanstack/react-virtual";
+import type { SessionState } from "@echohello/protocol";
+import type { TranscriptEntry } from "../state/workbench.js";
 import { MarkdownView } from "./MarkdownView.js";
-import { StatusChip } from "./StatusChip.js";
-import { ThinkingDots } from "./ThinkingDots.js";
-import { formatDurationMs, isStreamingKind, sessionChip } from "./loading.js";
+import { ToolEntry } from "./tool-entry.js";
+import { createTranscriptMeasurements } from "./transcript-measurements.js";
+import { FoldIcon } from "./fold-icon.js";
+import { Button } from "./button.js";
 
-interface Props {
-  client: SupaplaneClient | null;
+function detailText(detail: unknown): string {
+  return typeof detail === "string" ? detail : (JSON.stringify(detail, null, 2) ?? "");
 }
 
-interface Line {
-  id: string;
-  text: string;
-  kind: AgentEvent["type"];
-  markdown?: boolean;
-}
+const TranscriptItem = memo(function TranscriptItem({
+  entry,
+  activePermission,
+}: {
+  entry: TranscriptEntry;
+  activePermission: boolean;
+}) {
+  if (entry.kind === "message")
+    return (
+      <article className="assistant-message">
+        <span className="sr-only">Agent</span>
+        <MarkdownView source={entry.text} className="markdown-body" />
+      </article>
+    );
+  if (entry.kind === "user")
+    return (
+      <article className={`user-message delivery-${entry.delivery ?? "sent"}`}>
+        <span className="sr-only">You</span>
+        <p>{entry.text}</p>
+        {entry.delivery && entry.delivery !== "sent" && (
+          <small>
+            {entry.delivery === "uncertain"
+              ? "Delivery unconfirmed"
+              : entry.delivery === "failed"
+                ? "The run stopped. Your draft is available below."
+                : "Sending…"}
+          </small>
+        )}
+      </article>
+    );
+  if (entry.kind === "permission")
+    return (
+      <article className="permission-card" role="status">
+        <span className="state-eyebrow">
+          {activePermission ? "Permission required" : "Earlier permission request"}
+        </span>
+        <h3>{entry.text}</h3>
+        <pre>{detailText(entry.detail)}</pre>
+        <p>
+          {activePermission
+            ? "This agent is waiting for permission. Approval responses are not available in this renderer."
+            : "The daemon no longer reports this session as waiting for this request."}
+        </p>
+        {activePermission && (
+          <div className="permission-actions">
+            <Button disabled title="Provider approval responses are not implemented">
+              Allow once
+            </Button>
+            <Button
+              variant="secondary"
+              disabled
+              title="Provider approval responses are not implemented"
+            >
+              Deny
+            </Button>
+          </div>
+        )}
+      </article>
+    );
+  if (entry.kind === "error")
+    return (
+      <article className="run-error" role="alert">
+        <h3>The run stopped</h3>
+        <p>{entry.text}</p>
+        <details>
+          <summary>Error details</summary>
+          <pre>{detailText(entry.detail)}</pre>
+        </details>
+      </article>
+    );
+  if (entry.kind === "reasoning")
+    return (
+      <details className="tool-entry">
+        <summary>
+          <FoldIcon name="changes" />
+          <span>Thinking</span>
+        </summary>
+        <MarkdownView source={entry.text} className="markdown-body reasoning-message" />
+      </details>
+    );
+  return <ToolEntry entry={entry} />;
+});
 
-/**
- * The agent transcript renderer.
- *
- * Long message events stream through markdown-it (token-stream parser with
- * safe defaults) for agent text, and small line entries cover the meta
- * events (tool.start, status, error, permission_request).
- *
- * Loading states follow Fold: idle is the passenger egg, working is an orbit
- * ring with an amber moon, thinking is a three-dot fade. The mark never
- * spins and status also lands in a chip, not a recoloured plane.
- *
- * TODO: integrate Pretext for DOM-free text measurement so long-running
- * transcripts stay performant — see docs/architecture.md.
- * TODO: replace the simple list with a virtualised list
- * (`@tanstack/react-virtual`) once transcript sizes start exceeding a few
- * hundred events.
- */
-export function AgentTranscript({ client }: Props) {
-  const [lines, setLines] = useState<Line[]>([]);
-  const [pendingTools, setPendingTools] = useState<ReadonlyMap<string, string>>(new Map());
-  const [sessionStatus, setSessionStatus] = useState<SessionStatus | null>(null);
+export function AgentTranscript({
+  entries,
+  sessionId,
+  status,
+}: {
+  entries: TranscriptEntry[];
+  sessionId: string;
+  status: SessionState["status"];
+}) {
+  const latestPermissionId = useMemo(
+    () =>
+      entries.reduce<string | null>(
+        (latest, entry) => (entry.kind === "permission" ? entry.id : latest),
+        null,
+      ),
+    [entries],
+  );
+  const [measurements] = useState(createTranscriptMeasurements);
+  const measurementOptions = measurements(sessionId, entries);
   const containerRef = useRef<HTMLDivElement>(null);
+  const following = useRef(true);
+  const positions = useRef(new Map<string, { offset: number; following: boolean }>());
+  const [showLatest, setShowLatest] = useState(false);
+  const [selectedRows, setSelectedRows] = useState<{
+    sessionId: string;
+    start: number;
+    end: number;
+  } | null>(null);
+  const virtualizer = useVirtualizer({
+    count: entries.length,
+    getScrollElement: () => containerRef.current,
+    ...measurementOptions,
+    overscan: 8,
+    rangeExtractor: (range) => {
+      const indexes = defaultRangeExtractor(range);
+      if (!selectedRows || selectedRows.sessionId !== sessionId) return indexes;
+      const retained = new Set(indexes);
+      for (
+        let index = selectedRows.start;
+        index <= selectedRows.end && index < entries.length;
+        index++
+      )
+        retained.add(index);
+      return [...retained].sort((left, right) => left - right);
+    },
+  });
 
   useEffect(() => {
-    if (!client) return;
-    const off = client.onAgentEvent((event) => {
-      if (event.type === "tool.start") {
-        setPendingTools((prev) => new Map(prev).set(event.toolCallId, event.name));
-      } else if (event.type === "tool.result") {
-        setPendingTools((prev) => {
-          const next = new Map(prev);
-          next.delete(event.toolCallId);
-          return next;
-        });
-      } else if (event.type === "status") {
-        setSessionStatus(event.status);
+    function selectionChanged() {
+      const selection = window.getSelection();
+      function rowIndex(node: Node | null): number | null {
+        const element = node instanceof Element ? node : node?.parentElement;
+        const row = element?.closest<HTMLElement>(".transcript-row");
+        return row && containerRef.current?.contains(row) ? Number(row.dataset.index) : null;
       }
-      setLines((prev) => {
-        // Coalesce streaming `message.delta` into the latest open message
-        // line so the transcript doesn't fragment on every token push.
-        const last = prev[prev.length - 1];
-        if (event.type === "message.delta" && last && last.kind === "message.delta") {
-          const next = prev.slice();
-          next[next.length - 1] = {
-            ...last,
-            text: last.text + event.text,
-          };
-          return next;
-        }
-        return [
-          ...prev,
-          {
-            id: `${event.type}-${event.ts}-${Math.random().toString(36).slice(2, 6)}`,
-            text: describeEvent(event),
-            kind: event.type,
-            markdown: isMarkdown(event),
-          },
-        ];
-      });
+      const anchor = rowIndex(selection?.anchorNode ?? null);
+      const focus = rowIndex(selection?.focusNode ?? null);
+      const next =
+        selection && !selection.isCollapsed && anchor !== null && focus !== null
+          ? { sessionId, start: Math.min(anchor, focus), end: Math.max(anchor, focus) }
+          : null;
+      setSelectedRows((previous) =>
+        previous?.sessionId === next?.sessionId &&
+        previous?.start === next?.start &&
+        previous?.end === next?.end
+          ? previous
+          : next,
+      );
+    }
+    document.addEventListener("selectionchange", selectionChanged);
+    return () => document.removeEventListener("selectionchange", selectionChanged);
+  }, [sessionId]);
+
+  const scrollContext = useRef({ virtualizer, count: entries.length });
+  scrollContext.current = { virtualizer, count: entries.length };
+
+  useLayoutEffect(() => {
+    const { virtualizer: currentVirtualizer, count } = scrollContext.current;
+    const saved = positions.current.get(sessionId);
+    following.current = saved?.following ?? true;
+    setShowLatest(!following.current);
+    const frame = requestAnimationFrame(() => {
+      if (saved && !saved.following) currentVirtualizer.scrollToOffset(saved.offset);
+      else if (count) currentVirtualizer.scrollToIndex(count - 1, { align: "end" });
     });
-    return off;
-  }, [client]);
+    return () => cancelAnimationFrame(frame);
+  }, [sessionId]);
 
-  useEffect(() => {
-    if (lines.length === 0) return;
-    const id = setTimeout(() => containerRef.current?.scrollTo({ top: 9e9 }), 50);
-    return () => clearTimeout(id);
-  }, [lines.length]);
+  const totalSize = virtualizer.getTotalSize();
+  const viewportHeight = virtualizer.scrollRect?.height;
 
-  const last = lines.at(-1) ?? null;
-  const streaming = last !== null && isStreamingKind(last.kind);
-  const runningTools = [...pendingTools.values()];
-  const showActivity =
-    runningTools.length > 0 ||
-    streaming ||
-    sessionStatus === "running" ||
-    sessionStatus === "waiting";
+  useLayoutEffect(() => {
+    if (!following.current || window.getSelection()?.isCollapsed === false || !entries.length)
+      return;
+    const element = containerRef.current;
+    if (element) element.scrollTop = element.scrollHeight;
+  }, [entries, totalSize, viewportHeight, selectedRows, sessionId, showLatest]);
 
   return (
-    <section
-      ref={containerRef}
-      className="min-w-0 flex-1 overflow-y-auto bg-fold-bg px-6 py-4 font-mono text-sm leading-relaxed"
-    >
-      {lines.length === 0 && (
-        <div className="flex flex-col items-start gap-2 py-6">
-          <ActivityMark state="idle" size={32} label="No transcript yet" />
-          <p className="text-fold-text">Transcript is empty.</p>
-          <p className="max-w-md text-xs leading-relaxed text-fold-muted">
-            Start an agent session from the CLI to see events stream here. The egg holds still while
-            idle — working becomes an orbit.
-          </p>
-        </div>
+    <div className="transcript-shell">
+      <div
+        ref={containerRef}
+        className="agent-transcript"
+        id="session-conversation"
+        role="tabpanel"
+        aria-labelledby={`session-tab-${sessionId}`}
+        aria-label="Agent conversation"
+        aria-live="off"
+        tabIndex={0}
+        onScroll={() => {
+          const element = containerRef.current;
+          if (!element) return;
+          following.current = element.scrollHeight - element.scrollTop - element.clientHeight < 80;
+          positions.current.set(sessionId, {
+            offset: element.scrollTop,
+            following: following.current,
+          });
+          setShowLatest(!following.current);
+        }}
+      >
+        {entries.length === 0 ? (
+          <div className="transcript-welcome">
+            <span className="state-eyebrow">Session ready</span>
+            <h2>A quiet place to ship</h2>
+            <p>Send a message to start working with your agent.</p>
+            <p className="muted">
+              New events appear here while this renderer is connected. Earlier conversation history
+              is not available from this daemon.
+            </p>
+          </div>
+        ) : (
+          <div className="virtual-transcript" style={{ height: totalSize }}>
+            {virtualizer.getVirtualItems().map((row) => (
+              <div
+                className="transcript-row"
+                data-index={row.index}
+                key={row.key}
+                ref={virtualizer.measureElement}
+                style={{ transform: `translateY(${row.start}px)` }}
+              >
+                <TranscriptItem
+                  entry={entries[row.index]!}
+                  activePermission={
+                    status === "waiting" && entries[row.index]?.id === latestPermissionId
+                  }
+                />
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+      {showLatest && (
+        <button
+          className="jump-latest"
+          onClick={() => {
+            following.current = true;
+            const element = containerRef.current;
+            if (element) element.scrollTop = element.scrollHeight;
+            setShowLatest(false);
+          }}
+        >
+          Jump to latest ↓
+        </button>
       )}
-      {lines.map((line) => (
-        <article key={line.id} className="border-b border-fold-border-subtle pb-3">
-          <header className="mb-1 flex items-center gap-2 text-xs text-fold-subtle">
-            {line.kind === "tool.start" ? (
-              <ActivityMark state="working" label={`Running ${line.text}`} />
-            ) : null}
-            {line.kind === "tool.result" ? <span aria-hidden="true">✓</span> : null}
-            <span>{line.kind}</span>
-            {!line.markdown && line.kind !== "message.delta" ? (
-              <span className="text-fold-text-secondary">{line.text}</span>
-            ) : null}
-          </header>
-          {line.markdown ? (
-            <MarkdownView source={line.text} />
-          ) : line.kind === "message.delta" ? null : (
-            <pre className="whitespace-pre-wrap text-fold-text">{line.text}</pre>
-          )}
-        </article>
-      ))}
-      {showActivity && (
-        <div className="flex items-center gap-2 pt-3 text-xs text-fold-muted">
-          <ActivityMark state="working" label="Agent working" />
-          {runningTools.length > 0 ? (
-            <span>Running {runningTools.join(", ")}…</span>
-          ) : streaming ? (
-            <span className="flex items-center gap-2">
-              <span>Writing…</span>
-              <ThinkingDots label="Agent writing" />
-            </span>
-          ) : sessionStatus !== null ? (
-            <StatusChip
-              tone={sessionChip(sessionStatus).tone}
-              label={sessionChip(sessionStatus).label}
-            />
-          ) : null}
-        </div>
-      )}
-    </section>
+    </div>
   );
-}
-
-function isMarkdown(event: AgentEvent): boolean {
-  return event.type === "message.delta" || event.type === "message.final";
-}
-
-function describeEvent(event: AgentEvent): string {
-  switch (event.type) {
-    case "message.delta":
-      return event.text;
-    case "message.final":
-      return event.text;
-    case "tool.start":
-      return `${event.name}`;
-    case "tool.progress":
-      return `${event.toolCallId} · progress`;
-    case "tool.result":
-      return `${event.toolCallId} · done (${formatDurationMs(event.durationMs)})`;
-    case "status":
-      return `status: ${event.status}`;
-    case "error":
-      return `${event.code}: ${event.message}`;
-    case "permission_request":
-      return `permission: ${event.reason}`;
-    default: {
-      const _exhaustive: never = event;
-      return String(_exhaustive);
-    }
-  }
 }

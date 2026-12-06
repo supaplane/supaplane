@@ -7,6 +7,7 @@ export interface CreateHttpAppOptions {
   serverVersion: string;
   serverId: string;
   startedAt: number;
+  webRoot?: string;
 }
 
 /**
@@ -40,6 +41,10 @@ export function createHttpApp(options: CreateHttpAppOptions): Express {
       arch: process.arch,
     });
   });
+
+  if (options.webRoot) {
+    app.use(express.static(options.webRoot));
+  }
 
   app.use(
     (err: Error, _req: express.Request, res: express.Response, _next: express.NextFunction) => {

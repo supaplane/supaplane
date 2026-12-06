@@ -1,0 +1,329 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { SupaplaneClient } from "@echohello/client";
+import {
+  SessionStateSchema,
+  SupaplaneError,
+  WorkspaceStateSchema,
+  type SessionState,
+  type WorkspaceState,
+} from "@echohello/protocol";
+import { createStore } from "zustand/vanilla";
+import { useStore } from "zustand";
+import { z } from "zod";
+import {
+  rendererConnection,
+  validateEndpoint,
+  WorkbenchError,
+  type RendererConnection,
+} from "./connection.js";
+import { canSend, initialWorkbench, reduceWorkbench, type WorkbenchAction } from "./workbench.js";
+
+const WorkspaceListSchema = z.object({ workspaces: z.array(WorkspaceStateSchema) });
+const SessionListSchema = z.object({ sessions: z.array(SessionStateSchema) });
+const DraftsSchema = z.record(z.string());
+
+function readDrafts(endpoint: string): Record<string, string> {
+  try {
+    return DraftsSchema.parse(
+      JSON.parse(localStorage.getItem(`supaplane:drafts:${endpoint}`) ?? "{}"),
+    );
+  } catch {
+    return {};
+  }
+}
+
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+async function withTimeout<T>(promise: Promise<T>): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<never>((_resolve, reject) => {
+        timer = setTimeout(
+          () =>
+            reject(
+              new WorkbenchError("The daemon did not respond. Reconnect to refresh its state."),
+            ),
+          10_000,
+        );
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export function useWorkbench() {
+  const [store] = useState(() => createStore(() => initialWorkbench()));
+  const state = useStore(store);
+  const clientRef = useRef<SupaplaneClient | null>(null);
+  const endpointRef = useRef("");
+  const [connection, setConnection] = useState<RendererConnection | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const [customEndpoint, setCustomEndpoint] = useState<string | null>(null);
+  const [operation, setOperation] = useState<"workspace" | "session" | null>(null);
+  const [stoppingSessionId, setStoppingSessionId] = useState<string | null>(null);
+  const stoppingRef = useRef<string | null>(null);
+  const operationRef = useRef<typeof operation>(null);
+  const operationTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const dispatch = useCallback(
+    (action: WorkbenchAction) => store.setState(reduceWorkbench(store.getState(), action), true),
+    [store],
+  );
+
+  const finishOperation = useCallback(() => {
+    clearTimeout(operationTimer.current);
+    operationRef.current = null;
+    setOperation(null);
+  }, []);
+
+  useEffect(
+    () =>
+      store.subscribe((next, previous) => {
+        if (!endpointRef.current || next.drafts === previous.drafts) return;
+        try {
+          localStorage.setItem(
+            `supaplane:drafts:${endpointRef.current}`,
+            JSON.stringify(next.drafts),
+          );
+        } catch {
+          /* Drafts remain available in memory if device storage is unavailable. */
+        }
+      }),
+    [store],
+  );
+
+  useEffect(() => {
+    let disposed = false;
+    let client: SupaplaneClient | null = null;
+    let generation = 0;
+    let live: { workspaces: WorkspaceState[]; sessions: SessionState[] } | null = null;
+
+    async function connect() {
+      try {
+        const info = customEndpoint
+          ? { endpoint: customEndpoint, clientType: "web" as const }
+          : await rendererConnection(window.location, window.supaplaneDesktop);
+        if (disposed) return;
+        if (endpointRef.current !== info.endpoint) {
+          endpointRef.current = info.endpoint;
+          store.setState(initialWorkbench(readDrafts(info.endpoint)), true);
+        }
+        setConnection(info);
+        client = new SupaplaneClient({
+          ...info,
+          clientId: `renderer-${crypto.randomUUID()}`,
+          capabilities: { reconnect: true, binaryFrames: true },
+        });
+        const current = client;
+        clientRef.current = current;
+        current.on("open", async (hello) => {
+          if (disposed) return;
+          const snapshotGeneration = ++generation;
+          dispatch({ type: "connected", hello });
+          live = { workspaces: [], sessions: [] };
+          try {
+            const [workspaceResult, sessionResult] = await withTimeout(
+              Promise.all([current.rpc("workspace.list"), current.rpc("session.list")]),
+            );
+            if (disposed || snapshotGeneration !== generation) return;
+            const workspaces = WorkspaceListSchema.parse(workspaceResult).workspaces;
+            const sessions = SessionListSchema.parse(sessionResult).sessions;
+            const buffered = live;
+            const workspaceMap = new Map(
+              workspaces.map((workspace) => [workspace.workspaceId, workspace]),
+            );
+            const sessionMap = new Map(sessions.map((session) => [session.sessionId, session]));
+            for (const workspace of buffered?.workspaces ?? [])
+              workspaceMap.set(workspace.workspaceId, workspace);
+            for (const session of buffered?.sessions ?? [])
+              sessionMap.set(session.sessionId, session);
+            dispatch({
+              type: "snapshot",
+              workspaces: [...workspaceMap.values()],
+              sessions: [...sessionMap.values()],
+            });
+            live = null;
+          } catch (error) {
+            if (!disposed && snapshotGeneration === generation)
+              dispatch({ type: "sync-failed", message: errorMessage(error) });
+          }
+        });
+        current.on("close", () => {
+          if (disposed) return;
+          generation += 1;
+          stoppingRef.current = null;
+          setStoppingSessionId(null);
+          dispatch({ type: "disconnected", reconnecting: true });
+          if (operationRef.current)
+            dispatch({
+              type: "error",
+              message:
+                "The connection closed before the action was confirmed. Check the workspace and session list before trying again.",
+            });
+          finishOperation();
+        });
+        current.on("reconnecting", () => {
+          if (!disposed) dispatch({ type: "disconnected", reconnecting: true });
+        });
+        current.on("exhausted", () => {
+          if (!disposed) dispatch({ type: "disconnected", reconnecting: false });
+        });
+        current.on("error", (error) => {
+          if (disposed) return;
+          stoppingRef.current = null;
+          setStoppingSessionId(null);
+          const pending = Object.entries(store.getState().pending).find(
+            ([, value]) => value.phase === "sending",
+          );
+          if (pending && error instanceof SupaplaneError)
+            dispatch({ type: "send-failed", sessionId: pending[0], message: error.message });
+          else dispatch({ type: "error", message: error.message });
+          finishOperation();
+        });
+        current.onWorkspaceState((workspace) => {
+          if (disposed) return;
+          live?.workspaces.push(workspace);
+          dispatch({ type: "workspace", workspace });
+          if (operationRef.current === "workspace") {
+            dispatch({ type: "select-workspace", workspaceId: workspace.workspaceId });
+            finishOperation();
+          }
+        });
+        current.onSessionState((session) => {
+          if (disposed) return;
+          live?.sessions.push(session);
+          dispatch({ type: "session", session });
+          if (
+            stoppingRef.current === session.sessionId &&
+            !["running", "waiting"].includes(session.status)
+          ) {
+            stoppingRef.current = null;
+            setStoppingSessionId(null);
+          }
+          if (operationRef.current === "session") {
+            dispatch({ type: "select-session", sessionId: session.sessionId });
+            finishOperation();
+          }
+        });
+        current.onAgentEvent((event) => {
+          if (!disposed) dispatch({ type: "event", event });
+        });
+        await current.connect();
+      } catch (error) {
+        if (!disposed) {
+          dispatch({ type: "disconnected", reconnecting: false });
+          dispatch({ type: "error", message: errorMessage(error) });
+        }
+      }
+    }
+
+    void connect();
+    return () => {
+      disposed = true;
+      clearTimeout(operationTimer.current);
+      client?.close();
+      if (clientRef.current === client) clientRef.current = null;
+    };
+  }, [store, attempt, customEndpoint, dispatch, finishOperation]);
+
+  function send() {
+    const current = store.getState();
+    const sessionId = current.selectedSessionId;
+    const client = clientRef.current;
+    if (!sessionId || operationRef.current || !client?.isConnected || !canSend(current)) return;
+    const prompt = current.drafts[sessionId]!.trim();
+    dispatch({ type: "send", sessionId, entryId: crypto.randomUUID(), ts: Date.now() });
+    try {
+      client.sendCommand({ type: "session.send", sessionId, prompt, attachments: [] });
+    } catch (error) {
+      dispatch({ type: "send-failed", sessionId, message: errorMessage(error) });
+    }
+  }
+
+  function stop() {
+    const current = store.getState();
+    if (!current.selectedSessionId || stoppingRef.current || current.connection !== "connected")
+      return;
+    stoppingRef.current = current.selectedSessionId;
+    setStoppingSessionId(current.selectedSessionId);
+    try {
+      clientRef.current?.sendCommand({
+        type: "session.abort",
+        sessionId: current.selectedSessionId,
+      });
+    } catch (error) {
+      stoppingRef.current = null;
+      setStoppingSessionId(null);
+      dispatch({ type: "error", message: errorMessage(error) });
+    }
+  }
+
+  function startOperation(kind: "workspace" | "session") {
+    if (
+      operationRef.current ||
+      store.getState().connection !== "connected" ||
+      store.getState().loading ||
+      !store.getState().synchronised ||
+      Object.values(store.getState().pending).some((pending) => pending.phase === "sending") ||
+      !clientRef.current?.isConnected
+    )
+      throw new WorkbenchError("Wait until the daemon is connected and synchronised.");
+    operationRef.current = kind;
+    setOperation(kind);
+    dispatch({ type: "error", message: null });
+    operationTimer.current = setTimeout(() => {
+      finishOperation();
+      dispatch({
+        type: "error",
+        message:
+          "The action has not been confirmed. Refresh the connection and check existing work before trying again.",
+      });
+    }, 15_000);
+  }
+
+  function openWorkspace(cwd: string) {
+    if (!cwd.trim()) throw new WorkbenchError("Choose a workspace directory.");
+    startOperation("workspace");
+    try {
+      clientRef.current!.sendCommand({ type: "workspace.open", cwd: cwd.trim() });
+    } catch (error) {
+      finishOperation();
+      throw error;
+    }
+  }
+
+  function startSession(workspaceId: string, providerId: string) {
+    if (!store.getState().hello?.capabilities.providers.includes(providerId))
+      throw new WorkbenchError("Choose an available provider.");
+    startOperation("session");
+    try {
+      clientRef.current!.sendCommand({ type: "session.start", workspaceId, providerId });
+    } catch (error) {
+      finishOperation();
+      throw error;
+    }
+  }
+
+  function reconnect(endpoint?: string) {
+    if (endpoint) setCustomEndpoint(validateEndpoint(endpoint));
+    dispatch({ type: "disconnected", reconnecting: true });
+    setAttempt((value) => value + 1);
+  }
+
+  return {
+    state,
+    connection,
+    operation,
+    stoppingSessionId,
+    dispatch,
+    send,
+    stop,
+    openWorkspace,
+    startSession,
+    reconnect,
+  };
+}

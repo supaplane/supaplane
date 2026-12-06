@@ -86,6 +86,13 @@ export class SupaplaneWebsocketServer {
     return this.#sessions;
   }
 
+  close(): void {
+    this.#wss.close();
+    for (const socket of this.#wss.clients) {
+      socket.terminate();
+    }
+  }
+
   /** Install the command handler after construction (breaks the daemon/dispatcher init cycle). */
   setCommandHandler(handler: (cmd: ClientCommand, session: SessionRecord) => void): void {
     this.#onCommand = handler;
