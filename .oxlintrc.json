@@ -82,7 +82,8 @@
         "packages/app/metro.config.cjs"
       ],
       "rules": {
-        "import/no-nodejs-modules": "off"
+        "import/no-nodejs-modules": "off",
+        "node/no-process-env": "off"
       }
     },
     {
