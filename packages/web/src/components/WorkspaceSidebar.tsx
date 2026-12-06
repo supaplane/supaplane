@@ -1,94 +1,145 @@
-import { useEffect, useState } from "react";
-import type { SupaplaneClient } from "@echohello/client";
-import type { WorkspaceState } from "@echohello/protocol";
-
-import { ActivityMark } from "./ActivityMark.js";
-import { StatusChip } from "./StatusChip.js";
-import { ThinkingDots } from "./ThinkingDots.js";
-import { freshnessChip } from "./loading.js";
+import { useState } from "react";
+import type { SessionState, WorkspaceState } from "@echohello/protocol";
+import plane from "../assets/fold/5e3ef.png";
+import { workspaceLabel } from "../state/workbench.js";
+import { FoldIcon } from "./fold-icon.js";
 
 interface Props {
-  client: SupaplaneClient | null;
-  connecting: boolean;
-  /** Fired when the user clicks "Open diff" on a workspace card. */
-  onDemoDiff?: (workspaceId: string) => void;
+  workspaces: WorkspaceState[];
+  sessions: SessionState[];
+  selectedWorkspaceId: string | null;
+  selectedSessionId: string | null;
+  connected: boolean;
+  onSelectWorkspace: (workspaceId: string | null) => void;
+  onSelectSession: (sessionId: string) => void;
+  onOpenWorkspace: () => void;
+  onSettings: () => void;
+  theme: "dark" | "light";
+  onToggleTheme: () => void;
 }
 
-export function WorkspaceSidebar({ client, connecting, onDemoDiff }: Props) {
-  const [workspaces, setWorkspaces] = useState<WorkspaceState[]>([]);
-
-  useEffect(() => {
-    if (!client) return;
-    const off = client.onWorkspaceState((ws) => {
-      setWorkspaces((prev) => {
-        const idx = prev.findIndex((w) => w.workspaceId === ws.workspaceId);
-        if (idx === -1) return [...prev, ws];
-        const next = prev.slice();
-        next[idx] = ws;
-        return next;
-      });
-    });
-    return off;
-  }, [client]);
-
+export function WorkspaceSidebar({
+  workspaces,
+  sessions,
+  selectedWorkspaceId,
+  selectedSessionId,
+  connected,
+  onSelectWorkspace,
+  onSelectSession,
+  onOpenWorkspace,
+  onSettings,
+  theme,
+  onToggleTheme,
+}: Props) {
+  const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
+  const groups = new Map<string, WorkspaceState[]>();
+  for (const workspace of workspaces) {
+    const name = workspace.repoName ?? workspaceLabel(workspace);
+    groups.set(name, [...(groups.get(name) ?? []), workspace]);
+  }
   return (
-    <aside className="flex w-72 flex-col border-r border-fold-border bg-fold-panel">
-      <div className="border-b border-fold-border px-4 py-2 text-xs uppercase tracking-wider text-fold-subtle">
-        Workspaces
-      </div>
-      <ul className="flex-1 overflow-y-auto">
-        {connecting && (
-          <li className="flex items-center gap-2 px-4 py-3 text-sm text-fold-muted">
-            <ActivityMark state="working" label="Looking for workspaces" />
-            <span>Looking for workspaces…</span>
-          </li>
+    <nav className="workspace-sidebar" aria-label="Projects and sessions">
+      <button
+        className={`sidebar-home ${selectedWorkspaceId === null ? "selected" : ""}`}
+        onClick={() => onSelectWorkspace(null)}
+      >
+        <FoldIcon name="home" />
+        Home
+      </button>
+      <div className="workspace-groups">
+        {workspaces.length === 0 && (
+          <p className="sidebar-empty">
+            {connected ? "No workspaces yet" : "Waiting for your daemon"}
+          </p>
         )}
-        {client !== null && workspaces.length === 0 && (
-          <li className="px-4 py-5 text-sm">
-            <div className="flex flex-col items-start gap-2">
-              <ActivityMark state="idle" size={28} label="No workspaces" />
-              <p className="text-fold-text">No workspaces yet.</p>
-              <p className="text-xs leading-relaxed text-fold-muted">
-                Run <code className="rounded bg-fold-elevated px-1">supaplane agent start</code> to
-                create one.
-              </p>
-              <ThinkingDots label="Waiting for first workspace" />
-            </div>
-          </li>
-        )}
-        {workspaces.map((ws) => {
-          const chip = freshnessChip(ws.freshness);
-          return (
-            <li
-              key={ws.workspaceId}
-              className="border-b border-fold-border-subtle px-4 py-3 text-sm hover:bg-fold-elevated"
+        {[...groups.entries()].map(([name, entries]) => (
+          <section className="repository-group" key={name}>
+            <button
+              className="repository-heading"
+              aria-expanded={!collapsed.has(name)}
+              onClick={() =>
+                setCollapsed((previous) => {
+                  const next = new Set(previous);
+                  if (next.has(name)) next.delete(name);
+                  else next.add(name);
+                  return next;
+                })
+              }
             >
-              <div className="flex items-center justify-between gap-2">
-                <span className="flex min-w-0 items-center gap-2 truncate font-medium">
-                  {ws.freshness === "active" ? (
-                    <ActivityMark state="working" label="Workspace active" />
-                  ) : (
-                    <ActivityMark state="idle" label="Workspace idle" />
-                  )}
-                  <span className="truncate">{ws.repoName ?? ws.cwd}</span>
-                </span>
-                <StatusChip tone={chip.tone} label={chip.label} />
-              </div>
-              <div className="mt-1 truncate text-xs text-fold-muted">
-                {ws.branch ?? "no branch"}
-              </div>
-              {onDemoDiff ? (
-                <button
-                  onClick={() => onDemoDiff(ws.workspaceId)}
-                  className="mt-2 min-h-11 rounded-md border border-fold-border-control bg-fold-inset px-2 text-xs text-fold-text-secondary transition hover:border-fold-accent hover:text-fold-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fold-accent"
-                >
-                  Open diff
-                </button>
-              ) : null}
-            </li>
-          );
-        })}
-      </ul>
-    </aside>
+              <span>{name}</span>
+              <FoldIcon name="chevron" />
+            </button>
+            {!collapsed.has(name) && (
+              <>
+                {entries.map((workspace) => {
+                  const workspaceSessions = sessions.filter(
+                    (session) => session.workspaceId === workspace.workspaceId,
+                  );
+                  return (
+                    <div key={workspace.workspaceId}>
+                      <button
+                        className={`workspace-row ${selectedWorkspaceId === workspace.workspaceId ? "selected" : ""}`}
+                        onClick={() => onSelectWorkspace(workspace.workspaceId)}
+                        title={workspace.cwd}
+                        aria-current={
+                          selectedWorkspaceId === workspace.workspaceId ? "location" : undefined
+                        }
+                      >
+                        <span className="plane-frame">
+                          <img src={plane} alt="" width="20" height="16" />
+                        </span>
+                        <span className="workspace-copy">
+                          <span className="workspace-title">
+                            {workspace.summary ?? workspace.branch ?? workspaceLabel(workspace)}
+                          </span>
+                          <span className="workspace-meta">
+                            {workspace.branch ?? "Local directory"}
+                            <span>·</span>
+                            {workspaceSessions.length}{" "}
+                            {workspaceSessions.length === 1 ? "session" : "sessions"}
+                          </span>
+                        </span>
+                      </button>
+                      {selectedWorkspaceId === workspace.workspaceId &&
+                        workspaceSessions.map((session) => (
+                          <button
+                            className={`session-row ${selectedSessionId === session.sessionId ? "selected" : ""}`}
+                            key={session.sessionId}
+                            onClick={() => onSelectSession(session.sessionId)}
+                            title={session.title ?? `${session.providerId} session`}
+                            aria-current={
+                              selectedSessionId === session.sessionId ? "page" : undefined
+                            }
+                          >
+                            <span className={`status-dot tone-${session.status}`} />
+                            <span>{session.title ?? session.providerId}</span>
+                            <small>{session.status}</small>
+                          </button>
+                        ))}
+                    </div>
+                  );
+                })}
+              </>
+            )}
+          </section>
+        ))}
+      </div>
+      <div className="sidebar-footer">
+        <button className="sidebar-add" disabled={!connected} onClick={onOpenWorkspace}>
+          <FoldIcon name="plus" />
+          <span>Open workspace</span>
+        </button>
+        <button
+          className="theme-toggle"
+          aria-label={theme === "dark" ? "Light theme" : "Dark theme"}
+          onClick={onToggleTheme}
+        >
+          {theme === "dark" ? "Light" : "Dark"}
+        </button>
+        <button className="icon-button" aria-label="Connection settings" onClick={onSettings}>
+          <FoldIcon name="settings" />
+        </button>
+      </div>
+    </nav>
   );
 }

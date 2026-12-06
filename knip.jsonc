@@ -15,16 +15,10 @@
       // The Foundations MDX page imports this component.
       "entry": ["src/stories/colour-swatches.tsx"],
       // Planned renderer dependencies retained by the scaffold triage in #21.
-      "ignoreDependencies": [
-        "@chenglou/pretext",
-        "@tanstack/react-query",
-        "@tanstack/react-virtual",
-        "zod",
-        "zustand",
-      ],
+      "ignoreDependencies": ["@chenglou/pretext", "@tanstack/react-query"],
     },
     "packages/desktop": {
-      "entry": ["src/main.ts", "src/preload.ts"],
+      "entry": ["src/main.ts", "src/preload.mts"],
     },
     "packages/app": {
       // Metro discovers this config without a source import.

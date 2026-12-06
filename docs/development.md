@@ -88,7 +88,7 @@ mise run dev-all
 
 Run `bun run build` once before starting a dev loop so the workspace dependencies are emitted. The dev commands then run each surface from its own workspace.
 
-The Vite dev server proxies `/api` and `/ws` to `http://127.0.0.1:17687` (the daemon). The desktop shell expects the daemon to be running separately. Default ports avoid conflicts with Paseo (6767), Vite default (5173), Metro/Expo (8081, 19000), and other well-known dev tools.
+In development, Electron opens the same Vite URL as the browser. Vite proxies `/api` and `/ws` to the standalone daemon at `http://127.0.0.1:17687` by default. Set `VITE_PORT` or `SUPAPLANE_WEB_PORT` to change the renderer port for both. In a packaged desktop build, the embedded daemon serves the built renderer and its API on the same origin. Default ports avoid conflicts with Paseo (6767), Vite default (5173), Metro/Expo (8081, 19000), and other well-known dev tools.
 
 ## Fold Storybook
 

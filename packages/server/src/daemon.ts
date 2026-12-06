@@ -38,6 +38,8 @@ export interface DaemonHandle {
 export async function startDaemon(args?: {
   config?: Partial<DaemonConfig>;
   supaplaneHome?: string;
+  /** Directory containing the built web renderer, when hosted by this daemon. */
+  webRoot?: string;
 }): Promise<DaemonHandle> {
   const env = process.env;
   const config: DaemonConfig = { ...loadDaemonConfig(env), ...args?.config };
@@ -62,6 +64,7 @@ export async function startDaemon(args?: {
     serverVersion: SUPAPLANE_VERSION,
     serverId: identity.serverId,
     startedAt: Date.now(),
+    ...(args?.webRoot ? { webRoot: args.webRoot } : {}),
   });
 
   const httpServer = createServer(httpApp);
@@ -142,16 +145,10 @@ export async function startDaemon(args?: {
     async stop(): Promise<void> {
       logger.info("stopping daemon");
       await agentManager.disposeAll();
+      wsServer.close();
       await new Promise<void>((resolve, reject) => {
         httpServer.close((err) => (err ? reject(err) : resolve()));
       });
-      for (const socket of wsServer.sessions.keys()) {
-        try {
-          socket.close();
-        } catch {
-          /* ignore */
-        }
-      }
     },
   };
 }

@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import { createTwoFilesPatch } from "diff";
-import { FileDiff, processFile, type FileDiffMetadata } from "@pierre/diffs";
+import { processFile, type FileDiffMetadata } from "@pierre/diffs";
+import { FileDiff } from "@pierre/diffs/react";
 
 interface Props {
   /** Name shown in the file header. Used for language inference. */
@@ -45,7 +46,7 @@ export function DiffView({ name, before, after, prevName, layout = "split", clas
       <div
         className={
           className ??
-          "flex h-full w-full items-center justify-center bg-fold-bg text-sm text-fold-muted"
+          "flex h-full w-full items-center justify-center bg-neutral-950 text-sm text-neutral-500"
         }
       >
         No changes — both sides are identical.
@@ -54,38 +55,14 @@ export function DiffView({ name, before, after, prevName, layout = "split", clas
   }
 
   return (
-    <div className={className ?? "h-full w-full overflow-auto bg-fold-bg"}>
-      {/*
-        The pierre renderer exposes a custom-element-backed React component.
-        The TypeScript JSX checker in React 19 rejects its component type, so
-        cast through `unknown` to render the underlying element. The runtime
-        type matches React's element signature.
-      */}
-      <RenderFileDiff fileDiff={fileDiff} layout={layout} />
+    <div className={className ?? "h-full w-full overflow-auto bg-neutral-950"}>
+      <FileDiff
+        fileDiff={fileDiff}
+        options={{
+          theme: DARK_THEME,
+          diffStyle: layout,
+        }}
+      />
     </div>
-  );
-}
-
-function RenderFileDiff({
-  fileDiff,
-  layout,
-}: {
-  fileDiff: FileDiffMetadata;
-  layout: "split" | "unified";
-}) {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const Fd = FileDiff as unknown as React.ComponentType<{
-    fileDiff: FileDiffMetadata;
-    options: { theme: string; diffStyle: "split" | "unified"; expansionDirection: "expand-up" };
-  }>;
-  return (
-    <Fd
-      fileDiff={fileDiff}
-      options={{
-        theme: DARK_THEME,
-        diffStyle: layout,
-        expansionDirection: "expand-up",
-      }}
-    />
   );
 }

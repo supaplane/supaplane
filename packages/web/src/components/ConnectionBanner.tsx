@@ -1,42 +1,23 @@
-import { ActivityMark } from "./ActivityMark.js";
-import { StatusChip } from "./StatusChip.js";
-
 interface Props {
-  connected: boolean;
-  serverId: string | null;
-  error: string | null;
+  phase: "connecting" | "connected" | "reconnecting" | "offline";
+  onSettings: () => void;
 }
 
-export function ConnectionBanner({ connected, serverId, error }: Props) {
-  if (error !== null) {
-    return (
-      <header className="flex min-h-11 items-center justify-between border-b border-fold-border bg-fold-panel px-4 text-sm">
-        <span className="flex items-center gap-2 font-mono text-fold-error">
-          <span aria-hidden="true">✕</span>
-          <span>Disconnected — {error}</span>
-        </span>
-        <StatusChip tone="error" label="Offline" />
-      </header>
-    );
-  }
-  if (!connected) {
-    return (
-      <header className="flex min-h-11 items-center justify-between border-b border-fold-border bg-fold-panel px-4 text-sm">
-        <span className="flex items-center gap-2 font-mono text-fold-text-secondary">
-          <ActivityMark state="working" label="Connecting" />
-          <span>Connecting…</span>
-        </span>
-        <StatusChip tone="live" label="Connecting" />
-      </header>
-    );
-  }
+export function ConnectionBanner({ phase, onSettings }: Props) {
+  if (phase === "connected") return null;
   return (
-    <header className="flex min-h-11 items-center justify-between border-b border-fold-border bg-fold-panel px-4 text-sm">
-      <span className="flex items-center gap-2 font-mono text-fold-text-secondary">
-        <ActivityMark state="idle" label="Connected" />
-        <span>Connected to {serverId ?? "unknown server"}</span>
+    <div className="connection-banner" role="status">
+      <span className="status-dot" />
+      <span>
+        {phase === "connecting"
+          ? "Connecting to your daemon…"
+          : phase === "reconnecting"
+            ? "Connection lost. Reconnecting - your draft is safe."
+            : "Daemon offline. Your draft is safe on this device."}
       </span>
-      <StatusChip tone="landed" label="Live" />
-    </header>
+      <button className="text-button" onClick={onSettings}>
+        Connection settings
+      </button>
+    </div>
   );
 }
