@@ -92,7 +92,8 @@
       "files": ["packages/cast/**"],
       "rules": {
         "id-length": "off",
-        "no-magic-numbers": "off"
+        "no-magic-numbers": "off",
+        "typescript/array-type": "off"
       }
     },
     {

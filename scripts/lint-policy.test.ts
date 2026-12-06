@@ -32,6 +32,19 @@ function lintFixture(filename: string, source: string) {
 
 describe("lint policy", () => {
   it.each([
+    ["packages/cast/src/array-types.ts", false],
+    ["packages/server/src/array-types.ts", true],
+  ])("scopes generic array type warnings for %s", (filename, warns) => {
+    const result = lintFixture(filename, "export type JointPositions = Array<[number, number]>;\n");
+    expect(result.status).toBe(0);
+    expect(
+      result.diagnostics.some(
+        ({ code, severity }) => code === "typescript-eslint(array-type)" && severity === "warning",
+      ),
+    ).toBe(warns);
+  });
+
+  it.each([
     ["++", "let index = 0; index < limit"],
     ["--", "let index = limit; index > 0"],
   ])("allows %s in for loop updates and warns outside them", (operator, loopHeader) => {
