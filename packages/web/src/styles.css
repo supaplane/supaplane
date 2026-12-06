@@ -57,6 +57,14 @@ body {
   font-family: var(--font-sans);
   font-size: 14px;
 }
+::selection {
+  background: var(--fold-accent);
+  color: var(--fold-text-on-accent);
+}
+input,
+textarea {
+  caret-color: var(--fold-accent);
+}
 button,
 input,
 textarea,
@@ -94,10 +102,12 @@ kbd {
 .fold-icon {
   display: block;
   flex-shrink: 0;
-  max-width: none;
-}
-[data-theme="light"] .fold-icon {
-  filter: brightness(0) opacity(0.75);
+  width: var(--fold-icon-size);
+  height: var(--fold-icon-size);
+  background-color: currentColor;
+  mask-position: center;
+  mask-repeat: no-repeat;
+  mask-size: contain;
 }
 .toolbar-space {
   flex: 1;
@@ -115,7 +125,7 @@ kbd {
   font-size: 22px;
 }
 .icon-button:hover:not(:disabled) {
-  background: var(--fold-bg-elevated);
+  background: var(--fold-bg-hover);
   color: var(--fold-text-primary);
 }
 .text-button {
@@ -271,7 +281,7 @@ kbd {
 }
 .action-error {
   color: var(--fold-text-error);
-  background: color-mix(in srgb, var(--fold-state-error) 8%, var(--fold-bg-app));
+  background: var(--fold-bg-error);
 }
 .workbench-body {
   --navigation-width: 0px;
@@ -356,15 +366,19 @@ kbd {
   font-size: 13px;
   text-align: left;
 }
-.workspace-row.selected {
-  border-left-color: var(--fold-accent);
-  background: var(--fold-bg-elevated);
-}
 .workspace-row:hover,
 .sidebar-home:hover,
 .session-row:hover,
 .repository-heading:hover {
-  background: var(--fold-bg-elevated);
+  background: var(--fold-bg-hover);
+}
+.workspace-row.selected {
+  border-left-color: var(--fold-accent);
+}
+.sidebar-home.selected,
+.workspace-row.selected,
+.session-row.selected {
+  background: var(--fold-bg-selected);
 }
 .plane-frame {
   display: inline-flex;
@@ -418,7 +432,6 @@ kbd {
 }
 .session-row.selected {
   color: var(--fold-text-primary);
-  background: color-mix(in srgb, var(--fold-accent) 7%, transparent);
 }
 .session-row small {
   font-size: 10px;
@@ -541,7 +554,7 @@ kbd {
   gap: 12px;
   padding: 0 20px;
   min-height: 44px;
-  background: color-mix(in srgb, var(--fold-state-error) 8%, transparent);
+  background: var(--fold-bg-error);
   color: var(--fold-text-error);
   font-size: 12px;
 }
@@ -687,7 +700,7 @@ kbd {
 }
 .tool-entry summary::before {
   content: "›";
-  transition: transform 120ms ease-out;
+  transition: transform var(--fold-motion-control) var(--fold-ease-out);
 }
 .tool-entry[open] summary::before {
   transform: rotate(90deg);
@@ -741,7 +754,7 @@ kbd {
   border: 1px solid color-mix(in srgb, var(--fold-state-error) 35%, transparent);
   border-radius: 8px;
   padding: 16px;
-  background: color-mix(in srgb, var(--fold-state-error) 8%, transparent);
+  background: var(--fold-bg-error);
 }
 .run-error h3,
 .permission-card h3 {
@@ -785,7 +798,7 @@ kbd {
   background: var(--fold-bg-elevated);
   color: var(--fold-text-primary);
   font-size: 12px;
-  box-shadow: 0 4px 16px #0003;
+  box-shadow: var(--fold-shadow-floating);
 }
 .composer-footer {
   flex-shrink: 0;
@@ -865,26 +878,11 @@ button.composer-badge {
 .planned-control {
   color: var(--fold-text-muted);
 }
-.send-button,
-.stop-button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
+.fold-button.composer-action {
   flex-shrink: 0;
-  min-width: 44px;
-  min-height: 44px;
-  padding: 0 12px;
-  border-radius: 8px;
-  background: var(--fold-accent);
-  color: var(--fold-text-on-accent);
+  min-width: var(--fold-target-touch);
+  padding-inline: var(--fold-space-6);
   font-size: 12px;
-  font-weight: 500;
-}
-.send-button:disabled,
-.stop-button:disabled {
-  background: var(--fold-bg-disabled);
-  border: 1px solid var(--fold-border-hairline);
-  color: var(--fold-text-disabled);
 }
 .inspection-pane {
   display: flex;
@@ -1045,13 +1043,14 @@ button.composer-badge {
   align-items: center;
   justify-content: center;
   gap: 8px;
-  min-height: 44px;
-  padding: 8px 16px;
-  border: 1px solid transparent;
-  border-radius: 8px;
+  min-height: var(--fold-control-min-height);
+  padding: var(--fold-space-4) var(--fold-space-7);
+  border: var(--fold-stroke-hairline) solid transparent;
+  border-radius: var(--fold-radius-md);
   font-size: 14px;
   font-weight: 500;
   line-height: 21px;
+  transition: background-color var(--fold-motion-control) var(--fold-ease-out);
 }
 .fold-button-primary {
   background: var(--fold-accent);
@@ -1066,16 +1065,19 @@ button.composer-badge {
   color: var(--fold-text-primary);
 }
 .fold-button-secondary:hover:not(:disabled) {
-  background: var(--fold-bg-inset);
+  background: var(--fold-bg-hover);
 }
 .fold-button-danger {
   background: var(--fold-bg-elevated);
   border-color: var(--fold-text-error);
   color: var(--fold-text-error);
 }
+.fold-button-danger:hover:not(:disabled) {
+  background: var(--fold-bg-error);
+}
 .fold-button:disabled {
   background: var(--fold-bg-disabled);
-  border-color: transparent;
+  border-color: var(--fold-border-hairline);
   color: var(--fold-text-disabled);
 }
 .button-progress {
@@ -1095,23 +1097,27 @@ button.composer-badge {
 }
 .fold-field input,
 .setup-form select {
-  min-height: 44px;
+  min-height: var(--fold-control-min-height);
   min-width: 0;
   width: 100%;
   padding: 10px 12px;
-  border: 1px solid var(--fold-border-control);
-  border-radius: 8px;
+  border: var(--fold-stroke-hairline) solid var(--fold-border-control);
+  border-radius: var(--fold-radius-md);
   background: var(--fold-bg-inset);
   color: var(--fold-text-primary);
   font-size: 16px;
   line-height: 24px;
+}
+.fold-field input::placeholder {
+  color: var(--fold-text-subtle);
 }
 .fold-field input:disabled {
   background: var(--fold-bg-disabled);
   color: var(--fold-text-disabled);
 }
 .fold-field input[aria-invalid="true"] {
-  border: 2px solid var(--fold-text-error);
+  border-color: var(--fold-text-error);
+  background: var(--fold-bg-error);
 }
 .field-hint,
 .field-error {
@@ -1138,7 +1144,7 @@ button.composer-badge {
   color: var(--fold-text-primary);
 }
 .fold-modal::backdrop {
-  background: #0008;
+  background: var(--fold-bg-overlay);
 }
 .modal-heading {
   display: flex;
@@ -1257,13 +1263,13 @@ button.composer-badge {
     inset: 0;
     z-index: 20;
     display: block;
-    background: #0006;
+    background: var(--fold-bg-overlay);
   }
   .navigation-slot {
-    box-shadow: 8px 0 24px #0003;
+    box-shadow: var(--fold-shadow-floating);
   }
   .inspection-slot {
-    box-shadow: -8px 0 24px #0003;
+    box-shadow: var(--fold-shadow-floating);
   }
   .empty-state {
     margin-block: auto;

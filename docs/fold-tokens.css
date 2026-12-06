@@ -18,11 +18,11 @@
   --fold-supa-soft: #3ecf8e;
   --fold-border-subtle-dark: #2b2b2b;
   --fold-text-secondary-dark: #cfc9c1;
-  --fold-text-subtle-dark: #8f8983;
+  --fold-text-subtle-dark: #928c86;
   --fold-accent-hover-dark: #f2c25c;
   --fold-text-secondary-light: #3f3b37;
   --fold-text-muted-light: #57524c;
-  --fold-text-subtle-light: #6a655f;
+  --fold-text-subtle-light: #655f59;
   --fold-accent-hover-light: #7c5509;
   --fold-success-text-dark: #69c69b;
   --fold-success-text-light: #276e4b;
@@ -40,7 +40,7 @@
   --fold-text-primary: #f5f0e8;
   --fold-text-secondary: #cfc9c1;
   --fold-text-muted: #a8a29e;
-  --fold-text-subtle: #8f8983;
+  --fold-text-subtle: var(--fold-text-subtle-dark);
   --fold-text-inverse: #0a0a0a;
   --fold-text-on-accent: #0a0a0a;
   --fold-accent: #e8b33d;
@@ -88,6 +88,9 @@
   --fold-stroke-hairline: 1px;
   --fold-stroke-focus: 2px;
   --fold-target-touch: 44px;
+  --fold-icon-size: 16px;
+  --fold-motion-control: 120ms;
+  --fold-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 [data-theme="light"] {
@@ -100,7 +103,7 @@
   --fold-text-primary: #1a1a1a;
   --fold-text-secondary: #3f3b37;
   --fold-text-muted: #57524c;
-  --fold-text-subtle: #6a655f;
+  --fold-text-subtle: var(--fold-text-subtle-light);
   --fold-text-inverse: #fafaf8;
   --fold-text-on-accent: #fafaf8;
   --fold-accent: #8c6110;
@@ -120,6 +123,15 @@
   --fold-border-focus: #9a6b12;
   --fold-bg-disabled: #e8e0d4;
   --fold-text-disabled: #57524c;
+}
+
+:root,
+[data-theme] {
+  --fold-bg-hover: color-mix(in srgb, var(--fold-text-primary) 6%, var(--fold-bg-panel));
+  --fold-bg-selected: color-mix(in srgb, var(--fold-accent) 9%, var(--fold-bg-panel));
+  --fold-bg-error: color-mix(in srgb, var(--fold-state-error) 8%, var(--fold-bg-panel));
+  --fold-bg-overlay: color-mix(in srgb, var(--fold-ink) 48%, transparent);
+  --fold-shadow-floating: 0 8px 24px rgb(0 0 0 / 20%);
 }
 
 /* Cast palettes - mirrored by the Fold/Cast collection in Figma (packages/cast/src/palettes.ts) */

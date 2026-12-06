@@ -13,7 +13,7 @@ export const colors = {
   text: "#f5f0e8",
   textSecondary: "#cfc9c1",
   textMuted: "#a8a29e",
-  textDim: "#8f8983",
+  textDim: "#928c86",
   textOnAccent: "#0a0a0a",
   accent: "#e8b33d",
   accentSoft: "#f2c25c",

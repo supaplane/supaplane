@@ -41,6 +41,7 @@ export function WorkspaceSidebar({
     <nav className="workspace-sidebar" aria-label="Projects and sessions">
       <button
         className={`sidebar-home ${selectedWorkspaceId === null ? "selected" : ""}`}
+        aria-current={selectedWorkspaceId === null ? "page" : undefined}
         onClick={() => onSelectWorkspace(null)}
       >
         <FoldIcon name="home" />

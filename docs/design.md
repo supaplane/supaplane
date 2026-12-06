@@ -115,16 +115,25 @@ Wordmark rules:
 
 ## Surfaces and corners
 
-| Surface                | Background                                 | Corner radius                       |
-| ---------------------- | ------------------------------------------ | ----------------------------------- |
-| App                    | `charcoal-900` over `charcoal-950`         | 8-12 px                             |
-| Panels                 | `charcoal-800` over `charcoal-900`         | 8 px                                |
-| Buttons                | `signal` filled, `paper-100` ghost         | 8 px                                |
-| App icon tile          | `charcoal-800`                             | 16-20% of tile side                 |
-| Cards                  | `charcoal-800`, 1 px `charcoal-700` border | 12 px                               |
-| Mark badges (stickers) | n/a (image)                                | rounded rectangle or circle die-cut |
+| Workbench surface             | Tokens                                    | Treatment                                      |
+| ----------------------------- | ----------------------------------------- | ---------------------------------------------- |
+| Conversation                  | `bg-app`                                  | Base surface for the transcript.               |
+| Navigation and inspection     | `bg-panel`, `border-hairline`             | Separate adjacent panes with a 1 px divider.   |
+| Composer and elevated surface | `bg-elevated`, `radius-lg`                | Use a 12 px radius around the composer group.  |
+| Inputs and code blocks        | `bg-inset`, `border-control`, `radius-md` | Keep input boundaries visible in both themes.  |
+| Dialogs and drawers           | `bg-panel`, `bg-overlay`                  | Dim the workbench under the active surface.    |
+| Workbench controls            | `radius-md`, `control-min-height`         | Use an 8 px radius and a 44 px minimum target. |
 
-The fold metaphor shows up in micro-motion (see below), not in corner shapes. Corners stay geometric.
+Choose tokens by role so desktop, web and Storybook can render the same component in light and dark. Keep app icons and rider badges on their approved palettes and shapes.
+
+## Workbench interaction
+
+- Use `bg-hover` for pointer feedback. Give the current workspace and session the persistent `bg-selected` fill. Keep the accent rule on the selected workspace and the underline on the active tab.
+- Use `border-focus` with the 2 px `stroke-focus` for keyboard focus. Selection, hover and focus can appear together.
+- Use `bg-error` and `text-error` for validation and recovery. Keep the field label and the error message together.
+- Use `text-subtle` for placeholders on inset fields and the composer. Placeholder text should reach 4.5:1 contrast in each theme.
+- Render 16 px interface glyphs with the surrounding control's text colour. The mark and passenger assets keep their own colours.
+- Use the shared 120 ms control motion and easing for hover feedback, and honour reduced motion.
 
 ## Sticker system
 
@@ -217,25 +226,22 @@ The components are minimal and rely on token, sticker, and mark primitives.
 
 ### Status chip
 
-- Background: `charcoal-800`.
-- Text: `paper-100` body, `fog` for time stamps.
-- Status dot: `fly` for landed, `signal` for live, `crash` for error.
-- Padding: 6 px vertical, 10 px horizontal.
-- Radius: 8 px.
+- Use `bg-elevated` with a `text-secondary` label and a decorative dot.
+- The dot uses `state-live`, `state-landed` or `state-error`. Paused states use `text-muted`. Use the same dot colours in navigation and inspection.
+- Keep the label visible so the state remains clear without colour.
 
 ### Button
 
-- **Primary.** Background `signal`, text `ink` (dark) or `paper-white` (light). 8 px radius. Minimum height 44 px.
-- **Ghost.** Border `charcoal-700`, text `paper-100`. 8 px radius.
-- **Hover.** Background +6% lightness, 120 ms.
-- **Focus.** 2 px outer ring `signal` at 60% opacity.
+- **Primary.** Pair `accent` and `text-on-accent` for actions such as starting a session or sending a message.
+- **Secondary.** Pair `bg-elevated` and `border-control` for actions such as cancelling a dialog.
+- **Danger.** Use `text-error` on the label and border. Hover uses `bg-error`.
+- Preserve the action label while busy. Give disabled controls `bg-disabled` and `text-disabled`.
 
 ### Sidebar item
 
-- Default: `charcoal-900`, `paper-100` text.
-- Hover: `charcoal-800`.
-- Selected: left 2 px `signal` bar, `paper-100` text, mono plane icon at 18 px (`#07`).
-- Trailing meta: `fog` text, 12 px.
+- Group workspaces under their repository. Show a short workspace name, its branch or directory type, and its session count.
+- The current workspace has a left accent rule and selection fill. Session rows show the session title and a labelled state.
+- On narrow windows, open navigation or inspection as a drawer over the conversation. Return focus to the drawer control on keyboard dismissal.
 
 ### Empty state
 
@@ -293,7 +299,9 @@ The [Figma file](https://www.figma.com/design/1NrT8IG0Td40yzapRGVwPY/Supaplane) 
 | Web chrome                             | `packages/web/src/components/`                                         |
 | Native primitives                      | `packages/app/src/components/Button.tsx`, `TextField.tsx`              |
 
-Desktop ≥1280: 288 px workspace rail, flexible transcript, inspection pane about 360–430 px. 768–1279: conversation first, drawers for navigation and inspection. Mobile <768: one route, 16–24 px gutters, controls ≥44 px. Transcripts scroll independently; do not scale the whole desktop UI down to fit.
+At 1280 px and above the workbench has a 288 px workspace rail, a flexible transcript and a 360–430 px inspection pane. Below 1280 px, use drawers and keep the conversation visible. Below 768 px, use 16–24 px gutters and keep controls at least 44 px tall. Transcripts scroll independently.
+
+Run Fold Storybook with `bun run --cwd packages/web storybook`. The Foundations page renders the shared tokens, and the component stories demonstrate workbench controls and states with local fixtures.
 
 ## Cross-references
 
