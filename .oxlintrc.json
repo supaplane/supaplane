@@ -114,6 +114,8 @@
         "jest/prefer-lowercase-title": ["warn", { "ignoreTopLevelDescribe": true }],
         "vitest/prefer-describe-function-title": "off",
         "vitest/prefer-strict-equal": "off",
+        "vitest/prefer-to-be-falsy": "off",
+        "vitest/prefer-to-be-truthy": "off",
         "vitest/require-hook": "warn"
       }
     }
