@@ -17,6 +17,7 @@
     "no-void": ["warn", { "allowAsStatement": true }],
     "no-ternary": "off",
     "no-magic-numbers": ["warn", { "ignore": [-1, 0, 1, 2] }],
+    "capitalized-comments": ["warn", "always", { "ignoreConsecutiveComments": true }],
     "curly": ["warn", "multi-line"],
     "func-style": ["warn", "declaration", { "allowArrowFunctions": true }],
     "no-use-before-define": ["warn", { "functions": false }],

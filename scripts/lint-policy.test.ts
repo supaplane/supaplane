@@ -31,6 +31,25 @@ function lintFixture(filename: string, source: string) {
 }
 
 describe("lint policy", () => {
+  it("checks comment opening lines and allows lowercase continuation lines", () => {
+    const result = lintFixture(
+      "packages/server/src/comment-capitalization.ts",
+      `// Build the label from the stored name
+// and keep it stable across reconnects.
+export const label = "Ready";
+
+// lowercase text starts a new comment.
+export const status = "Connected";
+`,
+    );
+    expect(result.status).toBe(0);
+    expect(
+      result.diagnostics.filter(
+        ({ code, severity }) => code === "eslint(capitalized-comments)" && severity === "warning",
+      ),
+    ).toHaveLength(1);
+  });
+
   it.each([
     ["numeric assertions in test files", "entry.test.ts", false],
     ["numeric assertions in spec files", "entry.spec.ts", false],
