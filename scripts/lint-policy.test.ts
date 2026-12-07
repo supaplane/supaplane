@@ -73,6 +73,27 @@ describe("lint policy", () => {
     expect(standalone.diagnostics).toContainEqual(warning);
   });
 
+  it.each([
+    "packages/cast/src/loop-guard.ts",
+    "packages/server/src/loop-guard.ts",
+    "packages/web/src/loop-guard.tsx",
+  ])("allows continue in loop guards in %s", (filename) => {
+    const result = lintFixture(
+      filename,
+      `export function visitLabels(labels: string[], visit: (label: string) => void): void {
+  for (const label of labels) {
+    if (label === "") continue;
+    visit(label);
+  }
+}
+`,
+    );
+    expect(result.status).toBe(0);
+    expect(result.diagnostics).not.toContainEqual(
+      expect.objectContaining({ code: "eslint(no-continue)" }),
+    );
+  });
+
   it("checks comment opening lines and allows lowercase continuation lines", () => {
     const result = lintFixture(
       "packages/server/src/comment-capitalization.ts",
