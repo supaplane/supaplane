@@ -311,27 +311,31 @@ describe("label fixture", () => {
     );
   });
 
+  const statementCap = 30;
+
+  function statementSequence(count: number): string {
+    const lines: string[] = [];
+    for (let step = 1; step <= count; step += 1) {
+      lines.push(`  check(${step});`);
+    }
+    return `export function checkSequence(check: (step: number) => void): void {\n${lines.join("\n")}\n}\n`;
+  }
+
+  it("allows a production function at the statement cap", () => {
+    const result = lintFixture("packages/server/src/entry.ts", statementSequence(statementCap));
+    expect(result.status).toBe(0);
+    expect(result.diagnostics.map(({ code }) => code)).not.toContain("eslint(max-statements)");
+  });
+
   it.each([
     ["entry.test.ts", false],
     ["entry.spec.ts", false],
     ["entry.ts", true],
   ])("checks the statement-count rule in %s", (filename, warns) => {
-    const source = `
-export function checkSequence(check: (step: number) => void): void {
-  check(1);
-  check(2);
-  check(3);
-  check(4);
-  check(5);
-  check(6);
-  check(7);
-  check(8);
-  check(9);
-  check(10);
-  check(11);
-}
-`;
-    const result = lintFixture(`packages/server/src/${filename}`, source);
+    const result = lintFixture(
+      `packages/server/src/${filename}`,
+      statementSequence(statementCap + 1),
+    );
     expect(result.status).toBe(0);
     expect(
       result.diagnostics.some(
