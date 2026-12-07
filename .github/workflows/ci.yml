@@ -71,6 +71,13 @@ jobs:
       - run: bun install --frozen-lockfile
       - run: bun run build
       - run: bun run --cwd packages/web build-storybook
+      - name: Verify the Fold playgrounds are bundled
+        run: |
+          storybook=packages/web/storybook-static
+          jq -e '.entries | has("fold-motion--blob-animations") and has("fold-cast--playground")' "$storybook/index.json"
+          test -s "$storybook/cast/index.html"
+          test -n "$(find "$storybook/cast/assets" -type f -name '*.js' -size +0c -print -quit)"
+          test -n "$(find "$storybook/cast/assets" -type f -name '*.css' -size +0c -print -quit)"
 
   all:
     name: all checks pass

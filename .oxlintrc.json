@@ -59,8 +59,10 @@
     {
       "files": ["packages/web/src/**/*.stories.tsx"],
       "rules": {
+        "jsx-a11y/iframe-has-title": "error",
         "jsx-a11y/media-has-caption": "error",
-        "jsx-a11y/no-autofocus": "error"
+        "jsx-a11y/no-autofocus": "error",
+        "jsx-a11y/no-distracting-elements": "error"
       }
     },
     {

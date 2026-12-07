@@ -50,9 +50,11 @@ function BlobPlayground() {
       <section id="blob-concourse" className="blob-concourse" aria-label="Passenger crossing lanes">
         <div className="blob-lane">
           <img className="blob-mover" src={walker} alt="Passenger with a suitcase" />
-          <img className="blob-mover blob-mover-slow" src={pair} alt="Two passengers together" />
+          <div className="blob-mover blob-mover-slow">
+            <img src={pair} alt="Two passengers together" />
+          </div>
         </div>
-        <div className="blob-lane blob-lane-warm">
+        <div className="blob-lane">
           <div className="blob-mover blob-mover-fast">
             <img className="blob-bob" src={round} alt="Round passenger" />
           </div>
@@ -60,7 +62,7 @@ function BlobPlayground() {
             <img className="blob-sway" src={wave} alt="Waving passenger" />
           </div>
         </div>
-        <div className="blob-lane blob-lane-navy">
+        <div className="blob-lane">
           <video
             ref={walkVideo}
             className="blob-mover blob-mover-walk"
