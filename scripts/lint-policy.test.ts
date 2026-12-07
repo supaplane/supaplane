@@ -1075,6 +1075,15 @@ describe("label fixture", () => {
     expect(result.diagnostics.map(({ code }) => code)).not.toContain("eslint(id-length)");
   });
 
+  it("allows the store selector name s", () => {
+    const result = lintFixture(
+      "packages/app/src/entry.ts",
+      "export function selectStatus(read: (s: { status: string }) => string): string {\n  return read((s) => s.status);\n}\n",
+    );
+    expect(result.status).toBe(0);
+    expect(result.diagnostics.map(({ code }) => code)).not.toContain("eslint(id-length)");
+  });
+
   it.each([
     "packages/cast/src/geometry.ts",
     "packages/cast/demo/main.ts",
