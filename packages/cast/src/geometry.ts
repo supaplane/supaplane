@@ -7,6 +7,7 @@ export type Deform = (x: number, y: number) => Pt;
 
 export const clamp = (v: number, a: number, b: number): number => Math.max(a, Math.min(b, v));
 export const mix = (a: number, b: number, t: number): number => a + (b - a) * t;
+export const normaliseYaw = (yaw: number): number => ((((yaw + 180) % 360) + 360) % 360) - 180;
 export const ss = (a: number, b: number, t: number): number => {
   const k = clamp((t - a) / (b - a), 0, 1);
   return k * k * (3 - 2 * k);
