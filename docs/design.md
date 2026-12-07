@@ -195,6 +195,8 @@ Motion is small and paper-like.
 
 No spinning logos. No shimmer on the brand mark. The only thing that turns is the activity-mark moon. Plane motion is folding, landing, or being stuck with a sticker.
 
+**Fold / Motion / Blob Animations** in Storybook preserves the raster landing experiments. The examples combine CSS crossing lanes, a two-frame blink and transparent walk and wave clips. Playback starts paused. Use the family's original raster art for these examples and the Cast rig for editable poses and proportions.
+
 ## Light and dark
 
 The system inverts cleanly.

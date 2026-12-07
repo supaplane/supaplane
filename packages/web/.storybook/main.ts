@@ -8,7 +8,7 @@ const config: StorybookConfig = {
     "../src/components/*.stories.@(ts|tsx)",
   ],
   storySorts: [
-    { order: ["Fold", ["Start here", "Foundations", "Cast"], "Components", "Workbench"] },
+    { order: ["Fold", ["Start here", "Foundations", "Motion", "Cast"], "Components", "Workbench"] },
   ],
   staticDirs: [{ from: "../../cast/demo-dist", to: "/cast" }],
   addons: ["@storybook/addon-docs", "@storybook/addon-themes"],
