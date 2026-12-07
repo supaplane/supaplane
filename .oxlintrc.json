@@ -23,6 +23,7 @@
     "curly": ["warn", "multi-line"],
     "func-style": ["warn", "declaration", { "allowArrowFunctions": true }],
     "no-use-before-define": ["warn", { "functions": false }],
+    "prefer-destructuring": ["warn", { "array": true, "object": false }],
     "typescript/explicit-member-accessibility": ["warn", { "accessibility": "no-public" }],
     "react/react-in-jsx-scope": "off",
     "react/style-prop-object": "off",

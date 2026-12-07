@@ -31,6 +31,40 @@ function lintFixture(filename: string, source: string) {
 }
 
 describe("lint policy", () => {
+  it("allows direct object property reads and assignments", () => {
+    const result = lintFixture(
+      "packages/server/src/property-access.ts",
+      `export function read(source: { current: string; next: string }): string {
+  const current = source.current;
+  let next = current;
+  next = source.next;
+  return next;
+}
+`,
+    );
+
+    expect(result.status).toBe(0);
+    expect(result.diagnostics.map(({ code }) => code)).not.toContain(
+      "eslint(prefer-destructuring)",
+    );
+  });
+
+  it("keeps array destructuring warnings", () => {
+    const result = lintFixture(
+      "packages/server/src/array-access.ts",
+      `export function read(values: [string, string]): string {
+  const first = values[0];
+  return first;
+}
+`,
+    );
+
+    expect(result.status).toBe(0);
+    expect(result.diagnostics).toContainEqual(
+      expect.objectContaining({ code: "eslint(prefer-destructuring)", severity: "warning" }),
+    );
+  });
+
   it("requires captions and preserves focus when a Storybook preview loads", () => {
     const result = lintFixture(
       "packages/web/src/stories/motion.stories.tsx",
