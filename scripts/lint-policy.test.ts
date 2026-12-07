@@ -479,15 +479,23 @@ describe("label fixture", () => {
     expect(result.diagnostics.map(({ code }) => code)).not.toContain("eslint(sort-imports)");
   });
 
-  it("keeps import member order warnings", () => {
-    const result = lintFixture(
-      "packages/server/src/entry.ts",
+  it.each([
+    [
+      "a value import followed by an earlier-sorting type",
+      'import { createOpencode, type OpencodeClient } from "@opencode-ai/sdk";\nexport function open(client: OpencodeClient) { return createOpencode(client); }\n',
+    ],
+    [
+      "a camelCase binding followed by a constant",
+      'import { resolveSupaplaneHome, SUPAPLANE_VERSION } from "./paths.js";\nexport const home = resolveSupaplaneHome(SUPAPLANE_VERSION);\n',
+    ],
+    [
+      "unsorted value members",
       'import { start, configure } from "./client.js";\nexport const client = start(configure());\n',
-    );
+    ],
+  ])("allows import member order for %s", (_kind, source) => {
+    const result = lintFixture("packages/server/src/entry.ts", source);
     expect(result.status).toBe(0);
-    expect(result.diagnostics).toContainEqual(
-      expect.objectContaining({ code: "eslint(sort-imports)", severity: "warning" }),
-    );
+    expect(result.diagnostics.map(({ code }) => code)).not.toContain("eslint(sort-imports)");
   });
 
   it.each([
