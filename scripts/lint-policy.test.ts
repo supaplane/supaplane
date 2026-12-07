@@ -31,6 +31,22 @@ function lintFixture(filename: string, source: string) {
 }
 
 describe("lint policy", () => {
+  it("allows bitwise operations in the seeded Cast generator and warns elsewhere", () => {
+    const source = `export function mixSeed(seed: number): number {
+  return ((seed ^ (seed >>> 15)) | 1) >>> 0;
+}
+`;
+    const generator = lintFixture("packages/cast/src/params.ts", source);
+    const otherCastSource = lintFixture("packages/cast/src/other.ts", source);
+
+    expect(generator.status).toBe(0);
+    expect(otherCastSource.status).toBe(0);
+    expect(generator.diagnostics.map(({ code }) => code)).not.toContain("eslint(no-bitwise)");
+    expect(otherCastSource.diagnostics.filter(({ code }) => code === "eslint(no-bitwise)")).toEqual(
+      Array(4).fill(expect.objectContaining({ severity: "warning" })),
+    );
+  });
+
   it("allows direct object property reads and assignments", () => {
     const result = lintFixture(
       "packages/server/src/property-access.ts",
