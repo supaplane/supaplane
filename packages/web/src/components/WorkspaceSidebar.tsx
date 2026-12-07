@@ -40,6 +40,7 @@ export function WorkspaceSidebar({
   return (
     <nav className="workspace-sidebar" aria-label="Projects and sessions">
       <button
+        type="button"
         className={`sidebar-home ${selectedWorkspaceId === null ? "selected" : ""}`}
         aria-current={selectedWorkspaceId === null ? "page" : undefined}
         onClick={() => onSelectWorkspace(null)}
@@ -56,6 +57,7 @@ export function WorkspaceSidebar({
         {[...groups.entries()].map(([name, entries]) => (
           <section className="repository-group" key={name}>
             <button
+              type="button"
               className="repository-heading"
               aria-expanded={!collapsed.has(name)}
               onClick={() =>
@@ -79,6 +81,7 @@ export function WorkspaceSidebar({
                   return (
                     <div key={workspace.workspaceId}>
                       <button
+                        type="button"
                         className={`workspace-row ${selectedWorkspaceId === workspace.workspaceId ? "selected" : ""}`}
                         onClick={() => onSelectWorkspace(workspace.workspaceId)}
                         title={workspace.cwd}
@@ -104,6 +107,7 @@ export function WorkspaceSidebar({
                       {selectedWorkspaceId === workspace.workspaceId &&
                         workspaceSessions.map((session) => (
                           <button
+                            type="button"
                             className={`session-row ${selectedSessionId === session.sessionId ? "selected" : ""}`}
                             key={session.sessionId}
                             onClick={() => onSelectSession(session.sessionId)}
@@ -126,18 +130,29 @@ export function WorkspaceSidebar({
         ))}
       </div>
       <div className="sidebar-footer">
-        <button className="sidebar-add" disabled={!connected} onClick={onOpenWorkspace}>
+        <button
+          type="button"
+          className="sidebar-add"
+          disabled={!connected}
+          onClick={onOpenWorkspace}
+        >
           <FoldIcon name="plus" />
           <span>Open workspace</span>
         </button>
         <button
+          type="button"
           className="theme-toggle"
           aria-label={theme === "dark" ? "Light theme" : "Dark theme"}
           onClick={onToggleTheme}
         >
           {theme === "dark" ? "Light" : "Dark"}
         </button>
-        <button className="icon-button" aria-label="Connection settings" onClick={onSettings}>
+        <button
+          type="button"
+          className="icon-button"
+          aria-label="Connection settings"
+          onClick={onSettings}
+        >
           <FoldIcon name="settings" />
         </button>
       </div>

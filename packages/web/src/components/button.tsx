@@ -19,6 +19,8 @@ export function Button({
   return (
     <button
       {...props}
+      // The type prop defaults to button. Submit call sites pass type="submit".
+      // oxlint-disable-next-line react/button-has-type
       type={type}
       className={`fold-button fold-button-${variant} ${className}`}
       disabled={disabled || loading}
