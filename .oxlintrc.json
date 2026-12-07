@@ -121,6 +121,12 @@
       }
     },
     {
+      "files": ["packages/cast/src/params.ts"],
+      "rules": {
+        "no-bitwise": "off"
+      }
+    },
+    {
       "files": ["**/*.{test,spec}.{ts,tsx,js,jsx}"],
       "rules": {
         "id-length": "off",
