@@ -51,8 +51,8 @@
 }
 
 .blob-mover {
-  --blob-animation: blob-cross var(--blob-duration, 8s) linear var(--blob-delay, -3.2s) infinite
-    var(--blob-play-state);
+  --blob-animation: blob-cross var(--blob-duration, var(--fold-motion-blob-cross)) linear
+    var(--blob-delay, -3.2s) infinite var(--blob-play-state);
   position: absolute;
   bottom: 0.75rem;
   left: -11.25rem;
@@ -82,11 +82,12 @@
 }
 
 .blob-bob {
-  --blob-animation: blob-bob 2.6s ease-in-out infinite var(--blob-play-state);
+  --blob-animation: blob-bob var(--fold-motion-blob-bob) ease-in-out infinite var(--blob-play-state);
 }
 
 .blob-sway {
-  --blob-animation: blob-sway 3.2s ease-in-out infinite var(--blob-play-state);
+  --blob-animation: blob-sway var(--fold-motion-blob-sway) ease-in-out infinite
+    var(--blob-play-state);
 }
 
 .blob-examples {
@@ -113,7 +114,8 @@
 }
 
 .blob-blink {
-  --blob-animation: blob-blink 3.4s step-end infinite var(--blob-play-state);
+  --blob-animation: blob-blink var(--fold-motion-blob-blink) step-end infinite
+    var(--blob-play-state);
   opacity: 0;
 }
 

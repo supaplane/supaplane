@@ -90,6 +90,10 @@
   --fold-target-touch: 44px;
   --fold-icon-size: 16px;
   --fold-motion-control: 120ms;
+  --fold-motion-blob-cross: 8000ms;
+  --fold-motion-blob-bob: 2600ms;
+  --fold-motion-blob-sway: 3200ms;
+  --fold-motion-blob-blink: 3400ms;
   --fold-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
 }
 

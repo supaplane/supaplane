@@ -55,6 +55,13 @@
       }
     },
     {
+      "files": ["packages/web/src/**/*.stories.tsx"],
+      "rules": {
+        "jsx-a11y/media-has-caption": "error",
+        "jsx-a11y/no-autofocus": "error"
+      }
+    },
+    {
       "files": [
         "packages/app/app/**/*.tsx",
         "packages/*/vite.config.ts",
