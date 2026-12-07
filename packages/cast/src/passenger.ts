@@ -8,6 +8,7 @@ import {
   ik,
   mix,
   mouthPath,
+  normaliseYaw,
   outline,
   PLANE,
   PLANE_CREASE,
@@ -329,7 +330,7 @@ export class Passenger implements ActionHost {
   view(D: Deform): View {
     const p = this.p;
     const P = this.v;
-    const yaw = ((((p.yaw + 180) % 360) + 360) % 360) - 180;
+    const yaw = normaliseYaw(p.yaw + P.yaw);
     const a = (yaw * Math.PI) / 180;
     const c = Math.cos(a);
     const s = Math.sin(a);
@@ -539,7 +540,7 @@ export class Passenger implements ActionHost {
         : "";
       e.shades.setAttribute("d", lens + bridge);
     }
-    this.renderHat(DB);
+    this.renderHat(V);
     e.hatMark.style.opacity = p.hat === "beanie" ? "1" : String(V.face);
     e.hatBrim.style.opacity = p.hat === "beanie" ? "1" : String(V.face);
     e.straps.setAttribute(
@@ -588,9 +589,10 @@ export class Passenger implements ActionHost {
     this.renderRig(rigOn, arms, legs, DB);
   }
 
-  private renderHat(D: Deform): void {
+  private renderHat(view: View): void {
     const p = this.p;
     const e = this.els;
+    const D = view.body;
     const hat = p.hat;
     e.hat.style.display = hat === "none" || hat === "shades" ? "none" : "";
     if (e.hat.style.display) return;
@@ -609,7 +611,7 @@ export class Passenger implements ActionHost {
     }
     e.hatBand.setAttribute("d", `M${[...crown, ...band].map(ptStr).join("L")}Z`);
     e.hatBand.setAttribute("class", "hatfill");
-    const facing = Math.sin((p.yaw * Math.PI) / 180);
+    const facing = view.s;
     const s = Math.abs(facing) > 0.15 ? Math.sign(facing) : this.dir || 1;
     if (hat === "cap") {
       const a = D(s * hw * 0.15, yb + p.h * 0.02);

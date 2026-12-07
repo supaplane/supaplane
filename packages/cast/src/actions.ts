@@ -1,4 +1,13 @@
-import { TAU, clamp, mix, ss, type EyeType, type MouthType, type Pt } from "./geometry.js";
+import {
+  TAU,
+  clamp,
+  mix,
+  normaliseYaw,
+  ss,
+  type EyeType,
+  type MouthType,
+  type Pt,
+} from "./geometry.js";
 import type { PropName, RuntimeParams } from "./params.js";
 import type { Targets } from "./springs.js";
 
@@ -88,6 +97,10 @@ const both = (p: RuntimeParams, angle: number): Targets => ({
 
 function gait(o: ActionContext, rate: number, amp: number): ActionResult {
   const { p, lt, c } = o;
+  const walkYaw = 28;
+  const threeQuarterYaw = 45;
+  const restYaw = normaliseYaw(p.yaw);
+  const turn = 1 - ss(walkYaw, threeQuarterYaw, Math.abs(restYaw));
   const stride = p.legGap * 0.42 * amp;
   if (c.pace) rate = clamp(c.pace / (stride * TAU * 0.64 * p.scale), 0.8, 5);
   const ph = lt * rate * TAU;
@@ -109,9 +122,10 @@ function gait(o: ActionContext, rate: number, amp: number): ActionResult {
   return {
     T: {
       ...rh,
-      lfx: s * stride * c.dir,
+      yaw: (Math.sign(c.dir) * walkYaw - restYaw) * turn,
+      lfx: s * stride,
       llift: Math.max(0, cs) * 8 * amp,
-      rfx: -s * stride * c.dir,
+      rfx: -s * stride,
       rlift: Math.max(0, -cs) * 8 * amp,
       bob: -Math.abs(cs) * 3 * amp,
       lean: c.dir * 0.03,

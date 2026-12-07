@@ -230,6 +230,27 @@ describe("actions", () => {
     expect(r.speed ?? 0).toBeGreaterThan(0);
   });
 
+  it.each(["walk", "run"] as const)(
+    "%s points slightly toward either direction of travel",
+    (action) => {
+      const p = params({ yaw: 18 });
+      const frame = { p, t: 1, lt: 0.8, dt: 1 / 60 };
+      const right = ACTIONS[action].fn({ ...frame, c: host({ dir: 1 }) });
+      const left = ACTIONS[action].fn({ ...frame, c: host({ dir: -1 }) });
+
+      expect(p.yaw + (right.T["yaw"] ?? 0)).toBe(28);
+      expect(p.yaw + (left.T["yaw"] ?? 0)).toBe(-28);
+      expect(left.T["lfx"]).toBe(right.T["lfx"]);
+    },
+  );
+
+  it.each([45, -90, 180])("respects the authored %s degree view when walking", (yaw) => {
+    const p = params({ yaw });
+    const result = ACTIONS.walk.fn({ p, t: 1, lt: 0.8, dt: 1 / 60, c: host() });
+
+    expect(result.T["yaw"]).toBeCloseTo(0);
+  });
+
   it("the throw action flies the plane and flags orbit on dizzy", () => {
     const p = params({ prop: "plane" });
     const c = host();

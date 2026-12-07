@@ -4,6 +4,7 @@ export const CHANNELS = {
   bob: [300, 22],
   stretch: [240, 13],
   lean: [130, 12],
+  yaw: [160, 26],
   bulge: [200, 16],
   lhx: [170, 15],
   lhy: [170, 15],

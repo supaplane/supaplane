@@ -23,7 +23,8 @@ bun run --cwd packages/cast test   # rig unit tests
 - **Springs.** Every pose value (hands, feet, stretch, lean, face) is a damped spring, so actions
   blend with follow-through.
 - **Turnaround.** `yaw` (degrees) and `depth` project the rig for three-quarter, profile and back
-  views; far-side limbs and props re-stack behind the body.
+  views; far-side limbs and props re-stack behind the body. From a front view, the walk and run
+  cycles turn 28° into the direction of travel and settle back to the authored view at rest.
 - **Overlap.** Each passenger draws a halo behind itself. `Stage.setOverlap()` picks `outline`
   (background-coloured line, the brand default, matching the source art), `shadow` or `none`.
 
