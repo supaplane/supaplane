@@ -40,8 +40,8 @@ startClock();
 
 Actions: idle, walk, run, hop, wave, cheer, jump, dance, love, shy, think, sad, surprised, scared,
 grumpy, sleepy, laugh, dizzy, throw (needs the plane prop). Props: case, plane, balloon, coffee,
-backpack, passport. Hats: cap, pilot, shades, beanie. Palettes: navy, cream, bronze, charcoal,
-sky, dusk.
+backpack, passport. Hats: cap, pilot, shades, beanie. Palettes: fold, navy, cream, bronze, charcoal,
+sky, dusk. The playground opens with Fold.
 
 The demo exposes `?clean=family|turnaround|parade|lab&ratio=16:9&palette=navy&overlap=outline` for
 bare embeds, and `&fixed=1` adds `window.__castStep(dt)` for deterministic frame capture.

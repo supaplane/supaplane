@@ -100,6 +100,41 @@ export const PreviewControl = () => <button type="button">Play</button>;
     expect(result.diagnostics).not.toContainEqual(expect.objectContaining({ severity: "error" }));
   });
 
+  it("requires titled frames and rejects legacy animated elements in Storybook", () => {
+    const result = lintFixture(
+      "packages/web/src/stories/motion.stories.tsx",
+      `export const Playground = () => <iframe src="/cast/index.html" sandbox="allow-scripts" />;
+export const AnimatedHeading = () => <marquee>Passenger crossing</marquee>;
+`,
+    );
+
+    expect(result.status).toBe(1);
+    expect(result.diagnostics).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          code: "eslint-plugin-jsx-a11y(iframe-has-title)",
+          severity: "error",
+        }),
+        expect.objectContaining({
+          code: "eslint-plugin-jsx-a11y(no-distracting-elements)",
+          severity: "error",
+        }),
+      ]),
+    );
+  });
+
+  it("allows a labelled Cast preview with standard markup", () => {
+    const result = lintFixture(
+      "packages/web/src/stories/cast.stories.tsx",
+      `export const Playground = () =>
+  <iframe src="/cast/index.html" sandbox="allow-scripts" title="Cast animation playground" />;
+`,
+    );
+
+    expect(result.status).toBe(0);
+    expect(result.diagnostics).not.toContainEqual(expect.objectContaining({ severity: "error" }));
+  });
+
   it.each([
     ["packages/cast/src/array-types.ts", false],
     ["packages/server/src/array-types.ts", true],

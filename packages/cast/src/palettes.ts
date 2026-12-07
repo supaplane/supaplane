@@ -1,4 +1,12 @@
-export const PALETTE_NAMES = ["navy", "cream", "bronze", "charcoal", "sky", "dusk"] as const;
+export const PALETTE_NAMES = [
+  "fold",
+  "navy",
+  "cream",
+  "bronze",
+  "charcoal",
+  "sky",
+  "dusk",
+] as const;
 export type PaletteName = (typeof PALETTE_NAMES)[number];
 
 export interface Palette {
@@ -12,6 +20,16 @@ export interface Palette {
 }
 
 export const PALETTES: Record<PaletteName, Palette> = {
+  fold: {
+    label: "Supaplane Fold",
+    // Keep these Fold token values in hex so exported SVGs can stand alone.
+    bg: "#0A0A0A",
+    body: "#EDE3C4",
+    gap: "#0A0A0A",
+    face: "#0A0A0A",
+    fx: "#E8B33D",
+    rig: "#9A6B12",
+  },
   navy: {
     label: "Navy / cream",
     bg: "#163A5F",

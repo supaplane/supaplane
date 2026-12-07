@@ -7,11 +7,13 @@ import {
   describe as describeParams,
   HATS,
   NAMES,
+  PALETTE_NAMES,
   PALETTES,
   Passenger,
   PRESETS,
   PROPS,
   randomParams,
+  resolvePalette,
   rng,
   Stage,
   startClock,
@@ -49,7 +51,8 @@ const EMOTE: ActionName[] = [
   "dizzy",
 ];
 const LOOPS = new Set<ActionName>(ACTION_NAMES.filter((k) => ACTIONS[k].loop));
-let palette = q.get("palette") ?? "navy";
+const requestedPalette = q.get("palette");
+let palette: string = PALETTE_NAMES.find((name) => name === requestedPalette) ?? "fold";
 
 function chips(el: Element, names: readonly ActionName[], onPick: (n: ActionName) => void): void {
   el.innerHTML = "";
@@ -329,7 +332,7 @@ $<HTMLButtonElement>("#turnDownload").onclick = () => {
       x: 150,
       y: 303,
       "text-anchor": "middle",
-      fill: PALETTES[palette as keyof typeof PALETTES]?.body ?? "#EDE3C4",
+      fill: resolvePalette(palette).body,
       "font-family": "Avenir Next, sans-serif",
       "font-size": 12,
     };

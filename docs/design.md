@@ -195,7 +195,7 @@ Motion is small and paper-like.
 
 No spinning logos. No shimmer on the brand mark. The only thing that turns is the activity-mark moon. Plane motion is folding, landing, or being stuck with a sticker.
 
-**Fold / Motion / Blob Animations** in Storybook preserves the raster landing experiments. The examples combine CSS crossing lanes, a two-frame blink and transparent walk and wave clips. Start decorative previews paused and give users one control to play and pause the whole scene. This also applies with reduced motion enabled. Use the family's original raster art for these examples and the Cast rig for editable poses and proportions.
+**Fold / Motion / Blob Animations** in Storybook preserves the raster landing experiments. The examples combine CSS crossing lanes, a two-frame blink and transparent walk and wave clips. Use an ink backdrop with warm paper figures and ink linework so the passengers stay visible in both themes. Start decorative previews paused and give users one control to play and pause the whole scene. This also applies with reduced motion enabled. Use the family's original raster art for these examples and the Cast rig for editable poses and proportions.
 
 Fold defines these durations for the reference loops. A crossing lane can set its own pace and phase.
 
@@ -220,7 +220,7 @@ In dark, accent amber is `signal` (`#E8B33D`). In light, use the deeper amber (`
 The passengers are a rigged, procedural family modelled on the approved family sheet. The activity mark's egg is their resting form; landing pages, onboarding and marketing use the full cast.
 
 - **Construction.** Body and legs are one gooey silhouette (blur/threshold); arms are thick, even sausages with broad round tips that bulge out of the body as rounded shoulders; the `passenger-navy` crease starts at the armpit, runs along the inner edge and stops short of the tip.
-- **Colours.** Product surfaces: `passenger-cream` + `passenger-navy` only. Marketing may use the cast palettes (navy/cream, cream/navy, bronze, charcoal, sky, dusk).
+- **Colours.** Product surfaces use `passenger-cream` and `passenger-navy`. The Cast playground opens in Fold with an ink stage, cream passengers and amber rig guides. Marketing can choose Fold or one of the alternate palettes in the playground.
 - **Motion.** IK arms reach hand targets, legs step and plant, the body squashes and leans, and every pose value runs through a damped spring so actions blend with follow-through. 19 actions (idle, walk, run, hop, wave, cheer, jump, dance, love, shy, think, sad, surprised, scared, grumpy, sleepy, laugh, dizzy, throw plane), 6 props (suitcase, plane, balloon, coffee, backpack, passport), 4 hats (cap, pilot, shades, beanie).
 - **Hats.** A navy crown on navy disappears — crowns get a cream rim (`hatfill`) so they read as hats.
 - **Where it lives.** `@echohello/cast` (`packages/cast`) is the rig. Open **Fold / Cast / Playground** in Storybook to edit proportions, preview actions and export rig JSON or SVGs. Run `bun run --cwd packages/cast dev` to develop the playground independently. The Supaplane Figma file carries tokens, passenger variants and compositions for the family, parade and pose sheet.

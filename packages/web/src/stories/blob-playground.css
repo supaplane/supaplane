@@ -29,25 +29,28 @@
   color: var(--fold-text-secondary);
 }
 
-.blob-concourse {
+.blob-concourse,
+.blob-example {
   overflow: hidden;
   border-radius: var(--fold-radius-lg);
+  background: var(--fold-ink);
 }
 
 .blob-lane {
   position: relative;
   min-height: clamp(6.5rem, 18vw, 12rem);
   overflow: hidden;
-  background: var(--fold-passenger-cream);
   container-type: inline-size;
 }
 
-.blob-lane-warm {
-  background: #e4d8b8;
+.blob-lane + .blob-lane {
+  border-top: var(--fold-stroke-hairline) solid var(--fold-charcoal-800);
 }
 
-.blob-lane-navy {
-  background: var(--fold-passenger-navy);
+.blob-playground :is(img, video),
+.blob-mover-slow::before {
+  /* Bring the archived navy linework into ink and keep the warm paper tones. */
+  filter: grayscale(1) brightness(0.83) contrast(1.4) sepia(0.42);
 }
 
 .blob-mover {
@@ -63,7 +66,21 @@
   --blob-duration: 13s;
   --blob-delay: -8s;
   bottom: 1.75rem;
+  display: grid;
   width: clamp(6rem, 25cqw, 11.25rem);
+}
+
+.blob-mover-slow > img,
+.blob-mover-slow::before {
+  grid-area: 1 / 1;
+}
+
+.blob-mover-slow::before {
+  /* The transparent sprite is a 392px-wide centre crop of the 512px still. */
+  content: "";
+  background: url("../../../../docs/mascots/stills/pair.png") center / calc(512 / 392 * 100%) auto
+    no-repeat;
+  clip-path: inset(56% 19% 28% 57%);
 }
 
 .blob-mover-fast {
@@ -100,9 +117,6 @@
 .blob-example {
   display: grid;
   aspect-ratio: 4 / 3;
-  overflow: hidden;
-  border-radius: var(--fold-radius-lg);
-  background: var(--fold-passenger-navy);
 }
 
 .blob-example img,

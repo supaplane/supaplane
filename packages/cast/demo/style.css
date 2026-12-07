@@ -1,24 +1,17 @@
-:root {
-  --bg: #0f1a28;
-  --panel: #15243a;
-  --line: #ffffff1a;
-  --cream: #ede3c4;
-  --muted: #9aa7b8;
-  --gold: #e8c56a;
-  --navy: #163a5f;
-  --coral: #f08a6a;
-}
+@import "../../../docs/fold-tokens.css";
+
 * {
   box-sizing: border-box;
 }
 html {
+  color-scheme: dark;
   scroll-behavior: smooth;
 }
 html,
 body {
   margin: 0;
-  background: var(--bg);
-  color: var(--cream);
+  background: var(--fold-bg-app);
+  color: var(--fold-text-primary);
   font-family: "Avenir Next", Avenir, "Segoe UI", system-ui, sans-serif;
 }
 button,
@@ -30,6 +23,10 @@ input {
 a {
   color: inherit;
 }
+:is(a, button, select, input):focus-visible {
+  outline: var(--fold-stroke-focus) solid var(--fold-border-focus);
+  outline-offset: var(--fold-stroke-focus);
+}
 .bar {
   position: sticky;
   top: 0;
@@ -39,8 +36,8 @@ a {
   justify-content: space-between;
   align-items: center;
   padding: 12px 22px;
-  border-bottom: 1px solid var(--line);
-  background: #0f1a28e6;
+  border-bottom: 1px solid var(--fold-border-hairline);
+  background: color-mix(in srgb, var(--fold-bg-app) 92%, transparent);
   backdrop-filter: blur(10px);
 }
 .brand {
@@ -50,7 +47,7 @@ a {
   font-size: 18px;
 }
 .brand span {
-  color: var(--muted);
+  color: var(--fold-text-secondary);
   font-weight: 400;
 }
 .bar nav {
@@ -62,39 +59,39 @@ a {
 }
 .bar nav a {
   text-decoration: none;
-  color: var(--muted);
+  color: var(--fold-text-secondary);
 }
 .bar nav a:hover {
-  color: var(--cream);
+  color: var(--fold-accent);
 }
 .pal {
   font-size: 12px;
-  color: var(--muted);
+  color: var(--fold-text-secondary);
   display: flex;
   gap: 8px;
   align-items: center;
 }
 select {
-  background: var(--panel);
-  border: 1px solid var(--line);
+  background: var(--fold-bg-panel);
+  border: 1px solid var(--fold-border-control);
   border-radius: 8px;
   padding: 5px 8px;
 }
 button {
   background: none;
-  border: 1px solid var(--line);
+  border: 1px solid var(--fold-border-control);
   border-radius: 10px;
   padding: 7px 13px;
   cursor: pointer;
   font-size: 13px;
 }
 button:hover {
-  border-color: #ffffff40;
+  background: var(--fold-bg-hover);
 }
 button[aria-pressed="true"] {
-  background: var(--cream);
-  color: var(--navy);
-  border-color: var(--cream);
+  background: var(--fold-accent);
+  color: var(--fold-text-on-accent);
+  border-color: var(--fold-accent);
 }
 main {
   max-width: 1320px;
@@ -103,7 +100,7 @@ main {
 }
 .block {
   padding: 46px 0 10px;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--fold-border-hairline);
   scroll-margin-top: 60px;
 }
 .head h1 {
@@ -114,14 +111,14 @@ main {
 }
 .head p {
   margin: 0 0 20px;
-  color: var(--muted);
+  color: var(--fold-text-secondary);
   max-width: 760px;
   line-height: 1.5;
   font-size: 14px;
 }
 .head code {
   font-size: 12px;
-  background: var(--panel);
+  background: var(--fold-bg-panel);
   padding: 2px 6px;
   border-radius: 5px;
 }
@@ -130,7 +127,7 @@ main {
   width: 100%;
   height: auto;
   border-radius: 20px;
-  box-shadow: 0 30px 80px #0008;
+  box-shadow: var(--fold-shadow-floating);
   touch-action: manipulation;
 }
 .controls {
@@ -157,11 +154,11 @@ main {
   display: flex;
   gap: 6px;
   align-items: center;
-  color: var(--muted);
+  color: var(--fold-text-secondary);
 }
 input[type="checkbox"],
 input[type="range"] {
-  accent-color: var(--gold);
+  accent-color: var(--fold-accent);
 }
 .chips {
   display: flex;
@@ -175,10 +172,10 @@ input[type="range"] {
 }
 .clean {
   font-size: 12px;
-  color: var(--muted);
+  color: var(--fold-text-secondary);
 }
 .muted {
-  color: var(--muted);
+  color: var(--fold-text-secondary);
   font-size: 12px;
 }
 .grid {
@@ -189,11 +186,11 @@ input[type="range"] {
 .arm-study {
   margin-bottom: 32px;
   padding-bottom: 24px;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--fold-border-hairline);
 }
 .study-title {
   font-size: 13px;
-  color: var(--cream);
+  color: var(--fold-text-primary);
 }
 .arm-grid {
   display: grid;
@@ -216,7 +213,7 @@ input[type="range"] {
   position: relative;
   border-radius: 18px;
   overflow: hidden;
-  background: var(--panel);
+  background: var(--fold-bg-panel);
 }
 .card svg {
   display: block;
@@ -237,7 +234,7 @@ input[type="range"] {
   font-weight: 600;
 }
 .card .tags {
-  color: var(--muted);
+  color: var(--fold-text-secondary);
 }
 .card .acts {
   display: flex;
@@ -260,7 +257,7 @@ input[type="range"] {
   text-transform: uppercase;
   padding: 5px 7px;
   border-radius: 999px;
-  background: #0006;
+  background: var(--fold-bg-overlay);
   backdrop-filter: blur(6px);
   pointer-events: none;
 }
@@ -274,7 +271,7 @@ input[type="range"] {
   padding: 14px 0;
 }
 .panel {
-  background: var(--panel);
+  background: var(--fold-bg-panel);
   border-radius: 18px;
   padding: 16px 18px;
   position: sticky;
@@ -289,7 +286,7 @@ input[type="range"] {
   align-items: center;
   margin: 0 0 12px;
   font-size: 12px;
-  color: var(--muted);
+  color: var(--fold-text-secondary);
 }
 .row.selects label {
   display: flex;
@@ -302,7 +299,7 @@ input[type="range"] {
   gap: 8px;
   align-items: center;
   font-size: 12px;
-  color: var(--muted);
+  color: var(--fold-text-secondary);
   margin: 0 0 6px;
 }
 .sl input {
@@ -318,11 +315,11 @@ pre {
     11px/1.45 ui-monospace,
     Menlo,
     monospace;
-  background: #0b1522;
+  background: var(--fold-bg-inset);
   padding: 10px;
   border-radius: 10px;
   white-space: pre-wrap;
-  color: var(--muted);
+  color: var(--fold-text-secondary);
   max-height: 180px;
   overflow: auto;
 }
@@ -333,7 +330,7 @@ pre {
 }
 .sheet figure {
   margin: 0;
-  background: var(--panel);
+  background: var(--fold-bg-panel);
   border-radius: 14px;
   overflow: hidden;
 }
@@ -346,13 +343,13 @@ pre {
   font-size: 11px;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: var(--muted);
+  color: var(--fold-text-secondary);
   padding: 8px 10px;
 }
 /* clean embed: one stage, full viewport, nothing else */
 body.clean {
   overflow: hidden;
-  background: #000;
+  background: var(--fold-ink);
 }
 body.clean .bar,
 body.clean .block > *:not(.stage):not(.labStage):not(.turn-workbench),
@@ -439,7 +436,7 @@ body.clean .stage {
   grid-template-columns: 1fr auto;
   gap: 12px;
   font-size: 13px;
-  color: var(--muted);
+  color: var(--fold-text-secondary);
 }
 .turn-angle input {
   grid-column: 1 / -1;
@@ -447,7 +444,7 @@ body.clean .stage {
   margin: 0;
 }
 .turn-angle output {
-  color: var(--cream);
+  color: var(--fold-text-primary);
   font-variant-numeric: tabular-nums;
 }
 .turn-grid {
