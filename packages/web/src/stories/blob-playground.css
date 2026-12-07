@@ -1,0 +1,164 @@
+.blob-playground {
+  --blob-play-state: paused;
+  width: min(100%, 68rem);
+  margin-inline: auto;
+  padding: clamp(1rem, 3vw, 2rem);
+}
+
+.blob-playground[data-playing="true"] {
+  --blob-play-state: running;
+}
+
+.blob-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--fold-space-7);
+  margin-bottom: var(--fold-space-9);
+}
+
+.blob-header h1 {
+  margin-bottom: var(--fold-space-2);
+  font-size: clamp(1.75rem, 4vw, 2.5rem);
+  font-weight: 600;
+}
+
+.blob-header p,
+.blob-examples figcaption {
+  color: var(--fold-text-secondary);
+}
+
+.blob-concourse {
+  overflow: hidden;
+  border-radius: var(--fold-radius-lg);
+}
+
+.blob-lane {
+  position: relative;
+  min-height: clamp(6.5rem, 18vw, 12rem);
+  overflow: hidden;
+  background: var(--fold-passenger-cream);
+  container-type: inline-size;
+}
+
+.blob-lane-warm {
+  background: #e4d8b8;
+}
+
+.blob-lane-navy {
+  background: var(--fold-passenger-navy);
+}
+
+.blob-mover {
+  --blob-animation: blob-cross var(--blob-duration, var(--fold-motion-blob-cross)) linear
+    var(--blob-delay, -3.2s) infinite var(--blob-play-state);
+  position: absolute;
+  bottom: 0.75rem;
+  left: -11.25rem;
+  width: clamp(5rem, 20cqw, 9.375rem);
+}
+
+.blob-mover-slow {
+  --blob-duration: 13s;
+  --blob-delay: -8s;
+  bottom: 1.75rem;
+  width: clamp(6rem, 25cqw, 11.25rem);
+}
+
+.blob-mover-fast {
+  --blob-duration: 5.5s;
+  --blob-delay: -3.2s;
+  bottom: 1.5rem;
+}
+
+.blob-mover-sway {
+  --blob-duration: 10s;
+  --blob-delay: -4s;
+}
+
+.blob-mover-walk {
+  --blob-duration: 9s;
+}
+
+.blob-bob {
+  --blob-animation: blob-bob var(--fold-motion-blob-bob) ease-in-out infinite var(--blob-play-state);
+}
+
+.blob-sway {
+  --blob-animation: blob-sway var(--fold-motion-blob-sway) ease-in-out infinite
+    var(--blob-play-state);
+}
+
+.blob-examples {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+  gap: var(--fold-space-7);
+  margin-top: var(--fold-space-9);
+}
+
+.blob-example {
+  display: grid;
+  aspect-ratio: 4 / 3;
+  overflow: hidden;
+  border-radius: var(--fold-radius-lg);
+  background: var(--fold-passenger-navy);
+}
+
+.blob-example img,
+.blob-example video {
+  grid-area: 1 / 1;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.blob-blink {
+  --blob-animation: blob-blink var(--fold-motion-blob-blink) step-end infinite
+    var(--blob-play-state);
+  opacity: 0;
+}
+
+.blob-examples figcaption {
+  margin-top: var(--fold-space-3);
+  font-size: 0.875rem;
+}
+
+.blob-playground :is(.blob-mover, .blob-bob, .blob-sway, .blob-blink) {
+  /* Playback is paused until explicitly started, including with reduced motion. */
+  animation: var(--blob-animation) !important;
+}
+
+@keyframes blob-cross {
+  to {
+    transform: translateX(calc(110cqw + 11.25rem));
+  }
+}
+
+@keyframes blob-bob {
+  50% {
+    transform: translateY(-7px);
+  }
+}
+
+@keyframes blob-sway {
+  0%,
+  100% {
+    transform: rotate(-2deg);
+  }
+  50% {
+    transform: translateY(-4px) rotate(3deg);
+  }
+}
+
+@keyframes blob-blink {
+  0%,
+  86%,
+  100% {
+    opacity: 0;
+  }
+  88%,
+  93% {
+    opacity: 1;
+  }
+}

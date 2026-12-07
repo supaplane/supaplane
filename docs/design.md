@@ -195,6 +195,17 @@ Motion is small and paper-like.
 
 No spinning logos. No shimmer on the brand mark. The only thing that turns is the activity-mark moon. Plane motion is folding, landing, or being stuck with a sticker.
 
+**Fold / Motion / Blob Animations** in Storybook preserves the raster landing experiments. The examples combine CSS crossing lanes, a two-frame blink and transparent walk and wave clips. Start decorative previews paused and give users one control to play and pause the whole scene. This also applies with reduced motion enabled. Use the family's original raster art for these examples and the Cast rig for editable poses and proportions.
+
+Fold defines these durations for the reference loops. A crossing lane can set its own pace and phase.
+
+| Loop  | Duration | CSS token                  |
+| ----- | -------- | -------------------------- |
+| Cross | 8,000 ms | `--fold-motion-blob-cross` |
+| Bob   | 2,600 ms | `--fold-motion-blob-bob`   |
+| Sway  | 3,200 ms | `--fold-motion-blob-sway`  |
+| Blink | 3,400 ms | `--fold-motion-blob-blink` |
+
 ## Light and dark
 
 The system inverts cleanly.

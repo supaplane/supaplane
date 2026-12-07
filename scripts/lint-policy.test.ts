@@ -31,6 +31,41 @@ function lintFixture(filename: string, source: string) {
 }
 
 describe("lint policy", () => {
+  it("requires captions and preserves focus when a Storybook preview loads", () => {
+    const result = lintFixture(
+      "packages/web/src/stories/motion.stories.tsx",
+      `export const NarratedClip = () => <video src="/narration.webm" />;
+export const PreviewControl = () => <button type="button" autoFocus>Play</button>;
+`,
+    );
+
+    expect(result.status).toBe(1);
+    expect(result.diagnostics).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          code: "eslint-plugin-jsx-a11y(media-has-caption)",
+          severity: "error",
+        }),
+        expect.objectContaining({
+          code: "eslint-plugin-jsx-a11y(no-autofocus)",
+          severity: "error",
+        }),
+      ]),
+    );
+  });
+
+  it("allows a silent decorative clip and a standard playback control in a story", () => {
+    const result = lintFixture(
+      "packages/web/src/stories/motion.stories.tsx",
+      `export const SilentClip = () => <video src="/walk.webm" muted aria-hidden="true" />;
+export const PreviewControl = () => <button type="button">Play</button>;
+`,
+    );
+
+    expect(result.status).toBe(0);
+    expect(result.diagnostics).not.toContainEqual(expect.objectContaining({ severity: "error" }));
+  });
+
   it.each([
     ["packages/cast/src/array-types.ts", false],
     ["packages/server/src/array-types.ts", true],
