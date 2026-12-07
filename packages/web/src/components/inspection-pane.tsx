@@ -17,16 +17,21 @@ export function InspectionPane({
       <div className="inspection-summary">
         <span className={`status-dot tone-${session?.status ?? "idle"}`} />
         <span>{session ? session.status : "No active session"}</span>
-        <button disabled title="Merge is not implemented by this daemon" className="planned-merge">
+        <button
+          type="button"
+          disabled
+          title="Merge is not implemented by this daemon"
+          className="planned-merge"
+        >
           Merge
         </button>
       </div>
       <div className="inspection-tabs">
         <span className="active-tab">Session</span>
-        <button disabled title="Git changes are not available from this daemon">
+        <button type="button" disabled title="Git changes are not available from this daemon">
           Changes
         </button>
-        <button disabled title="File browsing is not available from this daemon">
+        <button type="button" disabled title="File browsing is not available from this daemon">
           All files
         </button>
       </div>

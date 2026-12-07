@@ -1459,6 +1459,45 @@ it("reports readiness as a Boolean", () => {
     );
   });
 
+  it("warns when a button has no type", () => {
+    const result = lintFixture(
+      "packages/web/src/components/bare-button.tsx",
+      "export const Bare = () => <button>Save</button>;\n",
+    );
+    expect(result.status).toBe(0);
+    expect(result.diagnostics).toContainEqual(
+      expect.objectContaining({
+        code: "eslint-plugin-react(button-has-type)",
+        severity: "warning",
+      }),
+    );
+  });
+
+  it.each(["button", "submit", "reset"])("allows an explicit button type %s", (type) => {
+    const result = lintFixture(
+      "packages/web/src/components/typed-button.tsx",
+      `export const Typed = () => <button type="${type}">Save</button>;\n`,
+    );
+    expect(result.status).toBe(0);
+    expect(result.diagnostics.map(({ code }) => code)).not.toContain(
+      "eslint-plugin-react(button-has-type)",
+    );
+  });
+
+  it("warns when a button type is a dynamic expression", () => {
+    const result = lintFixture(
+      "packages/web/src/components/dynamic-button.tsx",
+      'export const Typed = (type: "button" | "submit") => <button type={type}>Save</button>;\n',
+    );
+    expect(result.status).toBe(0);
+    expect(result.diagnostics).toContainEqual(
+      expect.objectContaining({
+        code: "eslint-plugin-react(button-has-type)",
+        severity: "warning",
+      }),
+    );
+  });
+
   it.each([
     "entry.ts",
     "entry.test.ts",

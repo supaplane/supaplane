@@ -15,7 +15,7 @@ export function ConnectionBanner({ phase, onSettings }: Props) {
             ? "Connection lost. Reconnecting - your draft is safe."
             : "Daemon offline. Your draft is safe on this device."}
       </span>
-      <button className="text-button" onClick={onSettings}>
+      <button type="button" className="text-button" onClick={onSettings}>
         Connection settings
       </button>
     </div>

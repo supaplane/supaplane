@@ -62,7 +62,7 @@ export function Composer({
         {hint}
       </p>
       {pending === "uncertain" && (
-        <button className="text-button" onClick={onDismissUncertain}>
+        <button type="button" className="text-button" onClick={onDismissUncertain}>
           Keep this draft and continue editing
         </button>
       )}
@@ -97,6 +97,7 @@ export function Composer({
             </span>
           )}
           <button
+            type="button"
             className="composer-badge planned-control"
             disabled
             title="Issue linking is planned"
@@ -106,6 +107,7 @@ export function Composer({
           </button>
           <span className="toolbar-space" />
           <button
+            type="button"
             className="icon-button planned-control"
             disabled
             aria-label="Attachments unavailable"
@@ -114,6 +116,7 @@ export function Composer({
             <FoldIcon name="attachment" />
           </button>
           <button
+            type="button"
             className="icon-button planned-control"
             disabled
             aria-label="Voice input unavailable"

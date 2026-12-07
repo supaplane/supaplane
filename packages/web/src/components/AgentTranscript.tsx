@@ -248,6 +248,7 @@ export function AgentTranscript({
       </div>
       {showLatest && (
         <button
+          type="button"
           className="jump-latest"
           onClick={() => {
             following.current = true;

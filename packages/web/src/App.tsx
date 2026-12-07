@@ -158,6 +158,7 @@ export function App() {
       <header className="app-titlebar">
         <div className="titlebar-controls">
           <button
+            type="button"
             ref={navigationTrigger}
             className="icon-button"
             aria-label={navigationOpen ? "Hide navigation" : "Show navigation"}
@@ -171,6 +172,7 @@ export function App() {
             <FoldIcon name="panel" />
           </button>
           <button
+            type="button"
             ref={inspectionTrigger}
             className="icon-button"
             aria-label={inspectionOpen ? "Hide inspection" : "Show inspection"}
@@ -190,17 +192,18 @@ export function App() {
             <span>Supaplane</span>
           </div>
           <div className="mode-switch" aria-label="Workbench mode">
-            <button disabled title="Channel and thread Chat are planned">
+            <button type="button" disabled title="Channel and thread Chat are planned">
               <FoldIcon name="chat" />
               Chat
             </button>
-            <button className="active-mode" aria-current="page">
+            <button type="button" className="active-mode" aria-current="page">
               <FoldIcon name="work" />
               Work
             </button>
           </div>
         </div>
         <button
+          type="button"
           className="titlebar-connection"
           onClick={settings}
           title={state.hello?.serverId ?? "Connection settings"}
@@ -222,6 +225,7 @@ export function App() {
         <div className="action-error" role="alert">
           <span>{state.error}</span>
           <button
+            type="button"
             className="text-button"
             onClick={() => dispatch({ type: "error", message: null })}
           >
@@ -234,6 +238,7 @@ export function App() {
       >
         {(navigationOpen || inspectionOpen) && (
           <button
+            type="button"
             className="drawer-backdrop"
             aria-label="Close side panels"
             onClick={() => {
@@ -276,6 +281,7 @@ export function App() {
               </span>
             )}
             <button
+              type="button"
               className="header-open"
               disabled
               title="Opening an editor is not wired in this renderer"
@@ -322,12 +328,19 @@ export function App() {
               }
             }}
           >
-            <button role="tab" aria-selected={false} disabled title="Git review is planned">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={false}
+              disabled
+              title="Git review is planned"
+            >
               <FoldIcon name="changes" />
               <span>All changes</span>
             </button>
             {workspaceSessions.map((item) => (
               <button
+                type="button"
                 className={item.sessionId === session?.sessionId ? "active-tab" : ""}
                 role="tab"
                 id={`session-tab-${item.sessionId}`}
@@ -342,6 +355,7 @@ export function App() {
               </button>
             ))}
             <button
+              type="button"
               aria-label="Start a new session"
               disabled={!ready || !workspace}
               title="Start a new agent session"
@@ -409,7 +423,7 @@ export function App() {
               {session.status === "error" && (
                 <div className="session-recovery" role="status">
                   <span>The run stopped. Your conversation and draft are still available.</span>
-                  <button className="text-button" onClick={focusComposer}>
+                  <button type="button" className="text-button" onClick={focusComposer}>
                     Review draft
                   </button>
                 </div>
