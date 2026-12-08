@@ -75,7 +75,7 @@ Stored per-session at `~/.supaplane/agents/<sanitized-cwd>/<session-id>.json`. L
 
 ## ACP approval
 
-Cursor and generic ACP providers select `allow_once`, then `allow_always`, then the first offered option, and still emit `permission_request`. Set `providerParams.approval` to `interactive` on a `cursor` or `acp` override to hold that request until the client sends `permission.resolve`. The session status is `waiting` until the decision. `allow` selects `allow_once`, `always_allow` selects `allow_always`, and `deny` selects `reject_once`. A decision with no matching option cancels the request. Omitting the parameter keeps automatic approval.
+Cursor and generic ACP providers select `allow_once`, then `allow_always`, then the first offered option, and still emit `permission_request`. Set `providerParams.approval` to `interactive` on a `cursor` or `acp` override to hold that request until the client sends `permission.resolve`. The session status is `waiting` until the decision. The mobile workspace list marks that session as needing attention, and the mobile session shows the request reason plus the offered choices. Allow once, always allow, and deny each send `permission.resolve` for that request id. `allow` selects `allow_once`, `always_allow` selects `allow_always`, and `deny` selects `reject_once`. A decision with no matching option cancels the request. Omitting the parameter keeps automatic approval.
 
 ## Auth stance
 
