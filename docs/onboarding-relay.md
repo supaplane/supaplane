@@ -23,9 +23,12 @@ The daemon emits a `ConnectionOfferV2`:
   daemonPublicKeyB64: "<base64>",
   relay: { endpoint: "relay.supaplane.com:443", useTls: true },
   daemon: { label: "Work Mac", version: "0.0.0" },
-  issuedAt: 1719446400000
+  issuedAt: 1719446400000,
+  invitation: { id: "inv_once", expiresAt: 1719446700000 }
 }
 ```
+
+`invitation` is optional on the parsed offer so an existing v2 URL still decodes. A new pairing calls `acceptNewPairingOffer`, which rejects a missing invitation and an invitation whose `expiresAt` is at or before the caller clock. Recording that an invitation was used once is separate from this check.
 
 Encoded as `https://app.supaplane.com/#offer=<base64url-JSON>` and printed as a QR via `printPairingQrIfEnabled` (auto on TTY, gated by `SUPAPLANE_PAIRING_QR` env).
 
