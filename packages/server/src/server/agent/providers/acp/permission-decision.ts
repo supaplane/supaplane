@@ -1,0 +1,161 @@
+import { AgentError } from "@echohello/protocol";
+
+import type { PermissionDecision, SessionScopedEvent } from "../../agent-sdk-types.js";
+
+export type PermissionApproval = "automatic" | "interactive";
+
+export interface AcpPermissionChoice {
+  optionId: string;
+  kind: string;
+}
+
+export type PermissionOutcome =
+  | { outcome: "selected"; optionId: string }
+  | { outcome: "cancelled" };
+
+type GateResult = PermissionOutcome | { outcome: "dropped" };
+
+interface PendingPermission {
+  options: readonly AcpPermissionChoice[];
+  resolve: (result: GateResult) => void;
+}
+
+/**
+ * ACP providers approve automatically unless config sets
+ * `providerParams.approval` to `interactive`.
+ */
+export function parsePermissionApproval(value: unknown): PermissionApproval {
+  if (value === "automatic" || value === "interactive") return value;
+  throw new AgentError({
+    code: "bad_request",
+    message: 'providerParams.approval must be "automatic" or "interactive"',
+  });
+}
+
+/** Current local-first selection: allow once, then allow always, then the first option. */
+export function automaticPermissionOutcome(
+  options: readonly AcpPermissionChoice[],
+): PermissionOutcome {
+  const allow =
+    options.find((option) => option.kind === "allow_once") ??
+    options.find((option) => option.kind === "allow_always") ??
+    options[0];
+  if (allow === undefined) return { outcome: "cancelled" };
+  return { outcome: "selected", optionId: allow.optionId };
+}
+
+/** Map a client decision onto the options the agent offered. */
+export function interactivePermissionOutcome(
+  options: readonly AcpPermissionChoice[],
+  decision: PermissionDecision,
+): PermissionOutcome {
+  const selected = optionForDecision(options, decision);
+  if (selected === undefined) return { outcome: "cancelled" };
+  return { outcome: "selected", optionId: selected.optionId };
+}
+
+function optionForDecision(
+  options: readonly AcpPermissionChoice[],
+  decision: PermissionDecision,
+): AcpPermissionChoice | undefined {
+  if (decision === "deny") {
+    return (
+      options.find((option) => option.kind === "reject_once") ??
+      options.find((option) => option.kind === "reject_always")
+    );
+  }
+  if (decision === "always_allow") {
+    return (
+      options.find((option) => option.kind === "allow_always") ??
+      options.find((option) => option.kind === "allow_once")
+    );
+  }
+  return (
+    options.find((option) => option.kind === "allow_once") ??
+    options.find((option) => option.kind === "allow_always")
+  );
+}
+
+/**
+ * Holds interactive ACP permission requests until `permission.resolve` or session disposal.
+ */
+export class PermissionGate {
+  readonly #pending = new Map<string, PendingPermission>();
+
+  has(requestId: string): boolean {
+    return this.#pending.has(requestId);
+  }
+
+  wait(requestId: string, options: readonly AcpPermissionChoice[]): Promise<GateResult> {
+    if (this.#pending.has(requestId)) {
+      throw new AgentError({
+        code: "conflict",
+        message: `Permission already pending: ${requestId}`,
+      });
+    }
+    return new Promise((resolve) => {
+      this.#pending.set(requestId, { options, resolve });
+    });
+  }
+
+  decide(requestId: string, decision: PermissionDecision): PermissionOutcome {
+    const pending = this.#take(requestId);
+    const outcome = interactivePermissionOutcome(pending.options, decision);
+    pending.resolve(outcome);
+    return outcome;
+  }
+
+  cancelAll(): void {
+    for (const pending of this.#pending.values()) {
+      pending.resolve({ outcome: "dropped" });
+    }
+    this.#pending.clear();
+  }
+
+  #take(requestId: string): PendingPermission {
+    const pending = this.#pending.get(requestId);
+    if (pending === undefined) {
+      throw new AgentError({
+        code: "not_found",
+        message: `Unknown permission request: ${requestId}`,
+      });
+    }
+    this.#pending.delete(requestId);
+    return pending;
+  }
+}
+
+/**
+ * Emits the permission event and, in interactive mode, the waiting status.
+ * Disposal cancels the ACP request without marking the session running again.
+ */
+export async function respondToAcpPermission(args: {
+  options: readonly AcpPermissionChoice[];
+  approval: PermissionApproval;
+  requestId: string;
+  gate: PermissionGate;
+  emit: (event: SessionScopedEvent) => void;
+  reason: string;
+  payload: unknown;
+  now: number;
+}): Promise<PermissionOutcome> {
+  const request: SessionScopedEvent = {
+    type: "permission_request",
+    requestId: args.requestId,
+    reason: args.reason,
+    payload: args.payload,
+    ts: args.now,
+  };
+  if (args.approval === "automatic") {
+    args.emit(request);
+    return automaticPermissionOutcome(args.options);
+  }
+
+  const pending = args.gate.wait(args.requestId, args.options);
+  args.emit(request);
+  args.emit({ type: "status", status: "waiting", ts: args.now });
+  const result = await pending;
+  if (result.outcome === "dropped") return { outcome: "cancelled" };
+  args.emit({ type: "status", status: "running", ts: Date.now() });
+  return result;
+}

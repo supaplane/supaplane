@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { spawn, type ChildProcess } from "node:child_process";
 import { Readable, Writable } from "node:stream";
 
@@ -19,9 +20,15 @@ import type {
   AgentSessionHandle,
   CreateSessionArgs,
   ImportableSession,
+  PermissionDecision,
   ResumeSessionArgs,
   SessionScopedEvent,
 } from "../../agent-sdk-types.js";
+import {
+  PermissionGate,
+  respondToAcpPermission,
+  type PermissionApproval,
+} from "./permission-decision.js";
 
 export interface AcpAgentClientOptions {
   /** Provider id (e.g. "cursor", or any user-defined id via `extends: "acp"`). */
@@ -30,6 +37,11 @@ export interface AcpAgentClientOptions {
   command: string[];
   /** Extra env overlaid on the daemon's environment for the agent process. */
   env?: Record<string, string>;
+  /**
+   * `automatic` selects an allow option immediately. `interactive` waits for
+   * `permission.resolve`. Defaults to automatic.
+   */
+  approval?: PermissionApproval;
 }
 
 /**
@@ -44,11 +56,13 @@ export class AcpAgentClient implements AgentClient {
   readonly providerId: string;
   readonly #command: string[];
   readonly #env: Record<string, string> | undefined;
+  readonly #approval: PermissionApproval;
 
   constructor(options: AcpAgentClientOptions) {
     this.providerId = options.id;
     this.#command = options.command;
     this.#env = options.env;
+    this.#approval = options.approval ?? "automatic";
   }
 
   createSession(args: CreateSessionArgs, emit: AgentEventSink): Promise<AgentSessionHandle> {
@@ -109,7 +123,8 @@ export class AcpAgentClient implements AgentClient {
     }
 
     const app = new ClientApp();
-    this.#registerPermissionHandler(app, emit);
+    const gate = new PermissionGate();
+    this.#registerPermissionHandler(app, emit, gate);
 
     const stream = ndJsonStream(
       Writable.toWeb(child.stdin) as WritableStream<Uint8Array>,
@@ -132,7 +147,7 @@ export class AcpAgentClient implements AgentClient {
     void this.#pumpUpdates(active, emit);
 
     return {
-      session: new AcpAgentSession(connection, active, child, emit),
+      session: new AcpAgentSession({ connection, active, child, emit, gate }),
       handle: {
         provider: this.providerId,
         sessionId: active.sessionId,
@@ -145,26 +160,24 @@ export class AcpAgentClient implements AgentClient {
     };
   }
 
-  #registerPermissionHandler(app: ClientApp, emit: AgentEventSink): void {
-    // Auto-approve once (local-first, user-supervised daemon) and surface the
-    // request as an event so renderers can show what was approved.
+  #registerPermissionHandler(app: ClientApp, emit: AgentEventSink, gate: PermissionGate): void {
     app.onRequest("session/request_permission", async (ctx) => {
       const params = ctx.params;
-      const allow =
-        params.options.find((o) => o.kind === "allow_once") ??
-        params.options.find((o) => o.kind === "allow_always") ??
-        params.options[0];
-      emit({
-        type: "permission_request",
-        requestId: String(ctx.requestId ?? Date.now()),
+      const requestId =
+        this.#approval === "interactive"
+          ? `perm_${randomUUID()}`
+          : String(ctx.requestId ?? Date.now());
+      const outcome = await respondToAcpPermission({
+        options: params.options,
+        approval: this.#approval,
+        requestId,
+        gate,
+        emit,
         reason: params.toolCall.title ?? "permission requested",
         payload: params,
-        ts: Date.now(),
+        now: Date.now(),
       });
-      if (allow === undefined) {
-        return { outcome: { outcome: "cancelled" } };
-      }
-      return { outcome: { outcome: "selected", optionId: allow.optionId } };
+      return { outcome };
     });
   }
 
@@ -242,17 +255,20 @@ class AcpAgentSession implements AgentSession {
   readonly #active: ActiveSession;
   readonly #child: ChildProcess;
   readonly #emit: AgentEventSink;
+  readonly #gate: PermissionGate;
 
-  constructor(
-    connection: ClientConnection,
-    active: ActiveSession,
-    child: ChildProcess,
-    emit: AgentEventSink,
-  ) {
-    this.#connection = connection;
-    this.#active = active;
-    this.#child = child;
-    this.#emit = emit;
+  constructor(deps: {
+    connection: ClientConnection;
+    active: ActiveSession;
+    child: ChildProcess;
+    emit: AgentEventSink;
+    gate: PermissionGate;
+  }) {
+    this.#connection = deps.connection;
+    this.#active = deps.active;
+    this.#child = deps.child;
+    this.#emit = deps.emit;
+    this.#gate = deps.gate;
   }
 
   async send(prompt: string, attachments?: unknown[]): Promise<void> {
@@ -274,7 +290,14 @@ class AcpAgentSession implements AgentSession {
       .catch(() => undefined);
   }
 
+  resolvePermission(requestId: string, decision: PermissionDecision): "resolved" | "absent" {
+    if (!this.#gate.has(requestId)) return "absent";
+    this.#gate.decide(requestId, decision);
+    return "resolved";
+  }
+
   dispose(): Promise<void> {
+    this.#gate.cancelAll();
     this.#active.dispose();
     this.#connection.close();
     this.#child.kill();

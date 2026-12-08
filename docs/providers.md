@@ -73,6 +73,10 @@ Stored per-session at `~/.supaplane/agents/<sanitized-cwd>/<session-id>.json`. L
 
 `extends: "acp"` is the extensibility escape hatch — any ACP-speaking agent CLI works without code changes.
 
+## ACP approval
+
+Cursor and generic ACP providers select `allow_once`, then `allow_always`, then the first offered option, and still emit `permission_request`. Set `providerParams.approval` to `interactive` on a `cursor` or `acp` override to hold that request until the client sends `permission.resolve`. The session status is `waiting` until the decision. `allow` selects `allow_once`, `always_allow` selects `allow_always`, and `deny` selects `reject_once`. A decision with no matching option cancels the request. Omitting the parameter keeps automatic approval.
+
 ## Auth stance
 
 **Supaplane never manages API keys.** Each provider CLI reads its own creds (`~/.claude`, `~/.codex/auth.json`, etc.). The daemon inherits the user's shell env via `createProviderEnvSpec`.

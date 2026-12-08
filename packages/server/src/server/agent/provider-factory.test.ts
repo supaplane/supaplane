@@ -53,6 +53,33 @@ describe("buildProviders", () => {
     expect(providers.map((p) => p.providerId)).toContain("gemini-cli");
   });
 
+  it("accepts interactive approval on an acp override", () => {
+    const overrides: ProviderOverride[] = [
+      {
+        id: "gemini-cli",
+        extends: "acp",
+        command: ["gemini", "--acp"],
+        env: {},
+        providerParams: { approval: "interactive" },
+      },
+    ];
+    const providers = buildProviders(overrides, silentLogger);
+    expect(providers.map((provider) => provider.providerId)).toContain("gemini-cli");
+  });
+
+  it("keeps the built-in when approval is not a known mode", () => {
+    const overrides: ProviderOverride[] = [
+      {
+        id: "cursor",
+        extends: "cursor",
+        env: {},
+        providerParams: { approval: "ask" },
+      },
+    ];
+    const providers = buildProviders(overrides, silentLogger);
+    expect(providers.map((provider) => provider.providerId)).toContain("cursor");
+  });
+
   it("skips extends: acp overrides without a command", () => {
     const overrides: ProviderOverride[] = [
       { id: "broken", extends: "acp", env: {}, providerParams: {} },
