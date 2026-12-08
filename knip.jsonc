@@ -12,8 +12,8 @@
     },
     "packages/cli": {},
     "packages/web": {
-      // The Foundations MDX page imports this component.
-      "entry": ["src/stories/colour-swatches.tsx"],
+      // The GPUI bridge and Foundations MDX page load these modules directly.
+      "entry": ["src/gpui-review.tsx", "src/stories/colour-swatches.tsx"],
       // Planned renderer dependencies retained by the scaffold triage in #21.
       "ignoreDependencies": ["@chenglou/pretext", "@tanstack/react-query"],
     },
@@ -28,8 +28,8 @@
       "ignoreDependencies": ["expo-updates"],
     },
     ".": {
-      // The static mascot preview pages load this script through HTML.
-      "entry": ["docs/mascots/landing/pages/fleet.js"],
+      // The static mascot preview and the Rust desktop binary load these modules directly.
+      "entry": ["docs/mascots/landing/pages/fleet.js", "packages/desktop-gpui/bridge.ts"],
     },
   },
   "ignoreBinaries": ["mise"],
