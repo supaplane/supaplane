@@ -107,6 +107,14 @@ Open **Fold / Start here** for usage guidance, **Fold / Foundations** for the th
 4. Run tests in that package from the root with `bun run test packages/server`.
 5. Commit. Lefthook runs format + lint + typecheck on staged files.
 
+## Releases
+
+The CalVer Release workflow checks `main` each day at 03:17 UTC. It publishes a `YYYY.MM.DD-nightly` GitHub prerelease when there are commits since the previous nightly. GitHub keeps the stable release marked as Latest.
+
+To publish stable, open **Actions → CalVer Release → Run workflow**, select `main`, and run it. The workflow skips commits already covered by the latest stable release. It publishes a `YYYY.MM.DD` release, adding `-2`, `-3`, and so on for additional releases on the same UTC date.
+
+GitHub generates the stable changelog from the previous stable tag through the commit being released. That range includes changes shipped in every intervening nightly.
+
 ## Adding a new package
 
 1. `mkdir packages/foo`

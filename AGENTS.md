@@ -85,7 +85,7 @@ Never import backwards — if you find yourself needing to import `@echohello/we
 
 ## Git
 
-- Branch from `main`. Conventional commits for readability (calver tags are stamped on push to main, not derived from commit messages).
+- Branch from `main`. Use conventional commits for readability. See [Development](docs/development.md#releases) for nightly and manual stable releases.
 - PRs target `main`. CI runs typecheck + lint + test.
 - Never commit `.env`, `dist/`, `node_modules/`, `*.log`, `daemon-keypair.json`, `server-id`.
 
