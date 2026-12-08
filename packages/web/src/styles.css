@@ -1173,6 +1173,9 @@ button.composer-badge {
   gap: 10px;
   margin-top: 8px;
 }
+.external-link-destination {
+  overflow-wrap: anywhere;
+}
 .app-statusbar {
   display: flex;
   align-items: center;

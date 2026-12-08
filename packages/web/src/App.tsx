@@ -106,7 +106,7 @@ export function App() {
 
   useEffect(() => {
     const onEscape = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || dialog) return;
+      if (event.key !== "Escape" || dialog || document.querySelector("dialog[open]")) return;
       if (inspectionOpen) {
         setInspectionOpen(false);
         inspectionTrigger.current?.focus();

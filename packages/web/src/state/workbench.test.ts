@@ -185,8 +185,13 @@ describe("workbench user flows", () => {
       },
     });
     expect(state.transcripts.ses_1).toHaveLength(1);
-    expect(state.transcripts.ses_1?.[0]?.text).toBe("Hello world!");
-    expect(state.transcripts.ses_2?.[0]?.text).toBe("Other session");
+    expect(state.transcripts.ses_1?.[0]).toMatchObject({ text: "Hello world!", streaming: false });
+    expect(state.transcripts.ses_2?.[0]).toMatchObject({ text: "Other session", streaming: true });
+    state = reduceWorkbench(state, {
+      type: "session",
+      session: { ...second, status: "idle", updatedAt: second.updatedAt + 1 },
+    });
+    expect(state.transcripts.ses_2?.[0]).toMatchObject({ text: "Other session", streaming: false });
   });
 
   it("keeps newer live state over older snapshots and never invents sessions for stray status events", () => {
