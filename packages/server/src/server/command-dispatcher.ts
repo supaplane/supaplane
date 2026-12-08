@@ -124,10 +124,15 @@ export class CommandDispatcher {
         });
         return;
       }
+      case "permission.resolve": {
+        void this.#guard(ctx, async () => {
+          await this.#agents.resolvePermission(cmd.requestId, cmd.decision);
+        });
+        return;
+      }
       case "session.fork":
       case "diff.open":
-      case "file.open":
-      case "permission.resolve": {
+      case "file.open": {
         this.#fail(
           ctx,
           new AgentError({ code: "bad_request", message: `${cmd.type} is not implemented yet` }),

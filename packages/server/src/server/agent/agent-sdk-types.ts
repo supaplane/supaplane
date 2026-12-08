@@ -29,6 +29,9 @@ export type SessionScopedEvent = DistributiveOmit<AgentEvent, "sessionId">;
 
 export type AgentEventSink = (event: SessionScopedEvent) => void;
 
+/** A client answer to `permission.resolve`. */
+export type PermissionDecision = "allow" | "deny" | "always_allow";
+
 /** A live agent session. Implementations wrap one upstream conversation. */
 export interface AgentSession {
   /** Send a user prompt into the session. Resolves once accepted, not when the turn ends. */
@@ -37,6 +40,11 @@ export interface AgentSession {
   abort(): Promise<void>;
   /** Tear down the underlying provider process/resources. */
   dispose(): Promise<void>;
+  /**
+   * Apply a client decision to a pending permission request owned by this session.
+   * `absent` means the request id is not waiting here.
+   */
+  resolvePermission?(requestId: string, decision: PermissionDecision): "resolved" | "absent";
 }
 
 export interface AgentSessionHandle {

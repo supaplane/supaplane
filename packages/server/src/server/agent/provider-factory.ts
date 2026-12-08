@@ -3,6 +3,10 @@ import type { ProviderOverride } from "@echohello/protocol";
 
 import type { AgentClient } from "./agent-sdk-types.js";
 import { AcpAgentClient } from "./providers/acp/acp-provider.js";
+import {
+  parsePermissionApproval,
+  type PermissionApproval,
+} from "./providers/acp/permission-decision.js";
 import { ClaudeAgentClient } from "./providers/claude/claude-provider.js";
 import { CursorAgentClient } from "./providers/cursor/cursor-provider.js";
 import { OpenCodeAgentClient } from "./providers/opencode/opencode-provider.js";
@@ -49,6 +53,7 @@ function buildFromOverride(override: ProviderOverride): AgentClient {
       return new CursorAgentClient({
         id: override.id,
         ...(override.command !== undefined ? { command: override.command } : {}),
+        ...approvalOption(override),
       });
     case "acp":
       if (override.command === undefined || override.command.length === 0) {
@@ -58,6 +63,12 @@ function buildFromOverride(override: ProviderOverride): AgentClient {
         id: override.id,
         command: override.command,
         env: override.env,
+        ...approvalOption(override),
       });
   }
+}
+
+function approvalOption(override: ProviderOverride): { approval?: PermissionApproval } {
+  if (override.providerParams.approval === undefined) return {};
+  return { approval: parsePermissionApproval(override.providerParams.approval) };
 }

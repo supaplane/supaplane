@@ -7,6 +7,7 @@ import type {
   AgentClient,
   AgentEventSink,
   AgentSession,
+  PermissionDecision,
   PersistenceHandle,
   SessionScopedEvent,
 } from "./agent-sdk-types.js";
@@ -198,6 +199,22 @@ export class AgentManager {
     const managed = this.#requireSession(sessionId);
     await managed.session.abort();
     this.#setStatus(sessionId, "idle");
+  }
+
+  /**
+   * Deliver `permission.resolve` to the session that is holding `requestId`.
+   * Request ids are unique per interactive ACP session.
+   */
+  resolvePermission(requestId: string, decision: PermissionDecision): void {
+    for (const managed of this.#sessions.values()) {
+      if (managed.session.resolvePermission === undefined) continue;
+      const result = managed.session.resolvePermission(requestId, decision);
+      if (result === "resolved") return;
+    }
+    throw new AgentError({
+      code: "not_found",
+      message: `Unknown permission request: ${requestId}`,
+    });
   }
 
   async disposeSession(sessionId: string): Promise<void> {
