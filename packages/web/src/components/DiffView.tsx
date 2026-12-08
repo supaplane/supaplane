@@ -14,10 +14,9 @@ interface Props {
   prevName?: string;
   /** Override the diff layout. Defaults to split side-by-side. */
   layout?: "split" | "unified";
+  theme?: "pierre-dark" | "pierre-light";
   className?: string;
 }
-
-const DARK_THEME = "pierre-dark";
 
 /**
  * Render a two-version diff of a single file. The renderer is a Shadow DOM +
@@ -27,7 +26,15 @@ const DARK_THEME = "pierre-dark";
  * Pairs naturally with the `diff.open` client command — the renderer asks
  * the daemon for a diff and the {name, before, after} triple drives this view.
  */
-export function DiffView({ name, before, after, prevName, layout = "split", className }: Props) {
+export function DiffView({
+  name,
+  before,
+  after,
+  prevName,
+  layout = "split",
+  theme = "pierre-dark",
+  className,
+}: Props) {
   const fileDiff = useMemo<FileDiffMetadata | null>(() => {
     if (before === after) return null;
     const patch = createTwoFilesPatch(prevName ?? name, name, before, after, undefined, undefined, {
@@ -59,7 +66,7 @@ export function DiffView({ name, before, after, prevName, layout = "split", clas
       <FileDiff
         fileDiff={fileDiff}
         options={{
-          theme: DARK_THEME,
+          theme,
           diffStyle: layout,
         }}
       />
