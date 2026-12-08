@@ -11,6 +11,7 @@ export interface TranscriptEntry {
   text: string;
   ts: number;
   partId?: string;
+  streaming?: boolean;
   toolCallId?: string;
   detail?: unknown;
   delivery?: "sending" | "sent" | "uncertain" | "failed";
@@ -166,16 +167,18 @@ function appendEvent(state: WorkbenchState, event: AgentEvent): WorkbenchState {
     case "message.delta":
     case "message.final": {
       const kind = event.type === "message.delta" && event.reasoning ? "reasoning" : "message";
+      const streaming = event.type === "message.delta";
       const index = entries.findIndex(
         (entry) => entry.partId === event.partId && entry.kind === kind,
       );
       if (index < 0)
-        entries.push({ id, kind, partId: event.partId, text: event.text, ts: event.ts });
+        entries.push({ id, kind, partId: event.partId, text: event.text, ts: event.ts, streaming });
       else {
         const prior = entries[index]!;
         entries[index] = {
           ...prior,
-          text: event.type === "message.final" ? event.text : prior.text + event.text,
+          text: streaming ? prior.text + event.text : event.text,
+          streaming,
         };
       }
       break;
@@ -358,6 +361,22 @@ export function reduceWorkbench(state: WorkbenchState, action: WorkbenchAction):
         next.pending[action.session.sessionId]?.phase === "running"
       )
         next = finishSend(next, action.session.sessionId, false);
+      const sessionId = action.session.sessionId;
+      const transcript = next.transcripts[sessionId];
+      if (
+        ["idle", "done", "error"].includes(action.session.status) &&
+        transcript?.some((entry) => entry.streaming)
+      ) {
+        next = {
+          ...next,
+          transcripts: {
+            ...next.transcripts,
+            [sessionId]: transcript.map((entry) =>
+              entry.streaming ? { ...entry, streaming: false } : entry,
+            ),
+          },
+        };
+      }
       if (!next.selectedSessionId && action.session.workspaceId === next.selectedWorkspaceId)
         next = { ...next, selectedSessionId: action.session.sessionId };
       return next;

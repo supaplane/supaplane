@@ -1,4 +1,14 @@
-import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  lazy,
+  memo,
+  Suspense,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type MouseEvent,
+} from "react";
 import { defaultRangeExtractor, useVirtualizer } from "@tanstack/react-virtual";
 import type { SessionState } from "@echohello/protocol";
 import type { TranscriptEntry } from "../state/workbench.js";
@@ -7,23 +17,51 @@ import { ToolEntry } from "./tool-entry.js";
 import { createTranscriptMeasurements } from "./transcript-measurements.js";
 import { FoldIcon } from "./fold-icon.js";
 import { Button } from "./button.js";
+import { ExternalLinkDialog } from "./external-link-dialog.js";
+
+const StreamingMarkdownView = lazy(async () => {
+  const { StreamingMarkdownView: Component } = await import("./StreamingMarkdownView.js");
+  return { default: Component };
+});
 
 function detailText(detail: unknown): string {
   return typeof detail === "string" ? detail : (JSON.stringify(detail, null, 2) ?? "");
 }
 
+const EXTERNAL_LINK_PROTOCOLS = new Set(["http:", "https:", "ftp:", "mailto:", "tel:", "xmpp:"]);
+
+function streamingExternalLink(target: EventTarget | null): URL | null {
+  if (!(target instanceof Element)) return null;
+  const link = target.closest<HTMLAnchorElement>("[data-streaming-markdown] a[href]");
+  if (!link) return null;
+  try {
+    const url = new URL(link.href);
+    return url.origin === window.location.origin ? null : url;
+  } catch {
+    return null;
+  }
+}
+
 const TranscriptItem = memo(function TranscriptItem({
   entry,
   activePermission,
+  streaming,
 }: {
   entry: TranscriptEntry;
   activePermission: boolean;
+  streaming: boolean;
 }) {
   if (entry.kind === "message")
     return (
-      <article className="assistant-message">
+      <article className="assistant-message" data-streaming-markdown={streaming || undefined}>
         <span className="sr-only">Agent</span>
-        <MarkdownView source={entry.text} className="markdown-body" />
+        {streaming ? (
+          <Suspense fallback={<MarkdownView source={entry.text} className="markdown-body" />}>
+            <StreamingMarkdownView source={entry.text} />
+          </Suspense>
+        ) : (
+          <MarkdownView source={entry.text} className="markdown-body" />
+        )}
       </article>
     );
   if (entry.kind === "user")
@@ -118,6 +156,7 @@ export function AgentTranscript({
   const following = useRef(true);
   const positions = useRef(new Map<string, { offset: number; following: boolean }>());
   const [showLatest, setShowLatest] = useState(false);
+  const [externalLink, setExternalLink] = useState<string | null>(null);
   const [selectedRows, setSelectedRows] = useState<{
     sessionId: string;
     start: number;
@@ -176,6 +215,7 @@ export function AgentTranscript({
     const saved = positions.current.get(sessionId);
     following.current = saved?.following ?? true;
     setShowLatest(!following.current);
+    setExternalLink(null);
     const frame = requestAnimationFrame(() => {
       if (saved && !saved.following) currentVirtualizer.scrollToOffset(saved.offset);
       else if (count) currentVirtualizer.scrollToIndex(count - 1, { align: "end" });
@@ -193,6 +233,13 @@ export function AgentTranscript({
     if (element) element.scrollTop = element.scrollHeight;
   }, [entries, totalSize, viewportHeight, selectedRows, sessionId, showLatest]);
 
+  function confirmExternalLink(event: MouseEvent<HTMLDivElement>): void {
+    const url = streamingExternalLink(event.target);
+    if (!url) return;
+    event.preventDefault();
+    if (EXTERNAL_LINK_PROTOCOLS.has(url.protocol)) setExternalLink(url.href);
+  }
+
   return (
     <div className="transcript-shell">
       <div
@@ -204,6 +251,16 @@ export function AgentTranscript({
         aria-label="Agent conversation"
         aria-live="off"
         tabIndex={0}
+        onClickCapture={confirmExternalLink}
+        onAuxClickCapture={(event) => {
+          if (event.button === 1) confirmExternalLink(event);
+        }}
+        onContextMenuCapture={(event) => {
+          if (streamingExternalLink(event.target)) event.preventDefault();
+        }}
+        onDragStartCapture={(event) => {
+          if (streamingExternalLink(event.target)) event.preventDefault();
+        }}
         onScroll={() => {
           const element = containerRef.current;
           if (!element) return;
@@ -237,6 +294,7 @@ export function AgentTranscript({
               >
                 <TranscriptItem
                   entry={entries[row.index]!}
+                  streaming={status === "running" && entries[row.index]?.streaming === true}
                   activePermission={
                     status === "waiting" && entries[row.index]?.id === latestPermissionId
                   }
@@ -246,6 +304,9 @@ export function AgentTranscript({
           </div>
         )}
       </div>
+      {externalLink && (
+        <ExternalLinkDialog href={externalLink} onClose={() => setExternalLink(null)} />
+      )}
       {showLatest && (
         <button
           type="button"
