@@ -1,0 +1,81 @@
+name: GPUI macOS
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/gpui.yml
+      - bun.lock
+      - docs/fold-tokens.css
+      - mise.toml
+      - package.json
+      - packages/client/**
+      - packages/desktop-gpui/**
+      - packages/protocol/**
+      - packages/server/**
+      - packages/web/**
+      - tsconfig*.json
+  pull_request:
+    paths:
+      - .github/workflows/gpui.yml
+      - bun.lock
+      - docs/fold-tokens.css
+      - mise.toml
+      - package.json
+      - packages/client/**
+      - packages/desktop-gpui/**
+      - packages/protocol/**
+      - packages/server/**
+      - packages/web/**
+      - tsconfig*.json
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  gpui:
+    name: GPUI Apple Silicon
+    runs-on: macos-15
+    timeout-minutes: 30
+    env:
+      CARGO_INCREMENTAL: "0"
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_TARGET_DIR: ${{ github.workspace }}/packages/desktop-gpui/target
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+      - uses: jdx/mise-action@dad1bfd3df957f44999b559dd69dc1671cb4e9ea # v4.2.1
+        with:
+          install: true
+      - name: Confirm ARM64 runner
+        run: |
+          uname -m
+          test "$(uname -m)" = arm64
+      - name: Install stable Rust and rustfmt
+        run: rustup toolchain install stable --profile minimal --component rustfmt
+      - name: Check Rust formatting
+        run: cargo +stable fmt --check --manifest-path packages/desktop-gpui/Cargo.toml
+      - name: Install dependencies and build the protocol
+        run: |
+          bun install --frozen-lockfile
+          bun run build:protocol
+      - name: Strictly typecheck the GPUI sidecar
+        run: >-
+          bun run --no-install tsgo --target ES2022 --module NodeNext --strict
+          --noUncheckedIndexedAccess --exactOptionalPropertyTypes --skipLibCheck --noEmit
+          packages/desktop-gpui/bridge.ts packages/desktop-gpui/fixture.ts packages/desktop-gpui/review.ts
+      - name: Build GPUI with the Cargo lockfile
+        run: cargo +stable build --locked --manifest-path packages/desktop-gpui/Cargo.toml
+      - name: Run GPUI fixture smoke (informational)
+        id: smoke
+        continue-on-error: true
+        timeout-minutes: 2
+        run: '"$CARGO_TARGET_DIR/debug/supaplane-desktop-gpui" --smoke'
+      - name: Report an unsuccessful smoke
+        if: ${{ steps.smoke.outcome == 'failure' }}
+        run: |
+          echo '::warning::The informational GPUI fixture smoke did not pass. See the smoke step log.'
+          echo 'The informational GPUI fixture smoke did not pass. See the smoke step log.' >> "$GITHUB_STEP_SUMMARY"
