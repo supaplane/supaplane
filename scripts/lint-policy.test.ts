@@ -434,22 +434,40 @@ describe("label fixture", () => {
     ).toBe(warns);
   });
 
-  it.each(["packages/web/src/components/Label.tsx", "packages/cast/src/label.test.tsx"])(
-    "keeps module boundary type warnings in %s",
+  it.each(["packages/web/src/components/Label.tsx", "packages/app/app/connect.tsx"])(
+    "allows inferred component return types in %s",
     (filename) => {
       const result = lintFixture(
         filename,
-        "export function Label({ text }) { return <span>{text}</span>; }\n",
+        "export function Label({ text }: { text: string }) { return <>{text}</>; }\n",
       );
       expect(result.status).toBe(0);
-      expect(result.diagnostics).toContainEqual(
-        expect.objectContaining({
-          code: "typescript-eslint(explicit-module-boundary-types)",
-          severity: "warning",
-        }),
+      expect(result.diagnostics.map(({ code }) => code)).not.toContain(
+        "typescript-eslint(explicit-module-boundary-types)",
       );
     },
   );
+
+  it.each([
+    "packages/web/src/label.ts",
+    "packages/app/src/label.ts",
+    "packages/client/src/label.ts",
+    "packages/web/src/components/Label.test.tsx",
+    "packages/app/src/Label.spec.tsx",
+    "packages/cast/src/label.test.tsx",
+  ])("keeps module boundary type warnings in %s", (filename) => {
+    const result = lintFixture(
+      filename,
+      "export function formatLabel(text: string) { return text.toUpperCase(); }\n",
+    );
+    expect(result.status).toBe(0);
+    expect(result.diagnostics).toContainEqual(
+      expect.objectContaining({
+        code: "typescript-eslint(explicit-module-boundary-types)",
+        severity: "warning",
+      }),
+    );
+  });
 
   it("keeps explicit return type warnings in the Cast library", () => {
     const result = lintFixture(

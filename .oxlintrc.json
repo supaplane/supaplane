@@ -55,7 +55,8 @@
     {
       "files": ["packages/web/**/*.tsx", "packages/app/**/*.tsx"],
       "rules": {
-        "typescript/explicit-function-return-type": "off"
+        "typescript/explicit-function-return-type": "off",
+        "typescript/explicit-module-boundary-types": "off"
       }
     },
     {
@@ -135,6 +136,7 @@
         "max-statements": "off",
         "no-magic-numbers": "off",
         "typescript/explicit-function-return-type": "off",
+        "typescript/explicit-module-boundary-types": "warn",
         "vitest/max-expects": "off",
         "jest/prefer-ending-with-an-expect": "off",
         "jest/prefer-expect-resolves": "off",
