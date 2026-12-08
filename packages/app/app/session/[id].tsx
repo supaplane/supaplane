@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
+  ActionSheetIOS,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -15,6 +16,7 @@ import type { AgentEvent } from "@echohello/protocol";
 
 import { ConnectionBanner } from "../../src/components/ConnectionBanner.js";
 import { Button } from "../../src/components/Button.js";
+import { ChatComposer } from "../../src/components/chat-composer.js";
 import { PermissionPrompt } from "../../src/components/PermissionPrompt.js";
 import {
   pendingPermission,
@@ -43,8 +45,17 @@ export default function SessionScreen() {
   const clearEvents = useConnectionStore((s) => s.clearEvents);
   const status = useConnectionStore((s) => s.status);
 
-  const activeSessionId = workspace?.activeSessionId ?? null;
+  const [selectedSessionId, setSelectedSessionId] = useState<string | null>(null);
+  const selectedSession = selectedSessionId ? sessions.get(selectedSessionId) : undefined;
+  const activeSessionId =
+    selectedSession?.workspaceId === workspaceId
+      ? selectedSession.sessionId
+      : (workspace?.activeSessionId ?? null);
   const activeSession = activeSessionId ? (sessions.get(activeSessionId) ?? null) : null;
+  const availableSessions = Array.from(sessions.values()).filter(
+    (session) => session.workspaceId === workspaceId,
+  );
+  const connected = status === "connected";
 
   const allEvents = useConnectionStore((s) => s.events);
   const events = useMemo(() => {
@@ -52,18 +63,31 @@ export default function SessionScreen() {
     return allEvents.get(activeSessionId) ?? [];
   }, [allEvents, activeSessionId]);
 
-  const [draft, setDraft] = useState("");
   const [sessionInput, setSessionInput] = useState(activeSessionId ?? "");
-  const [sentRequestId, setSentRequestId] = useState<string | null>(null);
+  const [drafts, setDrafts] = useState<Map<string, string>>(() => new Map());
+  const [sentRequestIds, setSentRequestIds] = useState<Set<string>>(() => new Set());
+  const targetSession = sessionInput.trim() || activeSessionId;
+  const draft = targetSession ? (drafts.get(targetSession) ?? "") : "";
   const scrollRef = useRef<ScrollView>(null);
   const pending = useMemo(
     () => pendingPermission(events, activeSession?.status ?? null),
     [events, activeSession?.status],
   );
+  const hasDecided = pending !== null && sentRequestIds.has(pending.requestId);
 
   useEffect(() => {
-    if (activeSessionId) setSessionInput(activeSessionId);
+    setSessionInput(activeSessionId ?? "");
   }, [activeSessionId]);
+
+  const setDraft = (value: string): void => {
+    if (!targetSession) return;
+    setDrafts((previous) => {
+      const next = new Map(previous);
+      if (value) next.set(targetSession, value);
+      else next.delete(targetSession);
+      return next;
+    });
+  };
 
   useEffect(() => {
     if (!client) return;
@@ -78,17 +102,36 @@ export default function SessionScreen() {
   }, [events.length]);
 
   const send = (): void => {
-    if (!client) return;
-    const target = sessionInput.trim() || activeSessionId;
+    if (!client || !connected) return;
     const prompt = draft.trim();
-    if (!target || !prompt) return;
+    if (!targetSession || !prompt) return;
     client.sendCommand({
       type: "session.send",
-      sessionId: target,
+      sessionId: targetSession,
       prompt,
       attachments: [],
     });
     setDraft("");
+  };
+
+  const chooseSession = (): void => {
+    const choices = availableSessions.map(
+      (session) => session.title ?? `${session.providerId} · ${session.sessionId}`,
+    );
+    ActionSheetIOS.showActionSheetWithOptions(
+      {
+        options: [...choices, "Cancel"],
+        cancelButtonIndex: choices.length,
+        userInterfaceStyle: "dark",
+      },
+      (index) => {
+        const session = availableSessions[index];
+        if (session) {
+          setSelectedSessionId(session.sessionId);
+          setSessionInput(session.sessionId);
+        }
+      },
+    );
   };
 
   const start = (): void => {
@@ -102,15 +145,15 @@ export default function SessionScreen() {
 
   const abort = (): void => {
     if (!client) return;
-    const target = sessionInput.trim() || activeSessionId;
-    if (!target) return;
-    client.sendCommand({ type: "session.abort", sessionId: target });
+    if (!targetSession) return;
+    client.sendCommand({ type: "session.abort", sessionId: targetSession });
   };
 
   const decide = (decision: PermissionDecisionName): void => {
-    if (!client || pending === null || sentRequestId === pending.requestId) return;
-    client.sendCommand(permissionResolveCommand(pending.requestId, decision));
-    setSentRequestId(pending.requestId);
+    if (!client || !connected || pending === null || hasDecided) return;
+    const { requestId } = pending;
+    client.sendCommand(permissionResolveCommand(requestId, decision));
+    setSentRequestIds((previous) => new Set(previous).add(requestId));
   };
 
   return (
@@ -147,6 +190,8 @@ export default function SessionScreen() {
           ref={scrollRef}
           style={styles.transcript}
           contentContainerStyle={styles.transcriptContent}
+          keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"}
+          keyboardShouldPersistTaps="handled"
         >
           {events.length === 0 ? (
             <Text style={styles.empty}>
@@ -164,7 +209,7 @@ export default function SessionScreen() {
         {pending !== null ? (
           <PermissionPrompt
             pending={pending}
-            disabled={!client || status !== "connected" || sentRequestId === pending.requestId}
+            disabled={!client || !connected || hasDecided}
             onDecide={decide}
           />
         ) : null}
@@ -189,29 +234,23 @@ export default function SessionScreen() {
               </Pressable>
             ) : null}
           </View>
-          <View style={styles.inputRow}>
-            <TextInput
-              style={styles.prompt}
-              value={draft}
-              onChangeText={setDraft}
-              placeholder={
-                activeSession
-                  ? "Send a prompt…"
-                  : "Start a session first (provider defaults to claude)"
+          {activeSession ? (
+            <ChatComposer
+              draft={draft}
+              connected={connected}
+              editable={!!client && connected}
+              onChangeDraft={setDraft}
+              onSend={send}
+              onChooseSession={
+                Platform.OS === "ios" && availableSessions.length > 1 ? chooseSession : undefined
               }
-              placeholderTextColor={colors.textDim}
-              multiline
-              editable={!!client && status === "connected"}
             />
-            <View style={styles.actionStack}>
-              {activeSession ? (
-                <Button label="Send" onPress={send} disabled={!draft.trim()} />
-              ) : (
-                <Button label="Start" onPress={start} disabled={!client || !workspace} />
-              )}
-              {activeSession ? <Button label="Abort" onPress={abort} variant="danger" /> : null}
-            </View>
-          </View>
+          ) : null}
+          {activeSession ? (
+            <Button label="Abort" onPress={abort} variant="danger" />
+          ) : (
+            <Button label="Start" onPress={start} disabled={!client || !workspace} />
+          )}
         </View>
       </KeyboardAvoidingView>
     </SafeAreaView>
@@ -307,9 +346,6 @@ const styles = StyleSheet.create({
   warnKind: { color: colors.warning },
   composer: {
     padding: spacing.lg,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.border,
-    backgroundColor: colors.surface,
     gap: spacing.sm,
   },
   sessionRow: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
@@ -323,18 +359,6 @@ const styles = StyleSheet.create({
     fontFamily: "Menlo",
     fontSize: 12,
   },
-  inputRow: { flexDirection: "row", gap: spacing.sm, alignItems: "flex-end" },
-  prompt: {
-    flex: 1,
-    backgroundColor: colors.bg,
-    borderRadius: radius.md,
-    padding: spacing.md,
-    color: colors.text,
-    fontSize: 15,
-    minHeight: 44,
-    maxHeight: 140,
-  },
-  actionStack: { gap: spacing.xs },
   linkButton: { paddingHorizontal: spacing.sm, paddingVertical: spacing.xs },
   linkText: { ...typography.caption, color: colors.accent },
 });

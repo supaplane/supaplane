@@ -16,6 +16,7 @@
     "@echohello/protocol": "workspace:*",
     "@react-native-async-storage/async-storage": "^3.1.1",
     "expo": "^54.0.18",
+    "expo-glass-effect": "~0.1.10",
     "expo-router": "~6.0.13",
     "expo-status-bar": "~3.0.8",
     "expo-system-ui": "~6.0.9",
