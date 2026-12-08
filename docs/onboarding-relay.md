@@ -28,7 +28,7 @@ The daemon emits a `ConnectionOfferV2`:
 }
 ```
 
-`invitation` is optional on the parsed offer so an existing v2 URL still decodes. A new pairing calls `acceptNewPairingOffer`, which rejects a missing invitation and an invitation whose `expiresAt` is at or before the caller clock. Recording that an invitation was used once is separate from this check.
+`invitation` is optional on the parsed offer so an existing v2 URL still decodes. A new pairing calls `acceptNewPairingOffer`, which rejects a missing invitation and an invitation whose `expiresAt` is at or before the caller clock. `redeemPairingInvitation` applies that check and also rejects an invitation id already present in the caller's redeemed set. On success it returns that id so the caller can record it. The set itself stays with the caller.
 
 Encoded as `https://app.supaplane.com/#offer=<base64url-JSON>` and printed as a QR via `printPairingQrIfEnabled` (auto on TTY, gated by `SUPAPLANE_PAIRING_QR` env).
 

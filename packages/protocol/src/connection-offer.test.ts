@@ -4,6 +4,7 @@ import {
   ConnectionOfferV2Schema,
   encodeOfferToFragmentUrl,
   parseConnectionOfferFromUrl,
+  redeemPairingInvitation,
 } from "../src/connection-offer.js";
 
 const SAMPLE_OFFER = {
@@ -78,6 +79,53 @@ describe("connection-offer", () => {
     expect(acceptNewPairingOffer(offer, offer.invitation.expiresAt - 1)).toEqual({
       ok: true,
       offer,
+    });
+  });
+
+  it("redeems a live invitation that has not been used", () => {
+    const offer = {
+      ...SAMPLE_OFFER,
+      invitation: { id: "inv_once", expiresAt: 1719446700000 },
+    };
+    const redeemedIds = new Set<string>();
+    expect(redeemPairingInvitation(offer, offer.invitation.expiresAt - 1, redeemedIds)).toEqual({
+      ok: true,
+      offer,
+      invitationId: "inv_once",
+    });
+    expect(redeemedIds.size).toBe(0);
+  });
+
+  it("rejects a live invitation that was already redeemed", () => {
+    const offer = {
+      ...SAMPLE_OFFER,
+      invitation: { id: "inv_once", expiresAt: 1719446700000 },
+    };
+    expect(
+      redeemPairingInvitation(offer, offer.invitation.expiresAt - 1, new Set(["inv_once"])),
+    ).toEqual({
+      ok: false,
+      reason: "reused_invitation",
+    });
+  });
+
+  it("keeps a missing invitation when redeeming", () => {
+    expect(redeemPairingInvitation(SAMPLE_OFFER, SAMPLE_OFFER.issuedAt, new Set())).toEqual({
+      ok: false,
+      reason: "missing_invitation",
+    });
+  });
+
+  it("keeps an expired invitation ahead of a reused id", () => {
+    const offer = {
+      ...SAMPLE_OFFER,
+      invitation: { id: "inv_once", expiresAt: 1719446700000 },
+    };
+    expect(
+      redeemPairingInvitation(offer, offer.invitation.expiresAt, new Set(["inv_once"])),
+    ).toEqual({
+      ok: false,
+      reason: "expired_invitation",
     });
   });
 });

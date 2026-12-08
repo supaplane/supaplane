@@ -14,6 +14,7 @@ import { z } from "zod";
  *
  * `invitation` is optional so an existing v2 URL still parses. New pairings go
  * through `acceptNewPairingOffer`, which requires an unexpired invitation.
+ * `redeemPairingInvitation` also rejects an id the caller has already redeemed.
  */
 export const PairingInvitationSchema = z.object({
   id: z.string().min(1),
@@ -50,12 +51,18 @@ export type NewPairingResult =
   | { ok: true; offer: NewPairingOffer }
   | { ok: false; reason: NewPairingRejection };
 
+export type InvitationRedemptionRejection = NewPairingRejection | "reused_invitation";
+
+export type InvitationRedemptionResult =
+  | { ok: true; offer: NewPairingOffer; invitationId: string }
+  | { ok: false; reason: InvitationRedemptionRejection };
+
 /**
  * Decide whether an already parsed offer can start a new pairing.
  *
  * A missing invitation is rejected. An invitation is expired when `expiresAt`
- * is less than or equal to `nowMs`. Redeeming the invitation once, and the
- * session that follows, are outside this check.
+ * is less than or equal to `nowMs`. Whether that invitation id was already
+ * redeemed is `redeemPairingInvitation`.
  */
 export function acceptNewPairingOffer(offer: ConnectionOfferV2, nowMs: number): NewPairingResult {
   const invitation = offer.invitation;
@@ -66,6 +73,30 @@ export function acceptNewPairingOffer(offer: ConnectionOfferV2, nowMs: number): 
     return { ok: false, reason: "expired_invitation" };
   }
   return { ok: true, offer: { ...offer, invitation } };
+}
+
+/**
+ * Decide whether a new pairing can redeem this invitation once.
+ *
+ * Missing and expired invitations keep the `acceptNewPairingOffer` result,
+ * including when an expired id is already in `redeemedIds`. A live id already
+ * in that set is `reused_invitation`. Success returns `invitationId` for the
+ * caller to record. This function does not mutate `redeemedIds`.
+ */
+export function redeemPairingInvitation(
+  offer: ConnectionOfferV2,
+  nowMs: number,
+  redeemedIds: ReadonlySet<string>,
+): InvitationRedemptionResult {
+  const accepted = acceptNewPairingOffer(offer, nowMs);
+  if (!accepted.ok) {
+    return accepted;
+  }
+  const invitationId = accepted.offer.invitation.id;
+  if (redeemedIds.has(invitationId)) {
+    return { ok: false, reason: "reused_invitation" };
+  }
+  return { ok: true, offer: accepted.offer, invitationId };
 }
 
 const OFFER_FRAGMENT_PREFIX = "#offer=";
