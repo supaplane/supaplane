@@ -11,6 +11,7 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { useHeaderHeight } from "@react-navigation/elements";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import type { AgentEvent } from "@echohello/protocol";
 
@@ -28,6 +29,7 @@ import { colors, radius, spacing, typography } from "../../src/theme.js";
 
 export default function SessionScreen() {
   const router = useRouter();
+  const headerHeight = useHeaderHeight();
   const params = useLocalSearchParams<{ id: string }>();
   const workspaceId =
     typeof params.id === "string"
@@ -184,7 +186,7 @@ export default function SessionScreen() {
       <KeyboardAvoidingView
         behavior={Platform.OS === "ios" ? "padding" : undefined}
         style={styles.flex}
-        keyboardVerticalOffset={Platform.OS === "ios" ? 64 : 0}
+        keyboardVerticalOffset={Platform.OS === "ios" ? headerHeight : 0}
       >
         <ScrollView
           ref={scrollRef}
