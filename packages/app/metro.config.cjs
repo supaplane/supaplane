@@ -9,7 +9,11 @@ config.resolver.resolveRequest = (context, moduleName, platform) => {
     return context.resolveRequest(context, moduleName, platform);
   } catch (error) {
     if (!moduleName.startsWith(".") || !moduleName.endsWith(javascriptExtension)) throw error;
-    return context.resolveRequest(context, moduleName.slice(0, -javascriptExtension.length), platform);
+    return context.resolveRequest(
+      context,
+      moduleName.slice(0, -javascriptExtension.length),
+      platform,
+    );
   }
 };
 
