@@ -11,7 +11,17 @@ import { z } from "zod";
  *
  * `serverId` is the stable identifier for this daemon's home directory and is also
  * used as the relay session identifier. Clients pin it on first use (TOFU).
+ *
+ * `invitation` is optional so an existing v2 URL still parses. New pairings go
+ * through `acceptNewPairingOffer`, which requires an unexpired invitation.
  */
+export const PairingInvitationSchema = z.object({
+  id: z.string().min(1),
+  expiresAt: z.number().int().nonnegative(),
+});
+
+export type PairingInvitation = z.infer<typeof PairingInvitationSchema>;
+
 export const ConnectionOfferV2Schema = z.object({
   v: z.literal(2),
   serverId: z.string().min(1),
@@ -27,10 +37,36 @@ export const ConnectionOfferV2Schema = z.object({
     })
     .optional(),
   issuedAt: z.number().int().nonnegative().optional(),
+  invitation: PairingInvitationSchema.optional(),
 });
 
 export type ConnectionOfferV2 = z.infer<typeof ConnectionOfferV2Schema>;
 export type ConnectionOffer = ConnectionOfferV2;
+export type NewPairingOffer = ConnectionOfferV2 & { invitation: PairingInvitation };
+
+export type NewPairingRejection = "missing_invitation" | "expired_invitation";
+
+export type NewPairingResult =
+  | { ok: true; offer: NewPairingOffer }
+  | { ok: false; reason: NewPairingRejection };
+
+/**
+ * Decide whether an already parsed offer can start a new pairing.
+ *
+ * A missing invitation is rejected. An invitation is expired when `expiresAt`
+ * is less than or equal to `nowMs`. Redeeming the invitation once, and the
+ * session that follows, are outside this check.
+ */
+export function acceptNewPairingOffer(offer: ConnectionOfferV2, nowMs: number): NewPairingResult {
+  const invitation = offer.invitation;
+  if (invitation === undefined) {
+    return { ok: false, reason: "missing_invitation" };
+  }
+  if (invitation.expiresAt <= nowMs) {
+    return { ok: false, reason: "expired_invitation" };
+  }
+  return { ok: true, offer: { ...offer, invitation } };
+}
 
 const OFFER_FRAGMENT_PREFIX = "#offer=";
 

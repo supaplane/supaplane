@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  acceptNewPairingOffer,
   ConnectionOfferV2Schema,
   encodeOfferToFragmentUrl,
   parseConnectionOfferFromUrl,
@@ -37,5 +38,46 @@ describe("connection-offer", () => {
 
   it("validates the v field is a literal 2", () => {
     expect(() => ConnectionOfferV2Schema.parse({ ...SAMPLE_OFFER, v: 1 })).toThrow();
+  });
+
+  it("round-trips an offer that carries an invitation", () => {
+    const offer = {
+      ...SAMPLE_OFFER,
+      invitation: { id: "inv_once", expiresAt: 1719446700000 },
+    };
+    const url = encodeOfferToFragmentUrl({
+      offer,
+      appBaseUrl: "https://app.supaplane.com",
+    });
+    expect(parseConnectionOfferFromUrl(url)).toEqual(offer);
+  });
+
+  it("rejects a new pairing that has no invitation", () => {
+    expect(acceptNewPairingOffer(SAMPLE_OFFER, SAMPLE_OFFER.issuedAt)).toEqual({
+      ok: false,
+      reason: "missing_invitation",
+    });
+  });
+
+  it("rejects a new pairing whose invitation has expired", () => {
+    const offer = {
+      ...SAMPLE_OFFER,
+      invitation: { id: "inv_once", expiresAt: 1719446700000 },
+    };
+    expect(acceptNewPairingOffer(offer, offer.invitation.expiresAt)).toEqual({
+      ok: false,
+      reason: "expired_invitation",
+    });
+  });
+
+  it("accepts a new pairing whose invitation is still valid", () => {
+    const offer = {
+      ...SAMPLE_OFFER,
+      invitation: { id: "inv_once", expiresAt: 1719446700000 },
+    };
+    expect(acceptNewPairingOffer(offer, offer.invitation.expiresAt - 1)).toEqual({
+      ok: true,
+      offer,
+    });
   });
 });
