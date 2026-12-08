@@ -417,6 +417,9 @@ describe("label fixture", () => {
     ["packages/app/app/connect.tsx", false],
     ["packages/web/src/label.ts", true],
     ["packages/app/src/label.ts", true],
+    ["scripts/label.test.ts", false],
+    ["packages/server/src/label.spec.ts", false],
+    ["packages/cast/src/label.test.tsx", false],
   ])("checks inferred return types in %s", (filename, warns) => {
     const result = lintFixture(
       filename,
@@ -431,19 +434,22 @@ describe("label fixture", () => {
     ).toBe(warns);
   });
 
-  it("keeps module boundary type warnings in renderer TSX", () => {
-    const result = lintFixture(
-      "packages/web/src/components/Label.tsx",
-      "export function Label({ text }) { return <span>{text}</span>; }\n",
-    );
-    expect(result.status).toBe(0);
-    expect(result.diagnostics).toContainEqual(
-      expect.objectContaining({
-        code: "typescript-eslint(explicit-module-boundary-types)",
-        severity: "warning",
-      }),
-    );
-  });
+  it.each(["packages/web/src/components/Label.tsx", "packages/cast/src/label.test.tsx"])(
+    "keeps module boundary type warnings in %s",
+    (filename) => {
+      const result = lintFixture(
+        filename,
+        "export function Label({ text }) { return <span>{text}</span>; }\n",
+      );
+      expect(result.status).toBe(0);
+      expect(result.diagnostics).toContainEqual(
+        expect.objectContaining({
+          code: "typescript-eslint(explicit-module-boundary-types)",
+          severity: "warning",
+        }),
+      );
+    },
+  );
 
   it("keeps explicit return type warnings in the Cast library", () => {
     const result = lintFixture(

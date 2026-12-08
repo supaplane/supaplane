@@ -134,6 +134,7 @@
         "id-length": "off",
         "max-statements": "off",
         "no-magic-numbers": "off",
+        "typescript/explicit-function-return-type": "off",
         "vitest/max-expects": "off",
         "jest/prefer-ending-with-an-expect": "off",
         "jest/prefer-expect-resolves": "off",
