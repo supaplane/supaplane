@@ -31,6 +31,63 @@ function lintFixture(filename: string, source: string) {
 }
 
 describe("lint policy", () => {
+  it("allows public interface methods that do not use instance state", () => {
+    const result = lintFixture(
+      "packages/server/src/provider.ts",
+      `interface Provider {
+  listModels(): string[];
+}
+
+export class DefaultProvider implements Provider {
+  listModels(): string[] {
+    return [this.defaultModel(), this.fallbackModel()];
+  }
+
+  protected defaultModel(): string {
+    return "default";
+  }
+
+  private fallbackModel(): string {
+    return "fallback";
+  }
+}
+
+export class StatelessProvider implements Provider {
+  listModels(): string[] {
+    return [];
+  }
+}
+`,
+    );
+
+    expect(result.status).toBe(0);
+    const methods = result.diagnostics
+      .filter(({ code }) => code === "eslint(class-methods-use-this)")
+      .map(({ message }) => message)
+      .sort();
+    expect(methods).toEqual([
+      "Expected method `defaultModel` to have this.",
+      "Expected method `fallbackModel` to have this.",
+    ]);
+  });
+
+  it("warns on a stateless method in a class without an interface", () => {
+    const result = lintFixture(
+      "packages/server/src/catalogue.ts",
+      `export class Catalogue {
+  listModels(): string[] {
+    return [];
+  }
+}
+`,
+    );
+
+    expect(result.status).toBe(0);
+    expect(result.diagnostics).toContainEqual(
+      expect.objectContaining({ code: "eslint(class-methods-use-this)", severity: "warning" }),
+    );
+  });
+
   it("allows bitwise operations in the seeded Cast generator and warns elsewhere", () => {
     const source = `export function mixSeed(seed: number): number {
   return ((seed ^ (seed >>> 15)) | 1) >>> 0;

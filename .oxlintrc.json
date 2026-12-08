@@ -22,6 +22,7 @@
     "capitalized-comments": ["warn", "always", { "ignoreConsecutiveComments": true }],
     "curly": ["warn", "multi-line"],
     "func-style": ["warn", "declaration", { "allowArrowFunctions": true }],
+    "class-methods-use-this": ["warn", { "ignoreClassesWithImplements": "public-fields" }],
     "max-statements": ["warn", { "max": 30 }],
     "no-use-before-define": ["warn", { "functions": false }],
     "prefer-destructuring": ["warn", { "array": true, "object": false }],
