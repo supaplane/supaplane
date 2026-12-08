@@ -15,6 +15,12 @@ import type { AgentEvent } from "@echohello/protocol";
 
 import { ConnectionBanner } from "../../src/components/ConnectionBanner.js";
 import { Button } from "../../src/components/Button.js";
+import { PermissionPrompt } from "../../src/components/PermissionPrompt.js";
+import {
+  pendingPermission,
+  permissionResolveCommand,
+  type PermissionDecisionName,
+} from "../../src/permission-prompt.js";
 import { useConnectionStore } from "../../src/state/connection-store.js";
 import { colors, radius, spacing, typography } from "../../src/theme.js";
 
@@ -48,7 +54,12 @@ export default function SessionScreen() {
 
   const [draft, setDraft] = useState("");
   const [sessionInput, setSessionInput] = useState(activeSessionId ?? "");
+  const [sentRequestId, setSentRequestId] = useState<string | null>(null);
   const scrollRef = useRef<ScrollView>(null);
+  const pending = useMemo(
+    () => pendingPermission(events, activeSession?.status ?? null),
+    [events, activeSession?.status],
+  );
 
   useEffect(() => {
     if (activeSessionId) setSessionInput(activeSessionId);
@@ -94,6 +105,12 @@ export default function SessionScreen() {
     const target = sessionInput.trim() || activeSessionId;
     if (!target) return;
     client.sendCommand({ type: "session.abort", sessionId: target });
+  };
+
+  const decide = (decision: PermissionDecisionName): void => {
+    if (!client || pending === null || sentRequestId === pending.requestId) return;
+    client.sendCommand(permissionResolveCommand(pending.requestId, decision));
+    setSentRequestId(pending.requestId);
   };
 
   return (
@@ -143,6 +160,14 @@ export default function SessionScreen() {
             ))
           )}
         </ScrollView>
+
+        {pending !== null ? (
+          <PermissionPrompt
+            pending={pending}
+            disabled={!client || status !== "connected" || sentRequestId === pending.requestId}
+            onDecide={decide}
+          />
+        ) : null}
 
         <View style={styles.composer}>
           <View style={styles.sessionRow}>

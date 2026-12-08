@@ -6,6 +6,7 @@ import type { SessionState, WorkspaceState } from "@echohello/protocol";
 
 import { ConnectionBanner } from "../src/components/ConnectionBanner.js";
 import { Button } from "../src/components/Button.js";
+import { sessionNeedsAttention } from "../src/permission-prompt.js";
 import { useConnectionStore } from "../src/state/connection-store.js";
 import { colors, radius, spacing, typography } from "../src/theme.js";
 
@@ -106,8 +107,9 @@ export default function SessionsScreen() {
 }
 
 function labelForSession(session: SessionState): string {
-  const status = session.status === "running" ? "●" : session.status === "waiting" ? "◐" : "○";
   const title = session.title ?? `${session.providerId} session`;
+  if (sessionNeedsAttention(session.status)) return `Needs attention · ${title}`;
+  const status = session.status === "running" ? "●" : "○";
   return `${status} ${title}`;
 }
 
