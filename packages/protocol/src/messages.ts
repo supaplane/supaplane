@@ -101,6 +101,18 @@ export const SessionStatusSchema = z.enum([
 ]);
 export type SessionStatus = z.infer<typeof SessionStatusSchema>;
 
+/**
+ * Still-open interactive ACP permission, mirrored from the daemon's
+ * PermissionGate so late-joining clients can hydrate without the live event.
+ */
+export const PendingPermissionSnapshotSchema = z.object({
+  requestId: z.string().min(1),
+  reason: z.string(),
+  payload: z.unknown(),
+  ts: z.number().int(),
+});
+export type PendingPermissionSnapshot = z.infer<typeof PendingPermissionSnapshotSchema>;
+
 export const SessionStateSchema = z.object({
   sessionId: z.string().min(1),
   workspaceId: z.string().min(1),
@@ -114,6 +126,7 @@ export const SessionStateSchema = z.object({
   forkCount: z.number().int().nonnegative().default(0),
   title: z.string().optional(),
   summary: z.string().optional(),
+  pendingPermission: PendingPermissionSnapshotSchema.optional(),
 });
 export type SessionState = z.infer<typeof SessionStateSchema>;
 

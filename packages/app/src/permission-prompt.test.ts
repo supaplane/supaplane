@@ -3,9 +3,12 @@ import type { AgentEvent } from "@echohello/protocol";
 
 import {
   pendingPermission,
+  permissionEventFromSession,
   permissionResolveCommand,
   sessionNeedsAttention,
+  upsertPermissionEvent,
 } from "./permission-prompt.js";
+import type { SessionState } from "@echohello/protocol";
 
 const OPTIONS = {
   options: [
@@ -103,5 +106,38 @@ describe("pending mobile permission", () => {
     expect(sessionNeedsAttention("waiting")).toBe(true);
     expect(sessionNeedsAttention("running")).toBe(false);
     expect(sessionNeedsAttention(null)).toBe(false);
+  });
+
+  it("rebuilds a permission event from a waiting session snapshot", () => {
+    const session = {
+      sessionId: "session-1",
+      workspaceId: "ws-1",
+      providerId: "acp",
+      status: "waiting",
+      startedAt: 1,
+      updatedAt: 2,
+      forkCount: 0,
+      pendingPermission: {
+        requestId: "perm_1",
+        reason: "edit file",
+        payload: OPTIONS,
+        ts: 9,
+      },
+    } satisfies SessionState;
+
+    expect(permissionEventFromSession(session)).toEqual({
+      ...permission("perm_1", "edit file", OPTIONS),
+      ts: 9,
+    });
+    expect(
+      permissionEventFromSession({ ...session, status: "running", pendingPermission: undefined }),
+    ).toBeNull();
+  });
+
+  it("upserts a hydrated permission without duplicating the same request id", () => {
+    const first = permission("perm_1", "old", OPTIONS);
+    const second = permission("perm_1", "new", OPTIONS);
+    expect(upsertPermissionEvent([first], second)).toEqual([second]);
+    expect(upsertPermissionEvent([], second)).toEqual([second]);
   });
 });

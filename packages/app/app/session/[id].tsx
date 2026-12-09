@@ -39,7 +39,6 @@ export default function SessionScreen() {
   );
   const sessions = useConnectionStore((s) => s.sessions);
   const client = useConnectionStore((s) => s.client);
-  const recordEvent = useConnectionStore((s) => s.recordEvent);
   const clearEvents = useConnectionStore((s) => s.clearEvents);
   const status = useConnectionStore((s) => s.status);
 
@@ -64,12 +63,6 @@ export default function SessionScreen() {
   useEffect(() => {
     if (activeSessionId) setSessionInput(activeSessionId);
   }, [activeSessionId]);
-
-  useEffect(() => {
-    if (!client) return;
-    const off = client.onAgentEvent((event) => recordEvent(event));
-    return off;
-  }, [client, recordEvent]);
 
   useEffect(() => {
     if (events.length === 0) return;

@@ -1,12 +1,15 @@
 import { create } from "zustand";
 import { SupaplaneClient } from "@echohello/client";
-import type {
-  AgentEvent,
-  HelloAckMessage,
-  SessionState,
-  WorkspaceState,
+import {
+  SessionStateSchema,
+  WorkspaceStateSchema,
+  type AgentEvent,
+  type HelloAckMessage,
+  type SessionState,
+  type WorkspaceState,
 } from "@echohello/protocol";
 
+import { permissionEventFromSession, upsertPermissionEvent } from "../permission-prompt.js";
 import {
   clearConnection,
   loadSavedConnection,
@@ -53,6 +56,36 @@ interface ConnectionState {
 
 const makeClientId = (): string =>
   `mobile-${Math.random().toString(36).slice(2, 10)}${Date.now().toString(36)}`;
+
+function withPendingPermission(
+  events: Map<string, AgentEvent[]>,
+  session: SessionState,
+): Map<string, AgentEvent[]> {
+  const seeded = permissionEventFromSession(session);
+  if (seeded === null) return events;
+  const next = new Map(events);
+  const list = next.get(session.sessionId) ?? [];
+  next.set(session.sessionId, upsertPermissionEvent(list, seeded));
+  return next;
+}
+
+function parseWorkspaceList(result: unknown): WorkspaceState[] {
+  if (typeof result !== "object" || result === null || !("workspaces" in result)) {
+    throw new Error("Invalid workspace.list result");
+  }
+  const { workspaces } = result;
+  if (!Array.isArray(workspaces)) throw new Error("Invalid workspace.list result");
+  return workspaces.map((workspace) => WorkspaceStateSchema.parse(workspace));
+}
+
+function parseSessionList(result: unknown): SessionState[] {
+  if (typeof result !== "object" || result === null || !("sessions" in result)) {
+    throw new Error("Invalid session.list result");
+  }
+  const { sessions } = result;
+  if (!Array.isArray(sessions)) throw new Error("Invalid session.list result");
+  return sessions.map((session) => SessionStateSchema.parse(session));
+}
 
 export const useConnectionStore = create<ConnectionState>((set, get) => ({
   status: "idle",
@@ -105,6 +138,8 @@ export const useConnectionStore = create<ConnectionState>((set, get) => ({
       capabilities: { reconnect: true, binaryFrames: false },
     });
 
+    let snapshotGeneration = 0;
+
     client.on("error", (err) => {
       set({ status: "error", error: err.message });
     });
@@ -115,6 +150,9 @@ export const useConnectionStore = create<ConnectionState>((set, get) => ({
       set({ status: "exhausted", error: "Reconnect attempts exhausted" });
     });
 
+    client.onAgentEvent((event) => {
+      get().recordEvent(event);
+    });
     client.onWorkspaceState((workspace) => {
       set((state) => {
         const next = new Map(state.workspaces);
@@ -124,36 +162,73 @@ export const useConnectionStore = create<ConnectionState>((set, get) => ({
     });
     client.onSessionState((session) => {
       set((state) => {
-        const next = new Map(state.sessions);
-        next.set(session.sessionId, session);
-        return { sessions: next };
+        const sessions = new Map(state.sessions);
+        sessions.set(session.sessionId, session);
+        return {
+          sessions,
+          events: withPendingPermission(state.events, session),
+        };
       });
+    });
+
+    client.on("open", (ack: HelloAckMessage) => {
+      const generation = ++snapshotGeneration;
+      void (async () => {
+        const fingerprint = ack.pairing?.serverPublicKeyFingerprint ?? null;
+        const trusted = ack.pairing?.trusted ?? false;
+        const savedServer = fingerprint ? await loadTrustedServer() : null;
+        const isTrusted =
+          fingerprint !== null && savedServer !== null && savedServer.fingerprint === fingerprint;
+
+        if (fingerprint && isTrusted) {
+          await saveTrustedServer({ serverId: ack.serverId, fingerprint });
+        }
+
+        if (generation !== snapshotGeneration || get().client !== client) return;
+
+        set({
+          status: "connected",
+          serverId: ack.serverId,
+          serverLabel: ack.daemon.label ?? label ?? null,
+          serverVersion: ack.serverVersion,
+          fingerprint,
+          trusted: trusted || isTrusted,
+          error: null,
+          reconnectAttempt: 0,
+        });
+
+        try {
+          const [workspaceResult, sessionResult] = await Promise.all([
+            client.rpc("workspace.list"),
+            client.rpc("session.list"),
+          ]);
+          if (generation !== snapshotGeneration || get().client !== client) return;
+
+          const workspaces = parseWorkspaceList(workspaceResult);
+          const sessions = parseSessionList(sessionResult);
+          set((state) => {
+            const workspaceMap = new Map(
+              workspaces.map((workspace) => [workspace.workspaceId, workspace]),
+            );
+            const sessionMap = new Map(sessions.map((session) => [session.sessionId, session]));
+            let events = state.events;
+            for (const session of sessions) {
+              events = withPendingPermission(events, session);
+            }
+            return { workspaces: workspaceMap, sessions: sessionMap, events };
+          });
+        } catch (err) {
+          if (generation !== snapshotGeneration || get().client !== client) return;
+          const message = err instanceof Error ? err.message : String(err);
+          set({ error: `Failed to restore session state: ${message}` });
+        }
+      })();
     });
 
     set({ client });
 
     try {
-      const ack: HelloAckMessage = await client.connect();
-      const fingerprint = ack.pairing?.serverPublicKeyFingerprint ?? null;
-      const trusted = ack.pairing?.trusted ?? false;
-
-      const savedServer = fingerprint ? await loadTrustedServer() : null;
-      const isTrusted =
-        fingerprint !== null && savedServer !== null && savedServer.fingerprint === fingerprint;
-
-      if (fingerprint && isTrusted) {
-        await saveTrustedServer({ serverId: ack.serverId, fingerprint });
-      }
-
-      set({
-        status: "connected",
-        serverId: ack.serverId,
-        serverLabel: ack.daemon.label ?? label ?? null,
-        serverVersion: ack.serverVersion,
-        fingerprint,
-        trusted: trusted || isTrusted,
-      });
-
+      await client.connect();
       const saved: SavedConnection = { endpoint, label: label ?? "" };
       await saveConnection(saved);
       set({ saved });
@@ -198,7 +273,10 @@ export const useConnectionStore = create<ConnectionState>((set, get) => ({
     set((state) => {
       const next = new Map(state.events);
       const list = next.get(event.sessionId) ?? [];
-      next.set(event.sessionId, [...list, event]);
+      next.set(
+        event.sessionId,
+        event.type === "permission_request" ? upsertPermissionEvent(list, event) : [...list, event],
+      );
       return { events: next };
     });
   },
