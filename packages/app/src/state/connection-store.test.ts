@@ -1,3 +1,4 @@
+import { SupaplaneClient } from "@echohello/client";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { reconnectsToSavedHost } from "../saved-host.js";
@@ -28,11 +29,13 @@ vi.mock("../storage.js", () => {
   return mocks;
 });
 
-vi.mock("@echohello/client", () => {
-  const clients: SupaplaneClient[] = [];
+// Mock the app factory, not @echohello/client. Bare Bun 1.4.5 keeps a module
+// mock for the rest of the process, and the daemon suites import the real client.
+vi.mock("./mobile-client.js", () => {
+  const clients: FakeClient[] = [];
   let connectImpl: () => Promise<unknown> = () => Promise.reject(new Error("unset"));
 
-  class SupaplaneClient {
+  class FakeClient {
     readonly listeners = new Map<string, (payload: unknown) => void>();
     readonly close = vi.fn<() => void>();
     connect: () => Promise<unknown>;
@@ -67,7 +70,11 @@ vi.mock("@echohello/client", () => {
     },
   };
   Reflect.set(globalThis, "__supaplaneClientHarness", harness);
-  return { SupaplaneClient };
+  return {
+    createMobileClient() {
+      return new FakeClient();
+    },
+  };
 });
 
 function storageMocks(): StorageMocks {
@@ -111,6 +118,12 @@ function resetStore(): void {
 }
 
 describe("connection store forget", () => {
+  it("leaves the shared client module available to other suites", () => {
+    expect(typeof SupaplaneClient.prototype.rpc).toBe("function");
+    expect(typeof SupaplaneClient.prototype.onServerEvent).toBe("function");
+    expect(typeof SupaplaneClient.prototype.sendCommand).toBe("function");
+  });
+
   beforeEach(() => {
     resetStore();
     storageMocks().clearConnection.mockClear();
