@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import wordmark from "./assets/fold/a8ecd.png";
+import markOnDark from "../../../brand/mark/brand-mark-on-dark.svg";
+import markOnLight from "../../../brand/mark/brand-mark-on-light.svg";
 import { AgentTranscript } from "./components/AgentTranscript.js";
 import { Composer } from "./components/Composer.js";
 import { ConnectionBanner } from "./components/ConnectionBanner.js";
@@ -12,6 +13,8 @@ import { Modal } from "./components/modal.js";
 import { TextField } from "./components/text-field.js";
 import { canSend, workspaceLabel } from "./state/workbench.js";
 import { useWorkbench } from "./state/use-workbench.js";
+
+const DOCKED_PANELS = "(min-width: 1040px)";
 
 function initialTheme(): "dark" | "light" {
   try {
@@ -35,12 +38,9 @@ export function App() {
     reconnect,
   } = useWorkbench();
   const [theme, setTheme] = useState(initialTheme);
-  const [navigationOpen, setNavigationOpen] = useState(
-    () => window.matchMedia("(min-width: 1280px)").matches,
-  );
-  const [inspectionOpen, setInspectionOpen] = useState(
-    () => window.matchMedia("(min-width: 1280px)").matches,
-  );
+  const [dockedPanels, setDockedPanels] = useState(() => window.matchMedia(DOCKED_PANELS).matches);
+  const [navigationOpen, setNavigationOpen] = useState(dockedPanels);
+  const [inspectionOpen, setInspectionOpen] = useState(false);
   const [dialog, setDialog] = useState<"connection" | "workspace" | "session" | null>(null);
   const [endpoint, setEndpoint] = useState("");
   const [directory, setDirectory] = useState("");
@@ -48,12 +48,16 @@ export function App() {
   const [fieldError, setFieldError] = useState("");
   const navigationTrigger = useRef<HTMLButtonElement>(null);
   const inspectionTrigger = useRef<HTMLButtonElement>(null);
+  const conversationRef = useRef<HTMLElement>(null);
+  const drawerOpen = !dockedPanels && (navigationOpen || inspectionOpen);
   const workspace =
     state.workspaces.find((value) => value.workspaceId === state.selectedWorkspaceId) ?? null;
   const session =
     state.sessions.find((value) => value.sessionId === state.selectedSessionId) ?? null;
   const connected = state.connection === "connected";
   const ready = connected && state.synchronised && !operation;
+  const workspaceName = workspace ? workspaceLabel(workspace) : "Workspaces";
+  const sessionName = session ? (session.title ?? `${session.providerId} session`) : null;
   const workspaceSessions = state.sessions.filter(
     (value) => value.workspaceId === workspace?.workspaceId,
   );
@@ -95,10 +99,11 @@ export function App() {
   }, [windowTitle, desktop, sessionTabId]);
 
   useEffect(() => {
-    const media = window.matchMedia("(min-width: 1280px)");
+    const media = window.matchMedia(DOCKED_PANELS);
     const onResize = () => {
+      setDockedPanels(media.matches);
       setNavigationOpen(media.matches);
-      setInspectionOpen(media.matches);
+      setInspectionOpen(false);
     };
     media.addEventListener("change", onResize);
     return () => media.removeEventListener("change", onResize);
@@ -144,7 +149,9 @@ export function App() {
     setDialog("session");
   }
   function dismissDrawer() {
-    if (!window.matchMedia("(min-width: 1280px)").matches) setNavigationOpen(false);
+    if (dockedPanels) return;
+    setNavigationOpen(false);
+    requestAnimationFrame(() => conversationRef.current?.focus());
   }
   function focusComposer() {
     document.querySelector<HTMLTextAreaElement>(".composer-box textarea")?.focus();
@@ -160,65 +167,56 @@ export function App() {
           <button
             type="button"
             ref={navigationTrigger}
-            className="icon-button"
+            className="icon-button panel-toggle"
             aria-label={navigationOpen ? "Hide navigation" : "Show navigation"}
+            title={navigationOpen ? "Hide navigation" : "Show navigation"}
             aria-expanded={navigationOpen}
             aria-controls="workspace-navigation"
             onClick={() => {
-              if (!window.matchMedia("(min-width: 1280px)").matches) setInspectionOpen(false);
+              if (!dockedPanels) setInspectionOpen(false);
               setNavigationOpen((value) => !value);
             }}
           >
             <FoldIcon name="panel" />
           </button>
+          <div className="wordmark">
+            <img src={theme === "dark" ? markOnDark : markOnLight} alt="" width="24" height="24" />
+            <span>Supaplane</span>
+          </div>
+        </div>
+        <div className="titlebar-actions">
+          <button
+            type="button"
+            className="titlebar-connection"
+            onClick={settings}
+            aria-label={`Connection settings, ${connectionLabel}`}
+            title="Connection settings"
+          >
+            <span
+              className={`status-dot ${connected && state.synchronised ? "tone-connected" : "tone-waiting"}`}
+            />
+            <span role="status">
+              {connected && state.synchronised && desktop ? "Local · " : ""}
+              {connectionLabel}
+            </span>
+          </button>
           <button
             type="button"
             ref={inspectionTrigger}
-            className="icon-button"
-            aria-label={inspectionOpen ? "Hide inspection" : "Show inspection"}
+            className="icon-button panel-toggle inspector-toggle"
+            aria-label={inspectionOpen ? "Hide inspector" : "Show inspector"}
+            title={inspectionOpen ? "Hide inspector" : "Show inspector"}
             aria-expanded={inspectionOpen}
             aria-controls="workspace-inspection"
             onClick={() => {
-              if (!window.matchMedia("(min-width: 1280px)").matches) setNavigationOpen(false);
+              if (!dockedPanels) setNavigationOpen(false);
               setInspectionOpen((value) => !value);
             }}
           >
             <FoldIcon name="inspection" />
+            <span className="inspector-toggle-label">Inspector</span>
           </button>
         </div>
-        <div className="titlebar-centre">
-          <div className="wordmark">
-            <img src={wordmark} alt="" width="15" height="12" />
-            <span>Supaplane</span>
-          </div>
-          <div className="mode-switch" aria-label="Workbench mode">
-            <button type="button" disabled title="Channel and thread Chat are planned">
-              <FoldIcon name="chat" />
-              Chat
-            </button>
-            <button type="button" className="active-mode" aria-current="page">
-              <FoldIcon name="work" />
-              Work
-            </button>
-          </div>
-        </div>
-        <button
-          type="button"
-          className="titlebar-connection"
-          onClick={settings}
-          title={state.hello?.serverId ?? "Connection settings"}
-        >
-          <span
-            className={`status-dot ${connected && state.synchronised ? "tone-idle" : "tone-waiting"}`}
-          />
-          <span className="daemon-label">
-            {desktop ? "Local" : "Daemon"}
-            {state.hello ? ` · ${state.hello.serverId.slice(0, 12)}` : ""}
-          </span>
-          <span className="connection-label" role="status">
-            {connectionLabel}
-          </span>
-        </button>
       </header>
       <ConnectionBanner phase={state.connection} onSettings={settings} />
       {state.error && (
@@ -236,15 +234,16 @@ export function App() {
       <div
         className={`workbench-body ${navigationOpen ? "show-navigation" : ""} ${inspectionOpen ? "show-inspection" : ""}`}
       >
-        {(navigationOpen || inspectionOpen) && (
+        {drawerOpen && (
           <button
             type="button"
             className="drawer-backdrop"
-            aria-label="Close side panels"
+            aria-label="Close side panel"
+            tabIndex={-1}
             onClick={() => {
               setNavigationOpen(false);
               setInspectionOpen(false);
-              navigationTrigger.current?.focus();
+              (inspectionOpen ? inspectionTrigger : navigationTrigger).current?.focus();
             }}
           />
         )}
@@ -269,113 +268,118 @@ export function App() {
             onToggleTheme={() => setTheme((value) => (value === "dark" ? "light" : "dark"))}
           />
         </div>
-        <main className="conversation-pane" id="conversation" tabIndex={-1}>
-          <div className="conversation-header">
-            <FoldIcon name="branch" />
-            <h1 title={workspace?.cwd}>{workspace ? workspaceLabel(workspace) : "Workspaces"}</h1>
-            <span className="toolbar-space" />
+        <main
+          className="conversation-pane"
+          id="conversation"
+          ref={conversationRef}
+          tabIndex={-1}
+          inert={drawerOpen}
+        >
+          <header className="conversation-header">
+            <div className="conversation-context">
+              {session && (
+                <div className="conversation-location" title={workspace?.cwd}>
+                  <FoldIcon name="work" />
+                  <span>{workspaceName}</span>
+                </div>
+              )}
+              <h1 title={sessionName ?? workspace?.cwd}>{sessionName ?? workspaceName}</h1>
+            </div>
             {workspace?.branch && (
-              <span className="branch-label">
-                <FoldIcon name="file" />
-                {workspace.branch}
+              <span className="branch-label" title={workspace.branch}>
+                <FoldIcon name="branch" />
+                <span>{workspace.branch}</span>
               </span>
             )}
-            <button
-              type="button"
-              className="header-open"
-              disabled
-              title="Opening an editor is not wired in this renderer"
-            >
-              Open⌄
-            </button>
-          </div>
-          <nav
-            className="session-tabs"
-            role="tablist"
-            aria-label="Workspace sessions"
-            onKeyDown={(event) => {
-              if (
-                !workspaceSessions.length ||
-                !(event.target instanceof HTMLElement) ||
-                event.target.getAttribute("role") !== "tab"
-              )
-                return;
-              const current = workspaceSessions.findIndex(
-                (item) => item.sessionId === session?.sessionId,
-              );
-              let next = current;
-              switch (event.key) {
-                case "ArrowRight":
-                  next = (current + 1) % workspaceSessions.length;
-                  break;
-                case "ArrowLeft":
-                  next = (current - 1 + workspaceSessions.length) % workspaceSessions.length;
-                  break;
-                case "Home":
-                  next = 0;
-                  break;
-                case "End":
-                  next = workspaceSessions.length - 1;
-                  break;
-                default:
-                  return;
-              }
-              event.preventDefault();
-              const selected = workspaceSessions[next];
-              if (selected) {
-                dispatch({ type: "select-session", sessionId: selected.sessionId });
-                document.getElementById(`session-tab-${selected.sessionId}`)?.focus();
-              }
-            }}
-          >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={false}
-              disabled
-              title="Git review is planned"
-            >
-              <FoldIcon name="changes" />
-              <span>All changes</span>
-            </button>
-            {workspaceSessions.map((item) => (
+            {session && (
+              <span className="session-status">
+                <span className={`status-dot tone-${session.status}`} />
+                {session.status}
+              </span>
+            )}
+            {workspace && (
               <button
                 type="button"
-                className={item.sessionId === session?.sessionId ? "active-tab" : ""}
-                role="tab"
-                id={`session-tab-${item.sessionId}`}
-                aria-selected={item.sessionId === session?.sessionId}
-                aria-controls="session-conversation"
-                tabIndex={item.sessionId === session?.sessionId ? 0 : -1}
-                key={item.sessionId}
-                onClick={() => dispatch({ type: "select-session", sessionId: item.sessionId })}
+                className="new-session-button"
+                aria-label="Start a new session"
+                disabled={!ready || !state.hello?.capabilities.providers.length}
+                title="Start a new agent session"
+                onClick={newSession}
               >
-                <FoldIcon name="agent" />
-                <span>{item.title ?? item.providerId}</span>
+                <FoldIcon name="plus" />
+                <span>New session</span>
               </button>
-            ))}
-            <button
-              type="button"
-              aria-label="Start a new session"
-              disabled={!ready || !workspace}
-              title="Start a new agent session"
-              onClick={newSession}
+            )}
+          </header>
+          {workspaceSessions.length > 0 && (
+            <nav
+              className="session-tabs"
+              role="tablist"
+              aria-label="Workspace sessions"
+              onKeyDown={(event) => {
+                const target = event.target;
+                if (!(target instanceof HTMLElement) || target.getAttribute("role") !== "tab")
+                  return;
+                const current = workspaceSessions.findIndex(
+                  (item) => `session-tab-${item.sessionId}` === target.id,
+                );
+                if (current === -1) return;
+                let next = current;
+                switch (event.key) {
+                  case "ArrowRight":
+                    next = (current + 1) % workspaceSessions.length;
+                    break;
+                  case "ArrowLeft":
+                    next = (current - 1 + workspaceSessions.length) % workspaceSessions.length;
+                    break;
+                  case "Home":
+                    next = 0;
+                    break;
+                  case "End":
+                    next = workspaceSessions.length - 1;
+                    break;
+                  default:
+                    return;
+                }
+                event.preventDefault();
+                const selected = workspaceSessions[next];
+                if (selected) {
+                  dispatch({ type: "select-session", sessionId: selected.sessionId });
+                  document.getElementById(`session-tab-${selected.sessionId}`)?.focus();
+                }
+              }}
             >
-              <FoldIcon name="plus" />
-            </button>
-          </nav>
+              {workspaceSessions.map((item, index) => (
+                <button
+                  type="button"
+                  className={item.sessionId === session?.sessionId ? "active-tab" : ""}
+                  role="tab"
+                  id={`session-tab-${item.sessionId}`}
+                  aria-selected={item.sessionId === session?.sessionId}
+                  aria-controls="session-conversation"
+                  tabIndex={
+                    item.sessionId === session?.sessionId || (!session && index === 0) ? 0 : -1
+                  }
+                  key={item.sessionId}
+                  onClick={() => dispatch({ type: "select-session", sessionId: item.sessionId })}
+                >
+                  <FoldIcon name="agent" />
+                  <span>{item.title ?? item.providerId}</span>
+                </button>
+              ))}
+            </nav>
+          )}
           {state.loading && !workspace ? (
-            <EmptyState eyebrow="Connecting your work" title="Loading your workspaces" loading>
+            <EmptyState title="Loading your workspaces" loading>
               <p>Fetching workspace and session state from your daemon.</p>
             </EmptyState>
           ) : !workspace ? (
             <EmptyState
-              eyebrow="Your workspaces"
               title={
                 state.workspaces.length
                   ? "Choose where to work"
                   : connected
-                    ? "No workspaces yet"
+                    ? "Open a workspace"
                     : "Connect to your computer"
               }
               action={
@@ -394,7 +398,7 @@ export function App() {
                 {state.workspaces.length
                   ? "Select a project or session from the workspace navigation."
                   : connected
-                    ? "Open a directory on your computer. Its workspace and agent sessions will appear here."
+                    ? "Choose a local directory to organise your agent sessions."
                     : "Connect to a running daemon to see your workspaces. Your saved drafts stay on this device."}
               </p>
               {!connected && (
@@ -436,8 +440,7 @@ export function App() {
             </>
           ) : (
             <EmptyState
-              eyebrow="No active session"
-              title="Choose a session"
+              title={workspaceSessions.length ? "Choose a session" : "Start a session"}
               action={
                 <Button
                   disabled={!ready || !state.hello?.capabilities.providers.length}
@@ -448,30 +451,29 @@ export function App() {
                 </Button>
               }
             >
-              <p>
-                This workspace is available, but no agent session is selected. Start a session with
-                one of this daemon’s registered providers.
-              </p>
+              <p>Pick a session from the sidebar or start a new one in this workspace.</p>
               <p className="mono detail-path">{workspace.cwd}</p>
             </EmptyState>
           )}
-          <Composer
-            session={session}
-            draft={session ? (state.drafts[session.sessionId] ?? "") : ""}
-            connected={connected}
-            synchronised={state.synchronised}
-            stopping={!!session && stoppingSessionId === session.sessionId}
-            enabled={canSend(state) && !operation}
-            pending={session ? (state.pending[session.sessionId]?.phase ?? null) : null}
-            onChange={(value) => {
-              if (session) dispatch({ type: "draft", sessionId: session.sessionId, value });
-            }}
-            onSend={send}
-            onStop={stop}
-            onDismissUncertain={() => {
-              if (session) dispatch({ type: "dismiss-uncertain", sessionId: session.sessionId });
-            }}
-          />
+          {session && (
+            <Composer
+              session={session}
+              draft={session ? (state.drafts[session.sessionId] ?? "") : ""}
+              connected={connected}
+              synchronised={state.synchronised}
+              stopping={!!session && stoppingSessionId === session.sessionId}
+              enabled={canSend(state) && !operation}
+              pending={session ? (state.pending[session.sessionId]?.phase ?? null) : null}
+              onChange={(value) => {
+                if (session) dispatch({ type: "draft", sessionId: session.sessionId, value });
+              }}
+              onSend={send}
+              onStop={stop}
+              onDismissUncertain={() => {
+                if (session) dispatch({ type: "dismiss-uncertain", sessionId: session.sessionId });
+              }}
+            />
+          )}
         </main>
         <div className="inspection-slot" id="workspace-inspection" hidden={!inspectionOpen}>
           <InspectionPane

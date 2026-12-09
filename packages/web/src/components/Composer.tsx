@@ -88,42 +88,15 @@ export function Composer({
         <div className="composer-toolbar">
           <span className="composer-badge">
             <FoldIcon name="model" />
-            {session?.modelId ?? session?.providerId ?? "No session"}
+            <span>{session?.modelId ?? session?.providerId ?? "No session"}</span>
           </span>
           {session?.modeId && (
             <span className="composer-badge">
               <FoldIcon name="mode" />
-              {session.modeId}
+              <span>{session.modeId}</span>
             </span>
           )}
-          <button
-            type="button"
-            className="composer-badge planned-control"
-            disabled
-            title="Issue linking is planned"
-          >
-            <FoldIcon name="issue" />
-            <span>Link issue</span>
-          </button>
           <span className="toolbar-space" />
-          <button
-            type="button"
-            className="icon-button planned-control"
-            disabled
-            aria-label="Attachments unavailable"
-            title="File attachments are not supported in this renderer yet"
-          >
-            <FoldIcon name="attachment" />
-          </button>
-          <button
-            type="button"
-            className="icon-button planned-control"
-            disabled
-            aria-label="Voice input unavailable"
-            title="Voice input is planned"
-          >
-            <FoldIcon name="voice" />
-          </button>
           {running ? (
             <Button className="composer-action" disabled={!connected || stopping} onClick={onStop}>
               {stopping ? "Stopping…" : "Stop"}
