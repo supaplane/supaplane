@@ -6,6 +6,11 @@ import { useRouter } from "expo-router";
 import { Button } from "../src/components/Button.js";
 import { ConnectionBanner } from "../src/components/ConnectionBanner.js";
 import { TextField } from "../src/components/TextField.js";
+import {
+  DIRECT_CONNECTION_HINT,
+  DIRECT_CONNECTION_PLACEHOLDER,
+  directConnectionLede,
+} from "../src/direct-connection-guidance.js";
 import { startupHref } from "../src/startup-route.js";
 import { useConnectionStore } from "../src/state/connection-store.js";
 import { useStartupRedirect } from "../src/use-startup-redirect.js";
@@ -36,7 +41,7 @@ export default function ConnectScreen() {
     if (isConnected) {
       return "Connected. Use Sessions to pick a workspace, or Disconnect to pair a different daemon.";
     }
-    return "Enter the WebSocket URL of your Supaplane daemon. QR pairing arrives once the relay ships.";
+    return directConnectionLede();
   }, [isConnected]);
 
   const onConnect = async () => {
@@ -75,12 +80,12 @@ export default function ConnectScreen() {
               label="Daemon endpoint"
               value={endpoint}
               onChangeText={setEndpoint}
-              placeholder="ws://192.168.1.10:7700/ws"
+              placeholder={DIRECT_CONNECTION_PLACEHOLDER}
               autoCapitalize="none"
               autoCorrect={false}
               keyboardType="url"
               {...(validation ? { error: validation } : {})}
-              hint={error && status === "error" ? error : "WebSocket URL of the daemon"}
+              hint={error && status === "error" ? error : DIRECT_CONNECTION_HINT}
             />
             <TextField
               label="Label (optional)"
