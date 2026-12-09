@@ -15,7 +15,7 @@ import { ModelIcon } from "../src/components/model-mark.js";
 import { useConnectionStore } from "../src/state/connection-store.js";
 import { colors, radius, spacing, typography } from "../src/theme.js";
 
-type Catalog<T> = { status: "loading" | "error" } | { status: "ready"; items: T[] };
+type Catalog<T> = { status: "loading" | "error" | "managed" } | { status: "ready"; items: T[] };
 
 type Section = "new" | "chats" | "attachments";
 
@@ -45,10 +45,14 @@ export default function ChatOptions() {
   const session = requestedSession?.workspaceId === workspaceId ? requestedSession : undefined;
   const providerId = session?.providerId ?? "claude";
   const provider = chatModel({ providerId });
+  // OpenCode advertises modes but its adapter does not apply the mode when starting a session.
+  const canSelectMode = providerId === "claude";
   const model =
     models.status === "ready" ? models.items.find((item) => item.id === modelId) : undefined;
   const mode =
-    modes.status === "ready" ? modes.items.find((item) => item.id === modeId) : undefined;
+    canSelectMode && modes.status === "ready"
+      ? modes.items.find((item) => item.id === modeId)
+      : undefined;
   const visibleSessions = Array.from(sessions.values())
     .filter((item) => item.workspaceId === workspaceId)
     .sort((left, right) => right.startedAt - left.startedAt);
@@ -82,11 +86,11 @@ export default function ChatOptions() {
       }
     };
     void readModels();
-    void readModes();
+    if (canSelectMode) void readModes();
     return () => {
       active = false;
     };
-  }, [client, loadCatalog, providerId]);
+  }, [canSelectMode, client, loadCatalog, providerId]);
 
   const start = (): void => {
     if (!client || !connected || !workspace || requestedRef.current) return;
@@ -175,7 +179,7 @@ export default function ChatOptions() {
                     title="Mode"
                     selection={modeId}
                     open={connected && picker === "mode"}
-                    catalog={modes}
+                    catalog={canSelectMode ? modes : { status: "managed" }}
                     onToggle={() => setPicker(picker === "mode" ? null : "mode")}
                     onSelect={(id) => {
                       setModeId(id);
@@ -298,7 +302,8 @@ function OptionPicker({
   connected: boolean;
 }) {
   const items = catalog.status === "ready" ? catalog.items : [];
-  const label = items.find((item) => item.id === selection)?.label ?? "Provider default";
+  const defaultLabel = catalog.status === "managed" ? "Provider managed" : "Provider default";
+  const label = items.find((item) => item.id === selection)?.label ?? defaultLabel;
   const available = connected && items.length > 0;
   return (
     <View>
