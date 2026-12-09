@@ -1,31 +1,34 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
+  Keyboard,
   KeyboardAvoidingView,
   Platform,
-  Pressable,
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { useHeaderHeight } from "@react-navigation/elements";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import type { AgentEvent } from "@echohello/protocol";
 
 import { ConnectionBanner } from "../../src/components/ConnectionBanner.js";
 import { Button } from "../../src/components/Button.js";
+import { ChatComposer } from "../../src/components/chat-composer.js";
 import { PermissionPrompt } from "../../src/components/PermissionPrompt.js";
+import { chatModel } from "../../src/chat-model.js";
 import {
   pendingPermission,
   permissionResolveCommand,
   type PermissionDecisionName,
 } from "../../src/permission-prompt.js";
 import { useConnectionStore } from "../../src/state/connection-store.js";
-import { colors, radius, spacing, typography } from "../../src/theme.js";
+import { colors, spacing, typography } from "../../src/theme.js";
 
 export default function SessionScreen() {
   const router = useRouter();
+  const headerHeight = useHeaderHeight();
   const params = useLocalSearchParams<{ id: string }>();
   const workspaceId =
     typeof params.id === "string"
@@ -40,11 +43,17 @@ export default function SessionScreen() {
   const sessions = useConnectionStore((s) => s.sessions);
   const client = useConnectionStore((s) => s.client);
   const recordEvent = useConnectionStore((s) => s.recordEvent);
-  const clearEvents = useConnectionStore((s) => s.clearEvents);
   const status = useConnectionStore((s) => s.status);
 
-  const activeSessionId = workspace?.activeSessionId ?? null;
-  const activeSession = activeSessionId ? (sessions.get(activeSessionId) ?? null) : null;
+  const selectedSessionId = useConnectionStore(
+    (s) => s.selectedSessions.get(workspaceId) ?? workspace?.activeSessionId ?? null,
+  );
+  const activeSession =
+    (selectedSessionId ? sessions.get(selectedSessionId) : undefined) ??
+    Array.from(sessions.values()).find((session) => session.workspaceId === workspaceId) ??
+    null;
+  const activeSessionId = activeSession?.sessionId ?? null;
+  const connected = status === "connected";
 
   const allEvents = useConnectionStore((s) => s.events);
   const events = useMemo(() => {
@@ -52,18 +61,25 @@ export default function SessionScreen() {
     return allEvents.get(activeSessionId) ?? [];
   }, [allEvents, activeSessionId]);
 
-  const [draft, setDraft] = useState("");
-  const [sessionInput, setSessionInput] = useState(activeSessionId ?? "");
-  const [sentRequestId, setSentRequestId] = useState<string | null>(null);
+  const [drafts, setDrafts] = useState<Map<string, string>>(() => new Map());
+  const [sentRequestIds, setSentRequestIds] = useState<Set<string>>(() => new Set());
+  const draft = activeSessionId ? (drafts.get(activeSessionId) ?? "") : "";
   const scrollRef = useRef<ScrollView>(null);
   const pending = useMemo(
     () => pendingPermission(events, activeSession?.status ?? null),
     [events, activeSession?.status],
   );
+  const hasDecided = pending !== null && sentRequestIds.has(pending.requestId);
 
-  useEffect(() => {
-    if (activeSessionId) setSessionInput(activeSessionId);
-  }, [activeSessionId]);
+  const setDraft = (value: string): void => {
+    if (!activeSessionId) return;
+    setDrafts((previous) => {
+      const next = new Map(previous);
+      if (value) next.set(activeSessionId, value);
+      else next.delete(activeSessionId);
+      return next;
+    });
+  };
 
   useEffect(() => {
     if (!client) return;
@@ -78,51 +94,38 @@ export default function SessionScreen() {
   }, [events.length]);
 
   const send = (): void => {
-    if (!client) return;
-    const target = sessionInput.trim() || activeSessionId;
+    if (!client || !connected) return;
     const prompt = draft.trim();
-    if (!target || !prompt) return;
+    if (!activeSessionId || !prompt) return;
     client.sendCommand({
       type: "session.send",
-      sessionId: target,
+      sessionId: activeSessionId,
       prompt,
       attachments: [],
     });
     setDraft("");
   };
 
-  const start = (): void => {
-    if (!client || !workspace) return;
-    client.sendCommand({
-      type: "session.start",
-      workspaceId: workspace.workspaceId,
-      providerId: "claude",
+  const openOptions = (section: "new" | "attachments"): void => {
+    Keyboard.dismiss();
+    router.push({
+      pathname: "/chat-options",
+      params: { workspaceId, sessionId: activeSessionId ?? "", section },
     });
   };
 
-  const abort = (): void => {
-    if (!client) return;
-    const target = sessionInput.trim() || activeSessionId;
-    if (!target) return;
-    client.sendCommand({ type: "session.abort", sessionId: target });
-  };
-
   const decide = (decision: PermissionDecisionName): void => {
-    if (!client || pending === null || sentRequestId === pending.requestId) return;
-    client.sendCommand(permissionResolveCommand(pending.requestId, decision));
-    setSentRequestId(pending.requestId);
+    if (!client || !connected || pending === null || hasDecided) return;
+    const { requestId } = pending;
+    client.sendCommand(permissionResolveCommand(requestId, decision));
+    setSentRequestIds((previous) => new Set(previous).add(requestId));
   };
 
   return (
-    <SafeAreaView style={styles.root} edges={["top", "left", "right"]}>
+    <SafeAreaView style={styles.root} edges={["top", "left", "right", "bottom"]}>
       <Stack.Screen
         options={{
           title: workspace?.repoName ?? workspace?.cwd ?? "Session",
-          headerRight: () => (
-            <Pressable onPress={() => router.back()} hitSlop={8}>
-              <Text style={styles.back}>Back</Text>
-            </Pressable>
-          ),
         }}
       />
       <ConnectionBanner />
@@ -141,12 +144,14 @@ export default function SessionScreen() {
       <KeyboardAvoidingView
         behavior={Platform.OS === "ios" ? "padding" : undefined}
         style={styles.flex}
-        keyboardVerticalOffset={Platform.OS === "ios" ? 64 : 0}
+        keyboardVerticalOffset={Platform.OS === "ios" ? headerHeight : 0}
       >
         <ScrollView
           ref={scrollRef}
           style={styles.transcript}
           contentContainerStyle={styles.transcriptContent}
+          keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"}
+          keyboardShouldPersistTaps="handled"
         >
           {events.length === 0 ? (
             <Text style={styles.empty}>
@@ -164,54 +169,26 @@ export default function SessionScreen() {
         {pending !== null ? (
           <PermissionPrompt
             pending={pending}
-            disabled={!client || status !== "connected" || sentRequestId === pending.requestId}
+            disabled={!client || !connected || hasDecided}
             onDecide={decide}
           />
         ) : null}
 
         <View style={styles.composer}>
-          <View style={styles.sessionRow}>
-            <TextInput
-              style={styles.sessionInput}
-              value={sessionInput}
-              onChangeText={setSessionInput}
-              placeholder="session id"
-              placeholderTextColor={colors.textDim}
-              autoCapitalize="none"
-              autoCorrect={false}
+          {activeSession ? (
+            <ChatComposer
+              draft={draft}
+              connected={connected}
+              editable={!!client && connected}
+              model={chatModel(activeSession)}
+              onChangeDraft={setDraft}
+              onSend={send}
+              onOptions={() => openOptions("new")}
+              onAttachments={() => openOptions("attachments")}
             />
-            {activeSessionId ? (
-              <Pressable
-                onPress={() => activeSessionId && clearEvents(activeSessionId)}
-                style={styles.linkButton}
-              >
-                <Text style={styles.linkText}>clear</Text>
-              </Pressable>
-            ) : null}
-          </View>
-          <View style={styles.inputRow}>
-            <TextInput
-              style={styles.prompt}
-              value={draft}
-              onChangeText={setDraft}
-              placeholder={
-                activeSession
-                  ? "Send a prompt…"
-                  : "Start a session first (provider defaults to claude)"
-              }
-              placeholderTextColor={colors.textDim}
-              multiline
-              editable={!!client && status === "connected"}
-            />
-            <View style={styles.actionStack}>
-              {activeSession ? (
-                <Button label="Send" onPress={send} disabled={!draft.trim()} />
-              ) : (
-                <Button label="Start" onPress={start} disabled={!client || !workspace} />
-              )}
-              {activeSession ? <Button label="Abort" onPress={abort} variant="danger" /> : null}
-            </View>
-          </View>
+          ) : (
+            <Button label="New chat" onPress={() => openOptions("new")} disabled={!workspace} />
+          )}
         </View>
       </KeyboardAvoidingView>
     </SafeAreaView>
@@ -279,7 +256,6 @@ function TranscriptLine({ event }: { event: AgentEvent }) {
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
   flex: { flex: 1 },
-  back: { color: colors.accent, fontSize: 15 },
   metaRow: {
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.sm,
@@ -307,34 +283,5 @@ const styles = StyleSheet.create({
   warnKind: { color: colors.warning },
   composer: {
     padding: spacing.lg,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.border,
-    backgroundColor: colors.surface,
-    gap: spacing.sm,
   },
-  sessionRow: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
-  sessionInput: {
-    flex: 1,
-    backgroundColor: colors.bg,
-    borderRadius: radius.sm,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    color: colors.text,
-    fontFamily: "Menlo",
-    fontSize: 12,
-  },
-  inputRow: { flexDirection: "row", gap: spacing.sm, alignItems: "flex-end" },
-  prompt: {
-    flex: 1,
-    backgroundColor: colors.bg,
-    borderRadius: radius.md,
-    padding: spacing.md,
-    color: colors.text,
-    fontSize: 15,
-    minHeight: 44,
-    maxHeight: 140,
-  },
-  actionStack: { gap: spacing.xs },
-  linkButton: { paddingHorizontal: spacing.sm, paddingVertical: spacing.xs },
-  linkText: { ...typography.caption, color: colors.accent },
 });
