@@ -9,6 +9,7 @@ import type {
 
 import {
   clearConnection,
+  clearTrustedServer,
   loadSavedConnection,
   loadTrustedServer,
   saveConnection,
@@ -57,6 +58,105 @@ interface ConnectionState {
 const makeClientId = (): string =>
   `mobile-${Math.random().toString(36).slice(2, 10)}${Date.now().toString(36)}`;
 
+let connectAttempt = 0;
+let storageTail: Promise<void> = Promise.resolve();
+
+type ConnectionUpdate =
+  | Partial<ConnectionState>
+  | ((state: ConnectionState) => Partial<ConnectionState>);
+
+function enqueueStorage(task: () => Promise<void>): Promise<void> {
+  const run = storageTail.then(task, task);
+  storageTail = run.then(
+    () => undefined,
+    () => undefined,
+  );
+  return run;
+}
+
+function attemptIsCurrent(attempt: number): boolean {
+  return attempt === connectAttempt;
+}
+
+function bindMobileClient(
+  client: SupaplaneClient,
+  attempt: number,
+  apply: (update: ConnectionUpdate) => void,
+): void {
+  client.on("error", (err) => {
+    if (!attemptIsCurrent(attempt)) return;
+    apply({ status: "error", error: err.message });
+  });
+  client.on("reconnecting", ({ attempt: reconnectAttempt }) => {
+    if (!attemptIsCurrent(attempt)) return;
+    apply({ status: "reconnecting", reconnectAttempt });
+  });
+  client.on("exhausted", () => {
+    if (!attemptIsCurrent(attempt)) return;
+    apply({ status: "exhausted", error: "Reconnect attempts exhausted" });
+  });
+  client.onWorkspaceState((workspace) => {
+    if (!attemptIsCurrent(attempt)) return;
+    apply((state) => {
+      const next = new Map(state.workspaces);
+      next.set(workspace.workspaceId, workspace);
+      return { workspaces: next };
+    });
+  });
+  client.onSessionState((session) => {
+    if (!attemptIsCurrent(attempt)) return;
+    apply((state) => {
+      const next = new Map(state.sessions);
+      next.set(session.sessionId, session);
+      return { sessions: next };
+    });
+  });
+}
+
+interface AcceptedConnection {
+  attempt: number;
+  ack: HelloAckMessage;
+  endpoint: string;
+  label: string | undefined;
+  apply: (update: Partial<ConnectionState>) => void;
+}
+
+async function publishAcceptedConnection(input: AcceptedConnection): Promise<void> {
+  const { attempt, ack, endpoint, label, apply } = input;
+  if (!attemptIsCurrent(attempt)) return;
+  const fingerprint = ack.pairing?.serverPublicKeyFingerprint ?? null;
+  const daemonTrusted = ack.pairing?.trusted ?? false;
+  const savedServer = fingerprint ? await loadTrustedServer() : null;
+  if (!attemptIsCurrent(attempt)) return;
+  const alreadyTrusted =
+    fingerprint !== null && savedServer !== null && savedServer.fingerprint === fingerprint;
+
+  if (fingerprint && alreadyTrusted) {
+    await enqueueStorage(() => saveTrustedServer({ serverId: ack.serverId, fingerprint }));
+    if (!attemptIsCurrent(attempt)) {
+      await enqueueStorage(() => clearTrustedServer());
+      return;
+    }
+  }
+
+  apply({
+    status: "connected",
+    serverId: ack.serverId,
+    serverLabel: ack.daemon.label ?? label ?? null,
+    serverVersion: ack.serverVersion,
+    fingerprint,
+    trusted: daemonTrusted || alreadyTrusted,
+  });
+
+  const saved: SavedConnection = { endpoint, label: label ?? "" };
+  await enqueueStorage(() => saveConnection(saved));
+  if (!attemptIsCurrent(attempt)) {
+    await enqueueStorage(() => clearConnection());
+    return;
+  }
+  apply({ saved });
+}
+
 export const useConnectionStore = create<ConnectionState>((set, get) => ({
   status: "idle",
   error: null,
@@ -88,8 +188,8 @@ export const useConnectionStore = create<ConnectionState>((set, get) => ({
   },
 
   async connect({ endpoint, label }) {
-    const previous = get().client;
-    previous?.close();
+    const attempt = (connectAttempt += 1);
+    get().client?.close();
 
     set({
       status: "connecting",
@@ -114,60 +214,14 @@ export const useConnectionStore = create<ConnectionState>((set, get) => ({
       clientType: "mobile",
       capabilities: { reconnect: true, binaryFrames: false },
     });
-
-    client.on("error", (err) => {
-      set({ status: "error", error: err.message });
-    });
-    client.on("reconnecting", ({ attempt }) => {
-      set({ status: "reconnecting", reconnectAttempt: attempt });
-    });
-    client.on("exhausted", () => {
-      set({ status: "exhausted", error: "Reconnect attempts exhausted" });
-    });
-
-    client.onWorkspaceState((workspace) => {
-      set((state) => {
-        const next = new Map(state.workspaces);
-        next.set(workspace.workspaceId, workspace);
-        return { workspaces: next };
-      });
-    });
-    client.onSessionState((session) => {
-      set((state) => {
-        const next = new Map(state.sessions);
-        next.set(session.sessionId, session);
-        return { sessions: next };
-      });
-    });
-
+    bindMobileClient(client, attempt, set);
     set({ client });
 
     try {
-      const ack: HelloAckMessage = await client.connect();
-      const fingerprint = ack.pairing?.serverPublicKeyFingerprint ?? null;
-      const trusted = ack.pairing?.trusted ?? false;
-
-      const savedServer = fingerprint ? await loadTrustedServer() : null;
-      const isTrusted =
-        fingerprint !== null && savedServer !== null && savedServer.fingerprint === fingerprint;
-
-      if (fingerprint && isTrusted) {
-        await saveTrustedServer({ serverId: ack.serverId, fingerprint });
-      }
-
-      set({
-        status: "connected",
-        serverId: ack.serverId,
-        serverLabel: ack.daemon.label ?? label ?? null,
-        serverVersion: ack.serverVersion,
-        fingerprint,
-        trusted: trusted || isTrusted,
-      });
-
-      const saved: SavedConnection = { endpoint, label: label ?? "" };
-      await saveConnection(saved);
-      set({ saved });
+      const ack = await client.connect();
+      await publishAcceptedConnection({ attempt, ack, endpoint, label, apply: set });
     } catch (err) {
+      if (!attemptIsCurrent(attempt)) return;
       const message = err instanceof Error ? err.message : String(err);
       set({ status: "error", error: message, client: null });
     }
@@ -186,24 +240,28 @@ export const useConnectionStore = create<ConnectionState>((set, get) => ({
   },
 
   async forget() {
-    get().client?.close();
-    await clearConnection();
+    connectAttempt += 1;
+    const client = get().client;
     set({
       status: "idle",
-      client: null,
-      endpoint: null,
+      error: null,
       serverId: null,
       serverLabel: null,
       serverVersion: null,
       fingerprint: null,
       trusted: false,
+      client: null,
+      endpoint: null,
+      reconnectAttempt: 0,
       workspaces: new Map(),
       sessions: new Map(),
       selectedSessions: new Map(),
       events: new Map(),
       saved: null,
-      error: null,
     });
+    client?.close();
+    await enqueueStorage(() => clearConnection());
+    await enqueueStorage(() => clearTrustedServer());
   },
 
   selectSession(workspaceId, sessionId) {
