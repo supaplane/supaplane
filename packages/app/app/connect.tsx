@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
@@ -6,7 +6,15 @@ import { useRouter } from "expo-router";
 import { Button } from "../src/components/Button.js";
 import { ConnectionBanner } from "../src/components/ConnectionBanner.js";
 import { TextField } from "../src/components/TextField.js";
+import {
+  DIRECT_CONNECTION_HINT,
+  DIRECT_CONNECTION_PLACEHOLDER,
+  directConnectionLede,
+} from "../src/direct-connection-guidance.js";
+import { BLANK_DAEMON_ENDPOINT, connectionDraft } from "../src/saved-host.js";
+import { startupHref } from "../src/startup-route.js";
 import { useConnectionStore } from "../src/state/connection-store.js";
+import { useStartupRedirect } from "../src/use-startup-redirect.js";
 import { colors, spacing, typography } from "../src/theme.js";
 
 function isValidWsUrl(value: string): boolean {
@@ -14,16 +22,25 @@ function isValidWsUrl(value: string): boolean {
 }
 
 export default function ConnectScreen() {
+  useStartupRedirect();
   const router = useRouter();
+  const hydrated = useConnectionStore((s) => s.hydrated);
   const status = useConnectionStore((s) => s.status);
   const saved = useConnectionStore((s) => s.saved);
   const error = useConnectionStore((s) => s.error);
   const connect = useConnectionStore((s) => s.connect);
   const disconnect = useConnectionStore((s) => s.disconnect);
+  const forget = useConnectionStore((s) => s.forget);
 
-  const [endpoint, setEndpoint] = useState(saved?.endpoint ?? "ws://");
-  const [label, setLabel] = useState(saved?.label ?? "");
+  const [endpoint, setEndpoint] = useState(BLANK_DAEMON_ENDPOINT);
+  const [label, setLabel] = useState("");
   const [validation, setValidation] = useState<string | null>(null);
+
+  useEffect(() => {
+    const draft = connectionDraft(saved);
+    setEndpoint(draft.endpoint);
+    setLabel(draft.label);
+  }, [saved]);
 
   const connecting = status === "connecting" || status === "reconnecting";
   const isConnected = status === "connected";
@@ -32,7 +49,7 @@ export default function ConnectScreen() {
     if (isConnected) {
       return "Connected. Use Sessions to pick a workspace, or Disconnect to pair a different daemon.";
     }
-    return "Enter the WebSocket URL of your Supaplane daemon. QR pairing arrives once the relay ships.";
+    return directConnectionLede();
   }, [isConnected]);
 
   const onConnect = async () => {
@@ -48,6 +65,10 @@ export default function ConnectScreen() {
         : { endpoint: endpoint.trim() },
     );
   };
+
+  if (!hydrated || startupHref(status) === "/sessions") {
+    return <SafeAreaView style={styles.root} />;
+  }
 
   return (
     <SafeAreaView style={styles.root} edges={["top", "left", "right"]}>
@@ -67,12 +88,12 @@ export default function ConnectScreen() {
               label="Daemon endpoint"
               value={endpoint}
               onChangeText={setEndpoint}
-              placeholder="ws://192.168.1.10:7700/ws"
+              placeholder={DIRECT_CONNECTION_PLACEHOLDER}
               autoCapitalize="none"
               autoCorrect={false}
               keyboardType="url"
               {...(validation ? { error: validation } : {})}
-              hint={error && status === "error" ? error : "WebSocket URL of the daemon"}
+              hint={error && status === "error" ? error : DIRECT_CONNECTION_HINT}
             />
             <TextField
               label="Label (optional)"
@@ -94,12 +115,24 @@ export default function ConnectScreen() {
                 <Button label="Disconnect" onPress={disconnect} variant="secondary" />
               </>
             ) : (
-              <Button
-                label={connecting ? "Connecting…" : "Connect"}
-                onPress={onConnect}
-                loading={connecting}
-                disabled={connecting}
-              />
+              <>
+                <Button
+                  label={connecting ? "Connecting…" : "Connect"}
+                  onPress={onConnect}
+                  loading={connecting}
+                  disabled={connecting}
+                />
+                {saved ? (
+                  <Button
+                    label="Forget saved host"
+                    onPress={() => {
+                      setValidation(null);
+                      void forget();
+                    }}
+                    variant="secondary"
+                  />
+                ) : null}
+              </>
             )}
           </View>
         </ScrollView>

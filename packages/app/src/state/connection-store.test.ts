@@ -1,0 +1,296 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import { reconnectsToSavedHost } from "../saved-host.js";
+import { useConnectionStore } from "./connection-store.js";
+
+interface StorageMocks {
+  clearConnection: ReturnType<typeof vi.fn>;
+  clearTrustedServer: ReturnType<typeof vi.fn>;
+  saveConnection: ReturnType<typeof vi.fn>;
+  saveTrustedServer: ReturnType<typeof vi.fn>;
+}
+
+interface ClientHarness {
+  listeners: Map<string, (payload: unknown) => void>;
+  setConnect: (impl: () => Promise<unknown>) => void;
+  setRpc: (impl: (method: string) => Promise<unknown>) => void;
+}
+
+vi.mock("../storage.js", () => {
+  const mocks = {
+    clearConnection: vi.fn<() => Promise<void>>(async () => undefined),
+    clearTrustedServer: vi.fn<() => Promise<void>>(async () => undefined),
+    loadSavedConnection: vi.fn<() => Promise<null>>(async () => null),
+    loadTrustedServer: vi.fn<() => Promise<null>>(async () => null),
+    saveConnection: vi.fn<() => Promise<void>>(async () => undefined),
+    saveTrustedServer: vi.fn<() => Promise<void>>(async () => undefined),
+  };
+  Reflect.set(globalThis, "__supaplaneStorageMocks", mocks);
+  return mocks;
+});
+
+vi.mock("@echohello/client", () => {
+  const clients: SupaplaneClient[] = [];
+  let connectImpl: () => Promise<unknown> = () => Promise.reject(new Error("unset"));
+  let rpcImpl: (method: string) => Promise<unknown>;
+
+  class SupaplaneClient {
+    readonly listeners = new Map<string, (payload: unknown) => void>();
+    readonly close = vi.fn<() => void>();
+    constructor() {
+      clients.push(this);
+    }
+    async connect(): Promise<unknown> {
+      const hello = await connectImpl();
+      this.listeners.get("open")?.(hello);
+      return hello;
+    }
+    rpc(method: string): Promise<unknown> {
+      return rpcImpl(method);
+    }
+    on(event: string, listener: (payload: unknown) => void): () => void {
+      this.listeners.set(event, listener);
+      return () => {
+        this.listeners.delete(event);
+      };
+    }
+    onWorkspaceState(): () => void {
+      return () => {
+        this.listeners.delete("workspace");
+      };
+    }
+    onSessionState(listener: (payload: unknown) => void): () => void {
+      return this.on("session", listener);
+    }
+    onAgentEvent(listener: (payload: unknown) => void): () => void {
+      return this.on("agent", listener);
+    }
+  }
+
+  const harness: ClientHarness = {
+    get listeners() {
+      return clients.at(-1)?.listeners ?? new Map();
+    },
+    setConnect(impl) {
+      connectImpl = impl;
+    },
+    setRpc(impl) {
+      rpcImpl = impl;
+    },
+  };
+  Reflect.set(globalThis, "__supaplaneClientHarness", harness);
+  return { SupaplaneClient };
+});
+
+function storageMocks(): StorageMocks {
+  const mocks = Reflect.get(globalThis, "__supaplaneStorageMocks") as StorageMocks | undefined;
+  if (!mocks) throw new Error("storage mocks were not installed");
+  return mocks;
+}
+
+function clientHarness(): ClientHarness {
+  const harness = Reflect.get(globalThis, "__supaplaneClientHarness") as ClientHarness | undefined;
+  if (!harness) throw new Error("client harness was not installed");
+  return harness;
+}
+
+const ack = {
+  type: "hello_ack" as const,
+  serverId: "srv-1",
+  serverVersion: "0.0.0",
+  daemon: { label: "desk", startedAt: 0, platform: "darwin", arch: "arm64" },
+};
+
+const waitingSession = {
+  sessionId: "session-1",
+  workspaceId: "workspace-1",
+  providerId: "cursor",
+  status: "waiting",
+  startedAt: 0,
+  updatedAt: 0,
+  pendingPermission: {
+    requestId: "permission-1",
+    reason: "Edit file",
+    payload: {},
+    ts: 0,
+  },
+};
+
+function resetStore(): void {
+  useConnectionStore.setState({
+    status: "idle",
+    error: null,
+    serverId: null,
+    serverLabel: null,
+    serverVersion: null,
+    fingerprint: null,
+    trusted: false,
+    client: null,
+    endpoint: null,
+    reconnectAttempt: 0,
+    workspaces: new Map(),
+    sessions: new Map(),
+    selectedSessions: new Map(),
+    events: new Map(),
+    saved: null,
+    hydrated: true,
+  });
+}
+
+describe("connection store", () => {
+  beforeEach(() => {
+    resetStore();
+    storageMocks().clearConnection.mockClear();
+    storageMocks().clearTrustedServer.mockClear();
+    storageMocks().saveConnection.mockClear();
+    storageMocks().saveTrustedServer.mockClear();
+    clientHarness().listeners.clear();
+    clientHarness().setConnect(() => Promise.reject(new Error("unset")));
+    clientHarness().setRpc(async (method) =>
+      method === "session.list" ? { sessions: [] } : { workspaces: [] },
+    );
+  });
+
+  it("clears the saved host and returns setup to idle", async () => {
+    const close = vi.fn<() => void>();
+    useConnectionStore.setState({
+      status: "connected",
+      saved: { endpoint: "ws://192.168.1.10:17687/ws", label: "Work Mac" },
+      client: { close } as never,
+      endpoint: "ws://192.168.1.10:17687/ws",
+      serverId: "srv-1",
+      fingerprint: "fp",
+      trusted: true,
+    });
+
+    await useConnectionStore.getState().forget();
+
+    const state = useConnectionStore.getState();
+    expect(close).toHaveBeenCalledOnce();
+    expect(storageMocks().clearConnection).toHaveBeenCalledOnce();
+    expect(storageMocks().clearTrustedServer).toHaveBeenCalledOnce();
+    expect(state.status).toBe("idle");
+    expect(state.saved).toBeNull();
+    expect(state.endpoint).toBeNull();
+    expect(state.client).toBeNull();
+    expect(state.fingerprint).toBeNull();
+    expect(state.trusted).toBe(false);
+    expect(state.error).toBeNull();
+    expect(reconnectsToSavedHost(state.status, state.saved)).toBe(false);
+  });
+
+  it("ignores a connect failure that lands after the host is forgotten", async () => {
+    let rejectConnect: (err: Error) => void = () => undefined;
+    clientHarness().setConnect(
+      () =>
+        new Promise((_, reject) => {
+          rejectConnect = reject;
+        }),
+    );
+
+    const pending = useConnectionStore.getState().connect({
+      endpoint: "ws://10.0.0.8:17687/ws",
+      label: "Work Mac",
+    });
+    await useConnectionStore.getState().forget();
+    rejectConnect(new Error("unreachable"));
+    clientHarness().listeners.get("error")?.(new Error("socket closed"));
+    await pending;
+
+    const state = useConnectionStore.getState();
+    expect(state.status).toBe("idle");
+    expect(state.error).toBeNull();
+    expect(state.saved).toBeNull();
+    expect(storageMocks().saveConnection).not.toHaveBeenCalled();
+  });
+
+  it("does not restore a host when the handshake finishes after forget", async () => {
+    let resolveAck: (value: typeof ack) => void = () => undefined;
+    clientHarness().setConnect(
+      () =>
+        new Promise((resolve) => {
+          resolveAck = resolve;
+        }),
+    );
+
+    const pending = useConnectionStore.getState().connect({
+      endpoint: "ws://10.0.0.8:17687/ws",
+      label: "Work Mac",
+    });
+    await useConnectionStore.getState().forget();
+    resolveAck(ack);
+    await pending;
+
+    expect(useConnectionStore.getState().status).toBe("idle");
+    expect(useConnectionStore.getState().saved).toBeNull();
+    expect(storageMocks().saveConnection).not.toHaveBeenCalled();
+    expect(storageMocks().clearConnection).toHaveBeenCalled();
+  });
+
+  it("saves a host when the handshake finishes first", async () => {
+    clientHarness().setConnect(async () => ack);
+    await useConnectionStore.getState().connect({ endpoint: "ws://10.0.0.2:17687/ws" });
+
+    expect(storageMocks().saveConnection).toHaveBeenCalledWith({
+      endpoint: "ws://10.0.0.2:17687/ws",
+      label: "",
+    });
+    expect(useConnectionStore.getState().status).toBe("connected");
+    expect(useConnectionStore.getState().saved).toEqual({
+      endpoint: "ws://10.0.0.2:17687/ws",
+      label: "",
+    });
+  });
+
+  it("restores a pending request once when the same client reconnects", async () => {
+    const harness = clientHarness();
+    harness.setConnect(async () => ack);
+    await useConnectionStore.getState().connect({ endpoint: "ws://10.0.0.2:17687/ws" });
+
+    harness.listeners.get("close")?.({ code: 1006, reason: "" });
+    harness.listeners.get("reconnecting")?.({ attempt: 1 });
+    harness.setRpc(async (method) =>
+      method === "session.list" ? { sessions: [waitingSession] } : { workspaces: [] },
+    );
+    harness.listeners.get("open")?.(ack);
+    harness.listeners.get("agent")?.({
+      type: "permission_request",
+      sessionId: waitingSession.sessionId,
+      ...waitingSession.pendingPermission,
+    });
+
+    await vi.waitFor(() => {
+      const state = useConnectionStore.getState();
+      expect(state.status).toBe("connected");
+      expect(state.reconnectAttempt).toBe(0);
+      expect(state.sessions.get(waitingSession.sessionId)?.pendingPermission).toEqual(
+        waitingSession.pendingPermission,
+      );
+      expect(state.events.get(waitingSession.sessionId)).toHaveLength(1);
+    });
+  });
+
+  it("ignores an in-flight reconnect snapshot after forgetting the host", async () => {
+    const harness = clientHarness();
+    harness.setConnect(async () => ack);
+    await useConnectionStore.getState().connect({ endpoint: "ws://10.0.0.2:17687/ws" });
+
+    let finishSnapshot: (value: unknown) => void = () => undefined;
+    const snapshot = new Promise((resolve) => {
+      finishSnapshot = resolve;
+    });
+    harness.setRpc(async (method) =>
+      method === "session.list" ? await snapshot : { workspaces: [] },
+    );
+    harness.listeners.get("open")?.(ack);
+    await useConnectionStore.getState().forget();
+    finishSnapshot({ sessions: [waitingSession] });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    const state = useConnectionStore.getState();
+    expect(state.status).toBe("idle");
+    expect(state.saved).toBeNull();
+    expect(state.sessions.size).toBe(0);
+    expect(state.events.size).toBe(0);
+  });
+});

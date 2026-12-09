@@ -35,6 +35,10 @@ export async function clearConnection(): Promise<void> {
   await AsyncStorage.removeMany([ENDPOINT_KEY, LABEL_KEY]);
 }
 
+export async function clearTrustedServer(): Promise<void> {
+  await AsyncStorage.removeMany([SERVER_ID_KEY, FINGERPRINT_KEY]);
+}
+
 export async function loadTrustedServer(): Promise<TrustedServer | null> {
   const [serverId, fingerprint] = await Promise.all([
     AsyncStorage.getItem(SERVER_ID_KEY),

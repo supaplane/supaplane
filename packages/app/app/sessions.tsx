@@ -1,12 +1,14 @@
 import { useEffect, useMemo } from "react";
 import { FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { Stack, useRouter } from "expo-router";
+import { Stack, useNavigationContainerRef, useRouter } from "expo-router";
 import type { SessionState, WorkspaceState } from "@echohello/protocol";
 
 import { ConnectionBanner } from "../src/components/ConnectionBanner.js";
 import { Button } from "../src/components/Button.js";
 import { sessionNeedsAttention } from "../src/permission-prompt.js";
+import { reconnectsToSavedHost } from "../src/saved-host.js";
+import { navigationTarget } from "../src/startup-route.js";
 import { useConnectionStore } from "../src/state/connection-store.js";
 import { colors, radius, spacing, typography } from "../src/theme.js";
 
@@ -17,21 +19,28 @@ interface Row {
 
 export default function SessionsScreen() {
   const router = useRouter();
+  const navigation = useNavigationContainerRef();
   const status = useConnectionStore((s) => s.status);
   const workspaces = useConnectionStore((s) => s.workspaces);
   const sessions = useConnectionStore((s) => s.sessions);
   const connect = useConnectionStore((s) => s.connect);
+  const forget = useConnectionStore((s) => s.forget);
   const saved = useConnectionStore((s) => s.saved);
 
   useEffect(() => {
-    if (status === "idle" || status === "disconnected") {
-      if (saved) {
+    const sync = (): void => {
+      if (reconnectsToSavedHost(status, saved)) {
         void connect({ endpoint: saved.endpoint, label: saved.label });
-      } else {
-        router.replace("/connect");
+        return;
       }
-    }
-  }, [status, saved, connect, router]);
+      const href = navigationTarget("/sessions", status, navigation.isReady());
+      if (!href) return;
+      router.replace(href);
+    };
+
+    if (!navigation.isReady()) return navigation.addListener("ready", sync);
+    sync();
+  }, [status, saved, connect, router, navigation]);
 
   const rows = useMemo<Row[]>(() => {
     const list = Array.from(workspaces.values()).sort((a, b) => {
@@ -54,7 +63,7 @@ export default function SessionsScreen() {
       <ConnectionBanner />
       <View style={styles.headerRow}>
         <Text style={typography.title}>Workspaces</Text>
-        <Button label="Pair new" onPress={() => router.push("/connect")} variant="secondary" />
+        <Button label="Forget host" onPress={() => void forget()} variant="secondary" />
       </View>
       <FlatList
         data={rows}

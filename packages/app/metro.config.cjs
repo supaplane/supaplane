@@ -1,20 +1,20 @@
 const { getDefaultConfig } = require("expo/metro-config");
-const path = require("path");
 
-const projectRoot = __dirname;
+const config = getDefaultConfig(__dirname);
+const javascriptExtension = ".js";
 
-console.log("[metro.config.cjs] projectRoot=", projectRoot);
-
-const config = getDefaultConfig(projectRoot);
-
-config.watchFolders = [projectRoot];
-
-const monorepoRoot = path.resolve(projectRoot, "..", "..");
-config.resolver.nodeModulesPaths = [
-  path.resolve(projectRoot, "node_modules"),
-  path.resolve(monorepoRoot, "node_modules"),
-];
-
-console.log("[metro.config.cjs] nodeModulesPaths=", config.resolver.nodeModulesPaths);
+// Keep explicit ESM specifiers while Metro bundles the TypeScript sources.
+config.resolver.resolveRequest = (context, moduleName, platform) => {
+  try {
+    return context.resolveRequest(context, moduleName, platform);
+  } catch (error) {
+    if (!moduleName.startsWith(".") || !moduleName.endsWith(javascriptExtension)) throw error;
+    return context.resolveRequest(
+      context,
+      moduleName.slice(0, -javascriptExtension.length),
+      platform,
+    );
+  }
+};
 
 module.exports = config;

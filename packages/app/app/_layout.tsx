@@ -1,31 +1,16 @@
 import { useEffect } from "react";
-import { Stack, useRouter } from "expo-router";
+import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { useConnectionStore } from "../src/state/connection-store.js";
 
 export default function RootLayout(): React.JSX.Element {
-  const router = useRouter();
   const hydrate = useConnectionStore((s) => s.hydrate);
-  const status = useConnectionStore((s) => s.status);
 
   useEffect(() => {
     void hydrate();
   }, [hydrate]);
-
-  useEffect(() => {
-    if (
-      status === "idle" ||
-      status === "disconnected" ||
-      status === "error" ||
-      status === "exhausted"
-    ) {
-      router.replace("/connect");
-    } else if (status === "connected" || status === "connecting" || status === "reconnecting") {
-      router.replace("/sessions");
-    }
-  }, [status, router]);
 
   return (
     <SafeAreaProvider>
@@ -42,6 +27,16 @@ export default function RootLayout(): React.JSX.Element {
         <Stack.Screen name="connect" options={{ headerShown: false }} />
         <Stack.Screen name="sessions" options={{ headerShown: false }} />
         <Stack.Screen name="session/[id]" options={{ headerShown: true }} />
+        <Stack.Screen
+          name="chat-options"
+          options={{
+            headerShown: false,
+            presentation: "formSheet",
+            sheetAllowedDetents: [0.55, 1],
+            sheetGrabberVisible: true,
+            sheetCornerRadius: 28,
+          }}
+        />
       </Stack>
     </SafeAreaProvider>
   );
