@@ -255,10 +255,11 @@ describe("daemon e2e: interactive permission reconnect", () => {
     const listed = await second.client.rpc<never, { sessions: SessionState[] }>("session.list");
     const requestId = listed.sessions[0]?.pendingPermission?.requestId;
     expect(requestId).toBe("perm_delete file");
+    if (requestId === undefined) throw new Error("missing pending permission");
 
     second.client.sendCommand({
       type: "permission.resolve",
-      requestId: requestId!,
+      requestId,
       decision: "deny",
     });
     await expect(provider.last?.settled()).resolves.toEqual({

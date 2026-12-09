@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { AgentEvent } from "@echohello/protocol";
+import type { AgentEvent, SessionState } from "@echohello/protocol";
 
 import {
   pendingPermission,
@@ -8,7 +8,6 @@ import {
   sessionNeedsAttention,
   upsertPermissionEvent,
 } from "./permission-prompt.js";
-import type { SessionState } from "@echohello/protocol";
 
 const OPTIONS = {
   options: [

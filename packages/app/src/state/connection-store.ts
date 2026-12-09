@@ -87,6 +87,45 @@ function parseSessionList(result: unknown): SessionState[] {
   return sessions.map((session) => SessionStateSchema.parse(session));
 }
 
+async function restoreSnapshot(args: {
+  client: SupaplaneClient;
+  label: string | undefined;
+  generation: number;
+  currentGeneration: () => number;
+  isCurrentClient: () => boolean;
+  setConnected: (ack: HelloAckMessage, trusted: boolean, fingerprint: string | null) => void;
+  applyLists: (workspaces: WorkspaceState[], sessions: SessionState[]) => void;
+  setSyncError: (message: string) => void;
+  ack: HelloAckMessage;
+}): Promise<void> {
+  const fingerprint = args.ack.pairing?.serverPublicKeyFingerprint ?? null;
+  const trusted = args.ack.pairing?.trusted ?? false;
+  const savedServer = fingerprint ? await loadTrustedServer() : null;
+  const isTrusted =
+    fingerprint !== null && savedServer !== null && savedServer.fingerprint === fingerprint;
+
+  if (fingerprint && isTrusted) {
+    await saveTrustedServer({ serverId: args.ack.serverId, fingerprint });
+  }
+
+  if (args.generation !== args.currentGeneration() || !args.isCurrentClient()) return;
+
+  args.setConnected(args.ack, trusted || isTrusted, fingerprint);
+
+  try {
+    const [workspaceResult, sessionResult] = await Promise.all([
+      args.client.rpc("workspace.list"),
+      args.client.rpc("session.list"),
+    ]);
+    if (args.generation !== args.currentGeneration() || !args.isCurrentClient()) return;
+    args.applyLists(parseWorkspaceList(workspaceResult), parseSessionList(sessionResult));
+  } catch (err) {
+    if (args.generation !== args.currentGeneration() || !args.isCurrentClient()) return;
+    const message = err instanceof Error ? err.message : String(err);
+    args.setSyncError(`Failed to restore session state: ${message}`);
+  }
+}
+
 export const useConnectionStore = create<ConnectionState>((set, get) => ({
   status: "idle",
   error: null,
@@ -172,40 +211,28 @@ export const useConnectionStore = create<ConnectionState>((set, get) => ({
     });
 
     client.on("open", (ack: HelloAckMessage) => {
-      const generation = ++snapshotGeneration;
-      void (async () => {
-        const fingerprint = ack.pairing?.serverPublicKeyFingerprint ?? null;
-        const trusted = ack.pairing?.trusted ?? false;
-        const savedServer = fingerprint ? await loadTrustedServer() : null;
-        const isTrusted =
-          fingerprint !== null && savedServer !== null && savedServer.fingerprint === fingerprint;
-
-        if (fingerprint && isTrusted) {
-          await saveTrustedServer({ serverId: ack.serverId, fingerprint });
-        }
-
-        if (generation !== snapshotGeneration || get().client !== client) return;
-
-        set({
-          status: "connected",
-          serverId: ack.serverId,
-          serverLabel: ack.daemon.label ?? label ?? null,
-          serverVersion: ack.serverVersion,
-          fingerprint,
-          trusted: trusted || isTrusted,
-          error: null,
-          reconnectAttempt: 0,
-        });
-
-        try {
-          const [workspaceResult, sessionResult] = await Promise.all([
-            client.rpc("workspace.list"),
-            client.rpc("session.list"),
-          ]);
-          if (generation !== snapshotGeneration || get().client !== client) return;
-
-          const workspaces = parseWorkspaceList(workspaceResult);
-          const sessions = parseSessionList(sessionResult);
+      snapshotGeneration += 1;
+      const generation = snapshotGeneration;
+      void restoreSnapshot({
+        client,
+        label,
+        generation,
+        currentGeneration: () => snapshotGeneration,
+        isCurrentClient: () => get().client === client,
+        ack,
+        setConnected: (hello, trusted, fingerprint) => {
+          set({
+            status: "connected",
+            serverId: hello.serverId,
+            serverLabel: hello.daemon.label ?? label ?? null,
+            serverVersion: hello.serverVersion,
+            fingerprint,
+            trusted,
+            error: null,
+            reconnectAttempt: 0,
+          });
+        },
+        applyLists: (workspaces, sessions) => {
           set((state) => {
             const workspaceMap = new Map(
               workspaces.map((workspace) => [workspace.workspaceId, workspace]),
@@ -217,12 +244,11 @@ export const useConnectionStore = create<ConnectionState>((set, get) => ({
             }
             return { workspaces: workspaceMap, sessions: sessionMap, events };
           });
-        } catch (err) {
-          if (generation !== snapshotGeneration || get().client !== client) return;
-          const message = err instanceof Error ? err.message : String(err);
-          set({ error: `Failed to restore session state: ${message}` });
-        }
-      })();
+        },
+        setSyncError: (message) => {
+          set({ error: message });
+        },
+      });
     });
 
     set({ client });
