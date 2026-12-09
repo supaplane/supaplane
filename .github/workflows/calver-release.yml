@@ -63,12 +63,10 @@ jobs:
             release_flags+=(--notes-start-tag "$previous")
           fi
 
-          base="$(date -u +%Y.%m.%d)"
-          tag="$base"
-          n=2
-          while git show-ref --verify --quiet "refs/tags/$tag"; do
-            tag="$base-$n"
-            n=$((n + 1))
-          done
+          tag="$(date -u +%Y.%m.%d)"
+          if git show-ref --verify --quiet "refs/tags/$tag"; then
+            echo "::notice::Stable release tag $tag already exists. Stable releases use one tag per UTC day."
+            exit 0
+          fi
 
           gh release create "$tag" --target "$GITHUB_SHA" --title "$tag" "${release_flags[@]}"

@@ -111,7 +111,7 @@ Open **Fold / Start here** for usage guidance, **Fold / Foundations** for the th
 
 The CalVer Release workflow checks `main` each day at 03:17 UTC. It publishes a `YYYY.MM.DD-nightly` GitHub prerelease when there are commits since the previous nightly. GitHub keeps the stable release marked as Latest.
 
-To publish stable, open **Actions → CalVer Release → Run workflow**, select `main`, and run it. The workflow skips commits already covered by the latest stable release. It publishes a `YYYY.MM.DD` release, adding `-2`, `-3`, and so on for additional releases on the same UTC date.
+To publish stable, open **Actions → CalVer Release → Run workflow**, select `main`, and run it. The workflow publishes a `YYYY.MM.DD` release. It skips commits already covered by the latest stable release and skips publishing if today's UTC date tag already exists.
 
 GitHub generates the stable changelog from the previous stable tag through the commit being released. That range includes changes shipped in every intervening nightly.
 
