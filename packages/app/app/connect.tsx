@@ -6,7 +6,9 @@ import { useRouter } from "expo-router";
 import { Button } from "../src/components/Button.js";
 import { ConnectionBanner } from "../src/components/ConnectionBanner.js";
 import { TextField } from "../src/components/TextField.js";
+import { startupHref } from "../src/startup-route.js";
 import { useConnectionStore } from "../src/state/connection-store.js";
+import { useStartupRedirect } from "../src/use-startup-redirect.js";
 import { colors, spacing, typography } from "../src/theme.js";
 
 function isValidWsUrl(value: string): boolean {
@@ -14,7 +16,9 @@ function isValidWsUrl(value: string): boolean {
 }
 
 export default function ConnectScreen() {
+  useStartupRedirect();
   const router = useRouter();
+  const hydrated = useConnectionStore((s) => s.hydrated);
   const status = useConnectionStore((s) => s.status);
   const saved = useConnectionStore((s) => s.saved);
   const error = useConnectionStore((s) => s.error);
@@ -48,6 +52,10 @@ export default function ConnectScreen() {
         : { endpoint: endpoint.trim() },
     );
   };
+
+  if (!hydrated || startupHref(status) === "/sessions") {
+    return <SafeAreaView style={styles.root} />;
+  }
 
   return (
     <SafeAreaView style={styles.root} edges={["top", "left", "right"]}>

@@ -43,6 +43,7 @@ interface ConnectionState {
   events: Map<string, AgentEvent[]>;
 
   saved: SavedConnection | null;
+  hydrated: boolean;
 
   hydrate: () => Promise<void>;
   connect: (input: { endpoint: string; label?: string }) => Promise<void>;
@@ -72,12 +73,17 @@ export const useConnectionStore = create<ConnectionState>((set, get) => ({
   selectedSessions: new Map(),
   events: new Map(),
   saved: null,
+  hydrated: false,
 
   async hydrate() {
-    const saved = await loadSavedConnection();
-    set({ saved });
-    if (saved) {
-      await get().connect({ endpoint: saved.endpoint, label: saved.label });
+    try {
+      const saved = await loadSavedConnection();
+      set({ saved });
+      if (saved) {
+        await get().connect({ endpoint: saved.endpoint, label: saved.label });
+      }
+    } finally {
+      set({ hydrated: true });
     }
   },
 

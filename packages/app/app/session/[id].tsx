@@ -24,9 +24,11 @@ import {
   type PermissionDecisionName,
 } from "../../src/permission-prompt.js";
 import { useConnectionStore } from "../../src/state/connection-store.js";
+import { useStartupRedirect } from "../../src/use-startup-redirect.js";
 import { colors, spacing, typography } from "../../src/theme.js";
 
 export default function SessionScreen() {
+  useStartupRedirect();
   const router = useRouter();
   const headerHeight = useHeaderHeight();
   const params = useLocalSearchParams<{ id: string }>();

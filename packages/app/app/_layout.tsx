@@ -1,37 +1,16 @@
 import { useEffect } from "react";
-import { Stack, useNavigationContainerRef, useRouter } from "expo-router";
+import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { useConnectionStore } from "../src/state/connection-store.js";
 
 export default function RootLayout(): React.JSX.Element {
-  const router = useRouter();
-  const navigation = useNavigationContainerRef();
   const hydrate = useConnectionStore((s) => s.hydrate);
-  const status = useConnectionStore((s) => s.status);
 
   useEffect(() => {
     void hydrate();
   }, [hydrate]);
-
-  useEffect(() => {
-    const syncRoute = (): void => {
-      if (
-        status === "idle" ||
-        status === "disconnected" ||
-        status === "error" ||
-        status === "exhausted"
-      ) {
-        router.replace("/connect");
-      } else if (status === "connected" || status === "connecting" || status === "reconnecting") {
-        router.replace("/sessions");
-      }
-    };
-
-    if (!navigation.isReady()) return navigation.addListener("ready", syncRoute);
-    syncRoute();
-  }, [status, router, navigation]);
 
   return (
     <SafeAreaProvider>

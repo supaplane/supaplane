@@ -13,6 +13,7 @@ import { chatModel } from "../src/chat-model.js";
 import { GlassSurface, useLiquidGlass } from "../src/components/glass-surface.js";
 import { ModelIcon } from "../src/components/model-mark.js";
 import { useConnectionStore } from "../src/state/connection-store.js";
+import { useStartupRedirect } from "../src/use-startup-redirect.js";
 import { colors, radius, spacing, typography } from "../src/theme.js";
 
 type Catalog<T> = { status: "loading" | "error" | "managed" } | { status: "ready"; items: T[] };
@@ -20,6 +21,7 @@ type Catalog<T> = { status: "loading" | "error" | "managed" } | { status: "ready
 type Section = "new" | "chats" | "attachments";
 
 export default function ChatOptions() {
+  useStartupRedirect();
   const router = useRouter();
   const { workspaceId, sessionId, section } = useLocalSearchParams<{
     workspaceId: string;
