@@ -7,6 +7,7 @@ import type { SessionState, WorkspaceState } from "@echohello/protocol";
 import { ConnectionBanner } from "../src/components/ConnectionBanner.js";
 import { Button } from "../src/components/Button.js";
 import { sessionNeedsAttention } from "../src/permission-prompt.js";
+import { reconnectsToSavedHost } from "../src/saved-host.js";
 import { navigationTarget } from "../src/startup-route.js";
 import { useConnectionStore } from "../src/state/connection-store.js";
 import { colors, radius, spacing, typography } from "../src/theme.js";
@@ -23,11 +24,12 @@ export default function SessionsScreen() {
   const workspaces = useConnectionStore((s) => s.workspaces);
   const sessions = useConnectionStore((s) => s.sessions);
   const connect = useConnectionStore((s) => s.connect);
+  const forget = useConnectionStore((s) => s.forget);
   const saved = useConnectionStore((s) => s.saved);
 
   useEffect(() => {
     const sync = (): void => {
-      if ((status === "idle" || status === "disconnected") && saved) {
+      if (reconnectsToSavedHost(status, saved)) {
         void connect({ endpoint: saved.endpoint, label: saved.label });
         return;
       }
@@ -61,7 +63,7 @@ export default function SessionsScreen() {
       <ConnectionBanner />
       <View style={styles.headerRow}>
         <Text style={typography.title}>Workspaces</Text>
-        <Button label="Pair new" onPress={() => router.push("/connect")} variant="secondary" />
+        <Button label="Forget host" onPress={() => void forget()} variant="secondary" />
       </View>
       <FlatList
         data={rows}
