@@ -1,10 +1,6 @@
-import { Redirect } from "expo-router";
-import { useConnectionStore } from "../src/state/connection-store.js";
+import { useStartupRedirect } from "../src/use-startup-redirect.js";
 
-export default function Index(): React.JSX.Element {
-  const status = useConnectionStore((s) => s.status);
-  if (status === "connected" || status === "connecting" || status === "reconnecting") {
-    return <Redirect href="/sessions" />;
-  }
-  return <Redirect href="/connect" />;
+export default function Index(): null {
+  useStartupRedirect();
+  return null;
 }
