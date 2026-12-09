@@ -48,6 +48,16 @@ export default function RootLayout(): React.JSX.Element {
         <Stack.Screen name="connect" options={{ headerShown: false }} />
         <Stack.Screen name="sessions" options={{ headerShown: false }} />
         <Stack.Screen name="session/[id]" options={{ headerShown: true }} />
+        <Stack.Screen
+          name="chat-options"
+          options={{
+            headerShown: false,
+            presentation: "formSheet",
+            sheetAllowedDetents: [0.55, 1],
+            sheetGrabberVisible: true,
+            sheetCornerRadius: 28,
+          }}
+        />
       </Stack>
     </SafeAreaProvider>
   );

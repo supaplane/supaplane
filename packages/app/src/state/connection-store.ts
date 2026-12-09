@@ -39,6 +39,7 @@ interface ConnectionState {
 
   workspaces: Map<string, WorkspaceState>;
   sessions: Map<string, SessionState>;
+  selectedSessions: Map<string, string>;
   events: Map<string, AgentEvent[]>;
 
   saved: SavedConnection | null;
@@ -47,6 +48,7 @@ interface ConnectionState {
   connect: (input: { endpoint: string; label?: string }) => Promise<void>;
   disconnect: () => void;
   forget: () => Promise<void>;
+  selectSession: (workspaceId: string, sessionId: string) => void;
   recordEvent: (event: AgentEvent) => void;
   clearEvents: (sessionId: string) => void;
 }
@@ -67,6 +69,7 @@ export const useConnectionStore = create<ConnectionState>((set, get) => ({
   reconnectAttempt: 0,
   workspaces: new Map(),
   sessions: new Map(),
+  selectedSessions: new Map(),
   events: new Map(),
   saved: null,
 
@@ -94,6 +97,7 @@ export const useConnectionStore = create<ConnectionState>((set, get) => ({
       client: null,
       workspaces: new Map(),
       sessions: new Map(),
+      selectedSessions: new Map(),
       events: new Map(),
       reconnectAttempt: 0,
     });
@@ -170,6 +174,7 @@ export const useConnectionStore = create<ConnectionState>((set, get) => ({
       client: null,
       workspaces: new Map(),
       sessions: new Map(),
+      selectedSessions: new Map(),
       events: new Map(),
     });
   },
@@ -188,9 +193,19 @@ export const useConnectionStore = create<ConnectionState>((set, get) => ({
       trusted: false,
       workspaces: new Map(),
       sessions: new Map(),
+      selectedSessions: new Map(),
       events: new Map(),
       saved: null,
       error: null,
+    });
+  },
+
+  selectSession(workspaceId, sessionId) {
+    set((state) => {
+      if (state.sessions.get(sessionId)?.workspaceId !== workspaceId) return state;
+      const selectedSessions = new Map(state.selectedSessions);
+      selectedSessions.set(workspaceId, sessionId);
+      return { selectedSessions };
     });
   },
 

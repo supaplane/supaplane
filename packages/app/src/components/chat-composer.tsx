@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import {
   AccessibilityInfo,
+  type GestureResponderEvent,
   LayoutAnimation,
   Platform,
   Pressable,
@@ -10,10 +11,11 @@ import {
   View,
   useWindowDimensions,
 } from "react-native";
-import { isGlassEffectAPIAvailable, isLiquidGlassAvailable } from "expo-glass-effect";
 
+import type { chatModel } from "../chat-model.js";
 import { colors, radius, spacing, typography } from "../theme.js";
-import { GlassSurface } from "./glass-surface.js";
+import { GlassSurface, useLiquidGlass } from "./glass-surface.js";
+import { ModelIcon } from "./model-mark.js";
 
 interface Props {
   draft: string;
@@ -21,15 +23,20 @@ interface Props {
   editable: boolean;
   onChangeDraft: (draft: string) => void;
   onSend: () => void;
-  onChooseSession: (() => void) | undefined;
+  model: ReturnType<typeof chatModel>;
+  onOptions: () => void;
+  onAttachments: () => void;
 }
 
 const TOUCH_TARGET = 44;
 const MAX_PROMPT_HEIGHT = 160;
+const MAX_EXPANDED_HEIGHT = 240;
+const EXPANDED_PROMPT_HEIGHT = 112;
 const PROMPT_SCREEN_HEIGHT_DIVISOR = 3;
 const PROMPT_PADDING = 10;
 const PROMPT_LINE_HEIGHT = 24;
 const MORPH_DURATION = 150;
+const EXPAND_SWIPE_DISTANCE = 32;
 
 export function ChatComposer({
   draft,
@@ -37,19 +44,28 @@ export function ChatComposer({
   editable,
   onChangeDraft,
   onSend,
-  onChooseSession,
+  model,
+  onOptions,
+  onAttachments,
 }: Props) {
   const { fontScale, height } = useWindowDimensions();
-  const minHeight = Math.max(
+  const [expanded, setExpanded] = useState(false);
+  const lineHeight = Math.max(
     TOUCH_TARGET,
     Math.ceil(PROMPT_LINE_HEIGHT * fontScale) + PROMPT_PADDING * 2,
   );
   const maxHeight = Math.max(
-    minHeight,
-    Math.min(MAX_PROMPT_HEIGHT, Math.floor(height / PROMPT_SCREEN_HEIGHT_DIVISOR)),
+    lineHeight,
+    Math.min(
+      expanded ? MAX_EXPANDED_HEIGHT : MAX_PROMPT_HEIGHT,
+      Math.floor(height / PROMPT_SCREEN_HEIGHT_DIVISOR),
+    ),
   );
+  const minHeight = expanded
+    ? Math.min(maxHeight, Math.max(lineHeight, EXPANDED_PROMPT_HEIGHT))
+    : lineHeight;
   const [measuredHeight, setMeasuredHeight] = useState(0);
-  const [editing, setEditing] = useState(false);
+  const handleTouch = useRef<{ pageX: number; pageY: number } | null>(null);
   const reduceMotion = useRef(true);
   const glass = useLiquidGlass();
   const promptHeight = Math.min(maxHeight, Math.max(minHeight, measuredHeight));
@@ -85,54 +101,107 @@ export function ChatComposer({
       });
     }
   };
-  const setFocus = (focused: boolean): void => {
-    if (editing === focused) return;
-    if (onChooseSession) morph();
-    setEditing(focused);
+  const resize = (next: boolean): void => {
+    if (next === expanded) return;
+    morph();
+    setExpanded(next);
+  };
+  const finishSwipe = ({ nativeEvent }: GestureResponderEvent): void => {
+    const start = handleTouch.current;
+    handleTouch.current = null;
+    if (!start) return;
+    const dy = nativeEvent.pageY - start.pageY;
+    if (
+      Math.abs(dy) >= EXPAND_SWIPE_DISTANCE &&
+      Math.abs(dy) > Math.abs(nativeEvent.pageX - start.pageX)
+    ) {
+      resize(dy < 0);
+    }
   };
 
   return (
-    <View style={styles.dock}>
-      {onChooseSession && !editing ? (
-        <GlassSurface glass={glass}>
+    <GlassSurface glass={glass} style={styles.surface}>
+      {/* The input measures its content independently of the animated glass frame. */}
+      <View style={[styles.promptSlot, { height: promptHeight }]}>
+        <TextInput
+          accessibilityLabel="Message the agent"
+          accessibilityHint={
+            connected ? "Enter a prompt for this session" : "Sending is paused while offline"
+          }
+          editable={editable}
+          value={draft}
+          onChangeText={onChangeDraft}
+          onLayout={({ nativeEvent }) => {
+            const nextHeight = Math.ceil(nativeEvent.layout.height);
+            if (nextHeight === measuredHeight) return;
+            if (nextHeight !== promptHeight) morph();
+            setMeasuredHeight(nextHeight);
+          }}
+          multiline
+          style={[styles.prompt, { minHeight, maxHeight }]}
+          placeholder="Message the agent"
+          placeholderTextColor={colors.textMuted}
+          selectionColor={colors.accent}
+        />
+      </View>
+      <View style={styles.controls}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Attachment options"
+          onPress={onAttachments}
+          style={({ pressed }) => [
+            styles.control,
+            styles.secondary,
+            glass && styles.glassControl,
+            pressed && styles.pressed,
+          ]}
+        >
+          <Text accessible={false} allowFontScaling={false} style={styles.glyph}>
+            +
+          </Text>
+        </Pressable>
+        <View
+          onTouchStart={({ nativeEvent }) => {
+            const { pageX, pageY } = nativeEvent;
+            handleTouch.current = { pageX, pageY };
+          }}
+          onTouchEnd={finishSwipe}
+          onTouchCancel={() => {
+            handleTouch.current = null;
+          }}
+        >
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Switch session"
-            onPress={onChooseSession}
-            style={({ pressed }) => [styles.control, pressed && styles.pressed]}
+            accessibilityLabel={expanded ? "Collapse draft" : "Expand draft"}
+            accessibilityState={{ expanded }}
+            onPress={() => resize(!expanded)}
+            style={({ pressed }) => [
+              styles.control,
+              styles.secondary,
+              glass && styles.glassControl,
+              pressed && styles.pressed,
+            ]}
           >
-            <Text accessible={false} allowFontScaling={false} style={styles.switchGlyph}>
-              ⇄
-            </Text>
+            <View accessible={false} style={[styles.chevron, expanded && styles.chevronDown]} />
           </Pressable>
-        </GlassSurface>
-      ) : null}
-      <GlassSurface glass={glass} style={styles.surface}>
-        {/* The input measures its content independently of the animated glass frame. */}
-        <View style={[styles.promptSlot, { height: promptHeight }]}>
-          <TextInput
-            accessibilityLabel="Message the agent"
-            accessibilityHint={
-              connected ? "Enter a prompt for this session" : "Sending is paused while offline"
-            }
-            editable={editable}
-            value={draft}
-            onChangeText={onChangeDraft}
-            onFocus={() => setFocus(true)}
-            onBlur={() => setFocus(false)}
-            onLayout={({ nativeEvent }) => {
-              const nextHeight = Math.ceil(nativeEvent.layout.height);
-              if (nextHeight === measuredHeight) return;
-              if (nextHeight !== promptHeight) morph();
-              setMeasuredHeight(nextHeight);
-            }}
-            multiline
-            style={[styles.prompt, { minHeight, maxHeight }]}
-            placeholder="Message the agent"
-            placeholderTextColor={colors.textMuted}
-            selectionColor={colors.accent}
-          />
         </View>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`${model.label}, chat options`}
+          onPress={onOptions}
+          style={({ pressed }) => [
+            styles.model,
+            styles.secondary,
+            glass && styles.glassControl,
+            pressed && styles.pressed,
+          ]}
+        >
+          <ModelIcon mark={model.mark} />
+          <Text style={styles.modelLabel} numberOfLines={1}>
+            {model.label}
+          </Text>
+          <View accessible={false} style={[styles.chevron, styles.chevronDown]} />
+        </Pressable>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Send message"
@@ -153,56 +222,19 @@ export function ChatComposer({
             ↑
           </Text>
         </Pressable>
-      </GlassSurface>
-    </View>
-  );
-}
-
-function useLiquidGlass(): boolean {
-  const [reduceTransparency, setReduceTransparency] = useState(true);
-
-  useEffect(() => {
-    if (Platform.OS !== "ios") return;
-    let readInitial = true;
-    const subscription = AccessibilityInfo.addEventListener(
-      "reduceTransparencyChanged",
-      (enabled) => {
-        readInitial = false;
-        setReduceTransparency(enabled);
-      },
-    );
-    const readPreference = async (): Promise<void> => {
-      try {
-        const enabled = await AccessibilityInfo.isReduceTransparencyEnabled();
-        if (readInitial) setReduceTransparency(enabled);
-      } catch {
-        // Keep the solid surface when the system preference is unavailable.
-      }
-    };
-    void readPreference();
-    return () => {
-      readInitial = false;
-      subscription.remove();
-    };
-  }, []);
-
-  return (
-    Platform.OS === "ios" &&
-    !reduceTransparency &&
-    isGlassEffectAPIAvailable() &&
-    isLiquidGlassAvailable()
+      </View>
+    </GlassSurface>
   );
 }
 
 const styles = StyleSheet.create({
-  dock: { flexDirection: "row", alignItems: "flex-end", gap: spacing.sm },
   surface: {
-    flex: 1,
+    padding: spacing.sm,
+  },
+  controls: {
     flexDirection: "row",
-    alignItems: "flex-end",
+    alignItems: "center",
     gap: spacing.sm,
-    padding: spacing.xs,
-    paddingLeft: spacing.lg,
   },
   control: {
     width: TOUCH_TARGET,
@@ -211,13 +243,40 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  switchGlyph: { color: colors.text, fontSize: 22 },
+  model: {
+    flexDirection: "row",
+    flexShrink: 1,
+    alignItems: "center",
+    minHeight: TOUCH_TARGET,
+    marginLeft: "auto",
+    borderRadius: radius.pill,
+    paddingHorizontal: spacing.md,
+    gap: spacing.sm,
+  },
+  modelLabel: { ...typography.caption, color: colors.text, fontWeight: "600", flexShrink: 1 },
+  secondary: {
+    backgroundColor: colors.surfaceRaised,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+  },
+  glassControl: { backgroundColor: "#ffffff12", borderColor: "#ffffff1f" },
+  glyph: { color: colors.text, fontSize: 24 },
+  chevron: {
+    width: 7,
+    height: 7,
+    borderTopWidth: 1.5,
+    borderLeftWidth: 1.5,
+    borderColor: colors.textSecondary,
+    marginTop: 4,
+    transform: [{ rotate: "45deg" }],
+  },
+  chevronDown: { transform: [{ rotate: "225deg" }], marginTop: -4 },
   send: { backgroundColor: colors.accent },
   sendDisabled: { backgroundColor: colors.surfaceRaised },
   sendGlyph: { color: colors.textOnAccent, fontSize: 24, fontWeight: "600" },
   disabledGlyph: { color: colors.textMuted },
   pressed: { opacity: 0.75 },
-  promptSlot: { flex: 1 },
+  promptSlot: { marginHorizontal: spacing.sm },
   prompt: {
     ...typography.body,
     lineHeight: PROMPT_LINE_HEIGHT,
