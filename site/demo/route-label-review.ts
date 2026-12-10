@@ -19,6 +19,8 @@ const original = routeLabelFile("code");
 const proposed = routeLabelFile("city");
 const revised = routeLabelFile('city + " (" + code + ")"');
 
+export const routeLabelChange = { path, before: original, after: proposed };
+
 export const reviewEntries: TranscriptEntry[] = [
   { id: "request", kind: "user", text: "Show destination names on the departures board.", ts: 0 },
   {
@@ -26,7 +28,7 @@ export const reviewEntries: TranscriptEntry[] = [
     kind: "tool",
     toolCallId: "edit-route-label",
     text: `Edit ${path}`,
-    detail: { output: { path, before: original, after: proposed } },
+    detail: { output: routeLabelChange },
     ts: 1,
   },
   {

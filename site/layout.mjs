@@ -2,6 +2,9 @@ export const repository = "https://github.com/supaplane/supaplane";
 
 export const routes = {
   home: "index.html",
+  downloads: "downloads/index.html",
+  thanks: "downloads/thanks/index.html",
+  pricing: "pricing/index.html",
   desktop: "apps/desktop/index.html",
   desktopLight: "apps/desktop/light/index.html",
   ios: "apps/ios/index.html",
@@ -41,6 +44,7 @@ export function guideIndex(prefix) {
 
 export function siteLayout({ id, title, description, prefix, favicon, content }) {
   const isDocs = id === "docs" || guides.some(([key]) => key === id);
+  const product = ["downloads", "thanks", "pricing"].includes(id);
   const isLaunch = id === "home";
 
   return `<!doctype html>
@@ -55,7 +59,9 @@ export function siteLayout({ id, title, description, prefix, favicon, content })
   <link rel="stylesheet" href="${prefix}assets/typography.css">
   <link rel="stylesheet" href="${prefix}assets/fold-tokens.css">
   <link rel="stylesheet" href="${prefix}assets/site.css">
-  ${isDocs || isLaunch ? "" : `<link rel="stylesheet" href="${prefix}assets/apps.css">`}
+  ${isDocs || isLaunch || product ? "" : `<link rel="stylesheet" href="${prefix}assets/apps.css">`}
+  ${product ? `<link rel="stylesheet" href="${prefix}assets/product.css">` : ""}
+  ${isLaunch || ["downloads", "thanks"].includes(id) ? `<script type="module" src="${prefix}assets/downloads.js"></script>` : ""}
   ${isLaunch ? `<link rel="stylesheet" href="${prefix}assets/home.css"><script type="module" src="${prefix}assets/home.js"></script>` : ""}
 </head>
 <body class="${isDocs ? "docs" : id}" data-theme="light">
@@ -63,6 +69,7 @@ export function siteLayout({ id, title, description, prefix, favicon, content })
   <header class="site-header frame">
     <a class="brand" href="${linkTo(prefix, "home")}"><img src="${prefix}assets/mark-light.svg" width="28" height="28" alt="">Supaplane</a>
     <nav aria-label="Main navigation">
+      <a href="${linkTo(prefix, "pricing")}"${currentPage(id, "pricing")}>Pricing</a>
       <a href="${linkTo(prefix, "docs")}"${isDocs ? ' aria-current="location"' : ""}>Docs</a>
       <a href="${repository}">GitHub <span aria-hidden="true">↗</span></a>
     </nav>
@@ -70,7 +77,7 @@ export function siteLayout({ id, title, description, prefix, favicon, content })
   <main id="main" tabindex="-1">${content}</main>
   <footer class="site-footer">
     <div class="frame footer-inner">
-      <span>Supaplane <small>Open source · MIT</small></span>
+      <span>Supaplane <small>Open source · Apache 2.0</small></span>
       <label class="type-choice" hidden>Interface font
         <select id="interface-font"><option value="system">System (default)</option><option value="mona">Mona Sans</option></select>
       </label>

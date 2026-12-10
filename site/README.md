@@ -62,3 +62,9 @@ The [Uizze Anti UI Slop skill](https://github.com/uizze/uizze/blob/main/skills/a
 The “Your Supaplane” headline cycles once through Markdown, Terminal and Field notes. Use the style button to try another treatment. This display lettering is independent of the interface font. The illustrated Cast task list uses eight harness badges on hand-held props. The current provider list is in [Providers](../docs/providers.md).
 
 Harness badges are bundled from [Lobe Icons at revision 69b7e5e](https://github.com/lobehub/lobe-icons/tree/69b7e5ed1942e79d4dc70c895852b4d0a28f5650/packages/static-svg/icons) under the [included MIT licence](assets/harnesses/LICENSE.txt). Grok Build uses the Grok mark, and Muse Code uses the Muse mark.
+
+## Downloads, pricing and desktop experiences
+
+The Downloads page suggests a platform using browser OS signals. The desktop, iOS, Android and CLI choices all identify the official release source ZIP. The thank-you page starts the archive request after a platform selection and includes a direct download link for retry or script-free visits. Update the release tag in `assets/download-catalog.js` when reviewing a new distribution. Pricing describes the free self-hosted software and distinguishes third-party model and hosting costs.
+
+The desktop experience tabs run in the embedded and standalone Atlas demos. Parallel assignments create separate sample chats, harness handoff keeps the same session, and delegated tasks report back to their parent. Line and browser-preview edits produce inspectable tool-call diffs. The GitHub sidebar records simulated checks and review comments in the shared transcript. All examples reset on reload.

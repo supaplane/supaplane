@@ -33,6 +33,7 @@
         "docs/mascots/landing/pages/fleet.js",
         "packages/desktop-gpui/bridge.ts",
         "site/assets/home.js",
+        "site/assets/downloads.js",
         "site/assets/typography.js",
         "site/demo/phone-entry.tsx",
         "site/demo/use-sample-workbench.ts",
@@ -43,7 +44,8 @@
   },
   // The offline demo imports React through the renderer's explicit Vite aliases.
   "ignoreIssues": {
-    "site/demo/{phone-entry.tsx,phone.tsx,use-sample-workbench.ts}": ["unlisted"],
+    "site/demo/experience/*.tsx": ["unlisted"],
+    "site/demo/{experiences.tsx,phone-entry.tsx,phone.tsx,use-sample-workbench.ts}": ["unlisted"],
   },
   "ignoreBinaries": ["mise"],
   "ignoreExportsUsedInFile": true,

@@ -6,6 +6,7 @@
     "lib": ["ES2022", "DOM", "DOM.Iterable"],
     "paths": {
       "react/jsx-runtime": ["../../packages/web/node_modules/@types/react/jsx-runtime.d.ts"],
+      "react-dom": ["../../packages/web/node_modules/@types/react-dom/index.d.ts"],
       "react-dom/client": ["../../packages/web/node_modules/@types/react-dom/client.d.ts"],
       "react": ["../../packages/web/node_modules/@types/react"],
       "@echohello/protocol": ["../../packages/protocol/src/index.ts"],

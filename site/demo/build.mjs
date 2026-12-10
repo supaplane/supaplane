@@ -16,6 +16,7 @@ export async function buildWorkbench(output) {
     resolve: {
       alias: [
         { find: "./state/use-workbench.js", replacement: localPath("use-sample-workbench.ts") },
+        { find: /^react-dom$/, replacement: fromWeb.resolve("react-dom") },
         { find: /^react-dom\/client$/, replacement: fromWeb.resolve("react-dom/client") },
         { find: /^react\/jsx-runtime$/, replacement: fromWeb.resolve("react/jsx-runtime") },
         { find: /^react$/, replacement: fromWeb.resolve("react") },

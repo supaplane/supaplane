@@ -11,6 +11,25 @@ const crew = [
   ["opencode", "OpenCode", "Check the final diff", "round", "none", "laptop"],
 ];
 
+export function orbit(prefix) {
+  const fullTurn = 360;
+  const marks = [...crew.map(([slug]) => slug), "cursor"];
+  const step = fullTurn / marks.length;
+  return `<div class="harness-orbit" aria-hidden="true">${marks
+    .map((slug, index) => {
+      const rider = {
+        claude: "classic-wave.png",
+        pi: "orbit-rider.png",
+        opencode: "classic-wave.png",
+      }[slug];
+      return `<span class="orbit-slot" style="--bearing:${index * step}deg"><span class="satellite">
+      <img class="satellite-mark" src="${prefix}assets/harnesses/${slug}.svg" alt="" width="24" height="24">
+      ${rider ? `<img class="orbit-rider rider-${slug}" src="${prefix}assets/${rider}" alt="" width="44" height="44">` : ""}
+    </span></span>`;
+    })
+    .join("")}</div>`;
+}
+
 function propShape(tool) {
   if (tool === "notes") {
     return '<rect x="-32" y="-35" width="64" height="76" rx="5"/><path d="M-12 -37h24v7h-24zM-20 27h39" />';

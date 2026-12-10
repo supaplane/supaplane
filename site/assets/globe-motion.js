@@ -33,7 +33,9 @@ export function mountGlobe(figure) {
     clearTimeout(timer);
     button.setAttribute("aria-label", playing ? "Pause globe rotation" : "Play globe rotation");
     button.dataset.playing = String(playing);
-    if (visible && playing && !document.hidden) {
+    const rotating = visible && playing && !document.hidden;
+    figure.dataset.rotating = String(rotating);
+    if (rotating) {
       previous = performance.now();
       timer = setTimeout(tick, frameMs);
     }

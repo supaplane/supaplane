@@ -183,6 +183,112 @@ export function useSampleState(): WorkbenchState {
   return useSyncExternalStore(subscribe, getSample);
 }
 
+type SampleLine = Pick<TranscriptEntry, "kind" | "text" | "detail" | "toolCallId">;
+
+export function appendSampleLines(sessionId: string, lines: SampleLine[]): void {
+  const prior = sample.transcripts[sessionId] ?? [];
+  const ts = Date.now();
+  const added = lines.map((line) => ({ ...line, id: crypto.randomUUID(), ts }));
+  publish({ ...sample, transcripts: { ...sample.transcripts, [sessionId]: [...prior, ...added] } });
+}
+
+export function showSampleSession(sessionId: string): void {
+  const session = sample.sessions.find((item) => item.sessionId === sessionId);
+  if (!session) return;
+  if (sample.selectedWorkspaceId !== session.workspaceId) {
+    dispatch({ type: "select-workspace", workspaceId: session.workspaceId });
+  }
+  dispatch({ type: "select-session", sessionId });
+}
+
+export function handOff(sessionId: string, harness: string): void {
+  const session = sample.sessions.find((item) => item.sessionId === sessionId);
+  if (!session || session.providerId === harness) return;
+  dispatch({
+    type: "session",
+    session: { ...session, providerId: harness, updatedAt: Date.now() },
+  });
+  appendSampleLines(sessionId, [
+    {
+      kind: "message",
+      text: `**${harness}** picked up this conversation with its existing transcript and draft.`,
+    },
+  ]);
+}
+
+const runDelay = 1400;
+const runStagger = 700;
+const assignments = [
+  {
+    role: "Implementation",
+    result: "Updated the sample board to display Oslo (OSL) and Tokyo (HND).",
+  },
+  {
+    role: "Tests",
+    result: "Checked the empty code case and both destination labels. All three sample cases pass.",
+  },
+] as const;
+const assignedResults = new Map<string, string>();
+
+export function runAssignments(task: string, harnesses: string[], parentId?: string): string[] {
+  const parent = sample.sessions.find((item) => item.sessionId === parentId);
+  const workspaceId = parent?.workspaceId ?? sample.selectedWorkspaceId ?? "atlas";
+  const ids = harnesses.map((harness, index) => {
+    const job = assignments[index % assignments.length] ?? assignments[0];
+    const sessionId = crypto.randomUUID();
+    const session = makeSession(workspaceId, sessionId, `${job.role} · ${task}`);
+    dispatch({
+      type: "session",
+      session: {
+        ...session,
+        providerId: harness,
+        status: "running",
+        parentSessionId: parentId ?? null,
+      },
+    });
+    appendSampleLines(sessionId, [
+      { kind: "user", text: task },
+      {
+        kind: "message",
+        text: `${harness} is working on the ${job.role.toLowerCase()} pass in this sample.`,
+      },
+    ]);
+    assignedResults.set(sessionId, job.result);
+    setTimeout(
+      () => {
+        const current = sample.sessions.find((item) => item.sessionId === sessionId);
+        if (!current) return;
+        appendSampleLines(sessionId, [{ kind: "message", text: job.result }]);
+        dispatch({
+          type: "session",
+          session: { ...current, status: "idle", updatedAt: Date.now() },
+        });
+        if (parentId) {
+          appendSampleLines(parentId, [
+            {
+              kind: "message",
+              text: `**${job.role} subagent returned** · ${harness}\n\n${job.result}`,
+            },
+          ]);
+        }
+      },
+      runDelay + index * runStagger,
+    );
+    return sessionId;
+  });
+  if (parent) {
+    dispatch({ type: "session", session: { ...parent, forkCount: parent.forkCount + ids.length } });
+    appendSampleLines(parent.sessionId, [
+      { kind: "user", text: task },
+      {
+        kind: "message",
+        text: `Delegated implementation and tests to ${harnesses.join(" and ")}. Results return to this parent chat.`,
+      },
+    ]);
+  } else if (ids[0]) showSampleSession(ids[0]);
+  return ids;
+}
+
 // A phone submission has its own draft. Preserve any unsent desktop draft for that session.
 export function sendSampleMessage(sessionId: string, phonePrompt?: string): boolean {
   const desktopDraft = sample.drafts[sessionId] ?? "";
@@ -219,7 +325,7 @@ export function sendSampleMessage(sessionId: string, phonePrompt?: string): bool
       type: "message.final",
       sessionId,
       partId: id,
-      text: review?.text ?? responder.reply(prompt),
+      text: review?.text ?? assignedResults.get(sessionId) ?? responder.reply(prompt),
       ts,
     },
   });

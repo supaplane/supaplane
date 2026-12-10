@@ -1,0 +1,159 @@
+.product-page {
+  padding-block: clamp(2rem, 6vw, 6rem);
+  max-width: 68rem;
+}
+.product-intro {
+  max-width: 46rem;
+  margin-bottom: clamp(2rem, 5vw, 4rem);
+}
+.product-page h1 {
+  font-size: clamp(3.2rem, 7.8vw, 7.5rem);
+  font-weight: 600;
+  letter-spacing: -0.075em;
+  line-height: 0.98;
+}
+.product-page h1 em {
+  font:
+    italic 1.04em/0.95 Georgia,
+    serif;
+}
+.product-page h2 {
+  font-size: clamp(1.7rem, 3vw, 2.7rem);
+  letter-spacing: -0.05em;
+}
+.product-page p {
+  color: var(--fold-text-secondary);
+  max-width: 57ch;
+}
+.product-intro > p:not(.product-kicker),
+.receipt-summary {
+  font-size: clamp(1.05rem, 2vw, 1.35rem);
+  margin-block: 1.25rem;
+}
+.product-kicker {
+  font: 500 0.78rem var(--mono);
+  letter-spacing: 0.025em;
+  margin-bottom: 1rem;
+}
+.product-button,
+.source-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  gap: 0.5rem;
+  font-weight: 600;
+}
+.product-button {
+  background: var(--ink);
+  color: var(--white);
+  text-decoration: none;
+  padding: 0.75em 1.25em;
+  border-radius: var(--fold-radius-md);
+}
+.product-button:hover {
+  background: var(--fold-charcoal-700);
+  color: var(--fold-paper-white);
+}
+.download-groups > section {
+  display: grid;
+  grid-template-columns: 1fr 2fr;
+  gap: 2rem;
+  padding-block: 2rem;
+  border-top: 1px solid var(--line);
+}
+.download-groups ul,
+.plan ul {
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+.download-groups li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1rem 0;
+  border-bottom: 1px solid var(--line);
+}
+.download-groups li:first-child {
+  padding-top: 0;
+}
+.source-action {
+  white-space: nowrap;
+  font: 0.86rem var(--mono);
+}
+.receipt {
+  max-width: 52rem;
+}
+.receipt-slip,
+.plan {
+  padding: clamp(1.5rem, 4vw, 3rem);
+  background: var(--fold-passenger-cream);
+  border: 1px solid var(--ink);
+  border-radius: var(--fold-radius-lg);
+}
+.receipt-slip {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  flex-wrap: wrap;
+  margin: 2rem 0;
+}
+.receipt-slip strong {
+  display: block;
+  font: 600 1.25rem var(--mono);
+}
+.receipt section {
+  padding-bottom: 2rem;
+}
+.receipt section p,
+.pricing-details p {
+  margin-block: 1rem;
+}
+.receipt pre {
+  color: var(--fold-paper-white);
+  background: var(--fold-charcoal-900);
+  padding: 1rem;
+  border-radius: 0.4rem;
+}
+.pricing-page {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-items: start;
+  gap: clamp(2rem, 5vw, 5rem);
+}
+.plan h2 {
+  font-size: clamp(4rem, 8vw, 7rem);
+  line-height: 1;
+}
+.plan h2 small {
+  font: 400 1rem var(--mono);
+}
+.plan ul {
+  margin-block: 2rem;
+}
+.plan li {
+  border-top: 1px solid var(--fold-control-border-light);
+  padding: 0.6em 0;
+}
+.pricing-details {
+  max-width: 42rem;
+  grid-column: 1/-1;
+}
+.pricing-details h2:not(:first-child) {
+  margin-top: 2rem;
+}
+@media (max-width: 45rem) {
+  .pricing-page,
+  .download-groups > section {
+    display: block;
+  }
+  .download-groups h2 {
+    margin-bottom: 1rem;
+  }
+  .pricing-details {
+    margin-top: 2rem;
+  }
+}

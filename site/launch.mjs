@@ -1,15 +1,16 @@
 import { desktopDemo, phoneTour } from "./apps.mjs";
-import { crewSection } from "./crew.mjs";
+import { crewSection, orbit } from "./crew.mjs";
 import { globeFrame } from "./assets/globe.js";
 import { guideIndex, linkTo } from "./layout.mjs";
 
-function globe() {
+function globe(prefix) {
   const classes = ["ocean", "shade", "land", "route"];
   const layers = globeFrame().map(
     (text, index) => `<pre class="globe-${classes[index]}">\n${text}</pre>`,
   );
   return `<div class="atlas-globe">
     <div class="globe-art" aria-hidden="true">${layers.join("")}</div>
+    ${orbit(prefix)}
     <button type="button" class="globe-control" aria-label="Play globe rotation" hidden>
       <svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor" aria-hidden="true"><path class="pause-icon" d="M2 1h3v10H2zm5 0h3v10H7z"/><path class="play-icon" d="M2 1l9 5-9 5z"/></svg>
     </button>
@@ -27,8 +28,8 @@ export const homepage = {
       <button class="style-cycle" type="button" aria-label="Change title style. Current style: Markdown" hidden><span aria-hidden="true">↻</span> <span class="style-name">Markdown</span></button>
     </div>
     <div class="intro-body"><p>A meta-harness for agents across your workspaces. Review a change at your desk. Ask for the next revision from your phone.</p>
-      <a class="start-link" href="${linkTo(prefix, "quickstart")}">Run from source <span aria-hidden="true">→</span></a> <a class="crew-link" href="#crew">Meet the Cast</a></div>
-    ${globe()}
+      <a class="start-link" data-download-home href="${linkTo(prefix, "downloads")}">Download Supaplane ↓</a> <a class="crew-link" href="${linkTo(prefix, "pricing")}">Pricing →</a></div>
+    ${globe(prefix)}
   </section>
   ${desktopDemo(prefix)}
   ${phoneTour(prefix)}

@@ -3,6 +3,7 @@ import { cp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 // oxlint-disable-next-line import/no-nodejs-modules -- The Pages build emits the existing TypeScript Cast rig as browser modules.
 import { stripTypeScriptTypes } from "node:module";
 import { buildWorkbench } from "./demo/build.mjs";
+import { productPages } from "./product-pages.mjs";
 import { appPages } from "./apps.mjs";
 import { docsPages } from "./docs.mjs";
 import { homepage } from "./launch.mjs";
@@ -12,6 +13,7 @@ const output = new URL("dist/", import.meta.url);
 
 const sharedAssets = {
   "../docs/fold-tokens.css": "fold-tokens.css",
+  "../docs/mascots/transparent/oval-plane.png": "orbit-rider.png",
   "../docs/mascots/transparent/wave.png": "classic-wave.png",
   "../brand/mark/brand-mark-on-light.svg": "mark-light.svg",
   "../brand/mark/brand-mark-on-dark.svg": "mark-dark.svg",
@@ -44,7 +46,7 @@ const favicon = `data:image/svg+xml;base64,${iconBytes.toString("base64")}`;
 
 await Promise.all(
   Object.entries(routes).map(async ([id, route]) => {
-    const page = id === "home" ? homepage : (docsPages[id] ?? appPages[id]);
+    const page = id === "home" ? homepage : (docsPages[id] ?? appPages[id] ?? productPages[id]);
     const depth = route.split("/").length - 1;
     const prefix = "../".repeat(depth) || "./";
     const html = siteLayout({ id, ...page, prefix, favicon, content: page.render(prefix) });

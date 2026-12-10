@@ -832,3 +832,101 @@
   font-weight: 400;
   color: var(--fold-signal);
 }
+
+.atlas-globe {
+  width: min(100%, 26rem);
+  overflow: clip;
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+}
+.globe-art {
+  position: relative;
+  width: 69%;
+}
+.globe-control {
+  z-index: 2;
+}
+.harness-orbit {
+  position: absolute;
+  inset: 8%;
+  border: 1px dashed var(--fold-border-hairline);
+  border-radius: 50%;
+  pointer-events: none;
+  animation: orbit-turn 72s linear infinite paused;
+}
+.orbit-slot {
+  position: absolute;
+  inset: 0;
+  transform: rotate(var(--bearing));
+}
+.satellite {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: clamp(1.35rem, 3vw, 2.65rem);
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+  background: var(--fold-paper-white);
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  translate: -50% -50%;
+  rotate: calc(0deg - var(--bearing));
+  animation: orbit-counter 72s linear infinite paused;
+}
+.satellite-mark {
+  width: 64%;
+  height: 64%;
+  object-fit: contain;
+}
+.orbit-rider {
+  position: absolute;
+  width: 135%;
+  height: 135%;
+  max-width: none;
+  object-fit: contain;
+  right: 57%;
+  bottom: 21%;
+  transform: rotate(-28deg);
+  transform-origin: 75% 82%;
+}
+.rider-pi {
+  left: 42%;
+  bottom: 29%;
+  transform: rotate(38deg);
+}
+.rider-opencode {
+  right: 44%;
+  bottom: auto;
+  top: 40%;
+  transform: rotate(133deg);
+}
+.atlas-globe[data-rotating="true"] :is(.harness-orbit, .satellite) {
+  animation-play-state: running;
+}
+@keyframes orbit-turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes orbit-counter {
+  to {
+    transform: rotate(-360deg);
+  }
+}
+@media (max-width: 34rem) {
+  .harness-orbit {
+    inset: 9%;
+  }
+  .satellite {
+    width: clamp(0.85rem, 3.8vw, 1.35rem);
+  }
+  .globe-art {
+    width: 66%;
+  }
+  .globe-control {
+    right: 0;
+    bottom: 0;
+  }
+}
