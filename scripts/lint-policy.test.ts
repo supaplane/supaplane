@@ -1124,6 +1124,47 @@ describe("label fixture", () => {
     ).toHaveLength(warningCount);
   });
 
+  it("allows seven positional arguments in Cast geometry", () => {
+    const result = lintFixture(
+      "packages/cast/src/geometry.ts",
+      "export function crease(arm: number, shoulder: number, control: number, hand: number, gap: number, side: number, centre: number) { return arm + shoulder + control + hand + gap + side + centre; }\n",
+    );
+    expect(result.status).toBe(0);
+    expect(result.diagnostics.map(({ code }) => code)).not.toContain("eslint(max-params)");
+  });
+
+  it("keeps parameter-count warnings for an eighth Cast argument", () => {
+    const result = lintFixture(
+      "packages/cast/src/geometry.ts",
+      "export function crease(arm: number, shoulder: number, control: number, hand: number, gap: number, side: number, centre: number, extra: number) { return arm + shoulder + control + hand + gap + side + centre + extra; }\n",
+    );
+    expect(result.status).toBe(0);
+    expect(result.diagnostics).toContainEqual(
+      expect.objectContaining({ code: "eslint(max-params)", severity: "warning" }),
+    );
+  });
+
+  it.each([
+    [
+      "three parameters",
+      0,
+      "export function connect(host: string, port: number, token: string) { return { host, port, token }; }\n",
+    ],
+    [
+      "four parameters",
+      1,
+      "export function connect(host: string, port: number, token: string, timeout: number) { return { host, port, token, timeout }; }\n",
+    ],
+  ])("checks parameter count outside Cast for %s", (_kind, warningCount, source) => {
+    const result = lintFixture("packages/server/src/entry.ts", source);
+    expect(result.status).toBe(0);
+    expect(
+      result.diagnostics.filter(
+        ({ code, severity }) => code === "eslint(max-params)" && severity === "warning",
+      ),
+    ).toHaveLength(warningCount);
+  });
+
   it.each([
     "packages/cast/src/geometry.ts",
     "packages/cast/demo/main.ts",

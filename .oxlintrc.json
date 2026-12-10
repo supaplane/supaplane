@@ -107,6 +107,7 @@
       "files": ["packages/cast/**"],
       "rules": {
         "id-length": "off",
+        "max-params": ["warn", { "max": 7 }],
         "no-magic-numbers": "off",
         "typescript/array-type": "off"
       }
