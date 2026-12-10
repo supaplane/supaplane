@@ -469,6 +469,25 @@ describe("label fixture", () => {
     );
   });
 
+  it.each([
+    ["packages/web/src/state/workbench.ts", true],
+    ["packages/client/src/ws-driver.test.ts", false],
+    ["packages/server/src/entry.spec.ts", false],
+    ["packages/cast/demo/main.ts", false],
+  ])("checks non-null assertions in %s", (filename, warns) => {
+    const result = lintFixture(
+      filename,
+      "export function label(value: string | undefined): string { return value!; }\n",
+    );
+    expect(result.status).toBe(0);
+    expect(
+      result.diagnostics.some(
+        ({ code, severity }) =>
+          code === "typescript-eslint(no-non-null-assertion)" && severity === "warning",
+      ),
+    ).toBe(warns);
+  });
+
   it("keeps explicit return type warnings in the Cast library", () => {
     const result = lintFixture(
       "packages/cast/src/entry.ts",

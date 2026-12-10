@@ -254,7 +254,8 @@ export function useWorkbench(): WorkbenchController {
     const sessionId = current.selectedSessionId;
     const client = clientRef.current;
     if (!sessionId || operationRef.current || !client?.isConnected || !canSend(current)) return;
-    const prompt = current.drafts[sessionId]!.trim();
+    const prompt = current.drafts[sessionId]?.trim();
+    if (!prompt) return;
     dispatch({ type: "send", sessionId, entryId: crypto.randomUUID(), ts: Date.now() });
     try {
       client.sendCommand({ type: "session.send", sessionId, prompt, attachments: [] });
@@ -304,11 +305,17 @@ export function useWorkbench(): WorkbenchController {
     }, 15_000);
   }
 
+  function connectedClient(): SupaplaneClient {
+    const current = clientRef.current;
+    if (!current) throw new WorkbenchError("Wait until the daemon is connected and synchronised.");
+    return current;
+  }
+
   function openWorkspace(cwd: string): void {
     if (!cwd.trim()) throw new WorkbenchError("Choose a workspace directory.");
     startOperation("workspace");
     try {
-      clientRef.current!.sendCommand({ type: "workspace.open", cwd: cwd.trim() });
+      connectedClient().sendCommand({ type: "workspace.open", cwd: cwd.trim() });
     } catch (error) {
       finishOperation();
       throw error;
@@ -320,7 +327,7 @@ export function useWorkbench(): WorkbenchController {
       throw new WorkbenchError("Choose an available provider.");
     startOperation("session");
     try {
-      clientRef.current!.sendCommand({ type: "session.start", workspaceId, providerId });
+      connectedClient().sendCommand({ type: "session.start", workspaceId, providerId });
     } catch (error) {
       finishOperation();
       throw error;
