@@ -174,7 +174,8 @@ function appendEvent(state: WorkbenchState, event: AgentEvent): WorkbenchState {
       if (index < 0)
         entries.push({ id, kind, partId: event.partId, text: event.text, ts: event.ts, streaming });
       else {
-        const prior = entries[index]!;
+        const prior = entries[index];
+        if (!prior) break;
         entries[index] = {
           ...prior,
           text: streaming ? prior.text + event.text : event.text,
@@ -397,7 +398,8 @@ export function reduceWorkbench(state: WorkbenchState, action: WorkbenchAction):
       return { ...state, drafts: { ...state.drafts, [action.sessionId]: action.value } };
     case "send": {
       if (!canSend(state, action.sessionId)) return state;
-      const draft = state.drafts[action.sessionId]!;
+      const draft = state.drafts[action.sessionId];
+      if (draft === undefined) return state;
       return {
         ...state,
         error: null,

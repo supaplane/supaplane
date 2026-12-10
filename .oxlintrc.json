@@ -115,7 +115,8 @@
       "files": ["packages/cast/demo/main.ts"],
       "rules": {
         "new-cap": ["warn", { "capIsNewExceptions": ["R"] }],
-        "typescript/explicit-function-return-type": "off"
+        "typescript/explicit-function-return-type": "off",
+        "typescript/no-non-null-assertion": "off"
       }
     },
     {
@@ -138,6 +139,7 @@
         "no-magic-numbers": "off",
         "typescript/explicit-function-return-type": "off",
         "typescript/explicit-module-boundary-types": "warn",
+        "typescript/no-non-null-assertion": "off",
         "vitest/max-expects": "off",
         "jest/prefer-ending-with-an-expect": "off",
         "jest/prefer-expect-resolves": "off",
