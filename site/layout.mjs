@@ -1,7 +1,15 @@
 export const repository = "https://github.com/supaplane/supaplane";
 
+export const workbenchLayouts = {
+  home: "Carousel",
+  orbit: "Orbit",
+  dock: "Dock",
+  spotlight: "Spotlight",
+  sheet: "Logo Sheet",
+};
+
 export const heroLayouts = {
-  home: "Workbench",
+  ...workbenchLayouts,
   handoff: "Handoff",
   sessions: "Session Index",
   note: "Field Note",
@@ -9,6 +17,11 @@ export const heroLayouts = {
 
 export const routes = {
   home: "index.html",
+  ...Object.fromEntries(
+    Object.keys(workbenchLayouts)
+      .filter((key) => key !== "home")
+      .map((key) => [key, `workbench-studies/${key}/index.html`]),
+  ),
   handoff: "heroes/handoff/index.html",
   sessions: "heroes/sessions/index.html",
   note: "heroes/note/index.html",
@@ -83,7 +96,7 @@ export function siteLayout({ id, title, description, prefix, favicon, content })
   ${isDocs || isLaunch || product ? "" : `<link rel="stylesheet" href="${prefix}assets/apps.css">`}
   ${product ? `<link rel="stylesheet" href="${prefix}assets/product.css">` : ""}
   ${isLaunch || ["downloads", "thanks"].includes(id) ? `<script type="module" src="${prefix}assets/downloads.js"></script>` : ""}
-  ${isLaunch ? `<link rel="stylesheet" href="${prefix}assets/home.css"><link rel="stylesheet" href="${prefix}assets/launch.css"><script type="module" src="${prefix}assets/home.js"></script>` : ""}
+  ${isLaunch ? `<link rel="stylesheet" href="${prefix}assets/home.css"><link rel="stylesheet" href="${prefix}assets/launch.css"><link rel="stylesheet" href="${prefix}assets/harness-display.css"><script type="module" src="${prefix}assets/home.js"></script>` : ""}
 </head>
 <body class="${bodyClass}" data-theme="light">
   <a class="skip" href="#main">Skip to content</a>
@@ -97,8 +110,8 @@ export function siteLayout({ id, title, description, prefix, favicon, content })
   </header>
     ${
       isLaunch
-        ? `<nav class="frame layout-review" aria-label="Hero layouts"><span>Hero layouts</span>${Object.entries(
-            heroLayouts,
+        ? `<nav class="frame layout-review" aria-label="Workbench layouts"><span>Workbench layouts</span>${Object.entries(
+            workbenchLayouts,
           )
             .map(
               ([key, name]) =>

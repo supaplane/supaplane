@@ -1,5 +1,6 @@
 import { builtInHarnesses } from "./assets/harnesses.js";
-import { linkTo } from "./layout.mjs";
+import { harnessDisplay } from "./harness-display.mjs";
+import { linkTo, workbenchLayouts } from "./layout.mjs";
 
 function harnessLinks(prefix) {
   return `<nav class="harness-directory" aria-label="Harness setup guides">${builtInHarnesses
@@ -39,8 +40,11 @@ function sessionIndex() {
 export function hero(prefix, layout) {
   const guides = harnessLinks(prefix);
   const links = actions(prefix);
+  if (Object.hasOwn(workbenchLayouts, layout)) {
+    const content = `${signature(true)}<div class="workbench-lead"><p>A shared desk for your agents. Work across harnesses, review a change and pick up the same thread on your phone.</p>${links}</div>${harnessDisplay(prefix, layout)}`;
+    return `<section class="study study-home" aria-labelledby="launch-title"><div class="frame study-inner">${content}</div></section>`;
+  }
   const scenes = {
-    home: `${signature(true)}<div class="workbench-lead"><p>A shared desk for your agents. Work across harnesses, review a change and pick up the same thread on your phone.</p>${links}</div>${guides}`,
     handoff: `<div class="handoff-copy">${signature(false)}<h1 id="launch-title">Same session.<br><em>Different seat.</em></h1><p>Review the route label on your desktop. Ask for the airport code back from your phone.</p>${links}</div>
     <figure class="handoff-shots"><a href="#apps"><img src="${prefix}assets/apps/desktop-dark.webp" width="2688" height="1676" alt="Try the Atlas desktop workspace"></a><a href="#iphone"><img src="${prefix}assets/apps/ios-conversation.webp" width="1206" height="2622" alt="Try the inline iPhone conversation"></a></figure>${guides}`,
     sessions: `<div class="index-lead">${signature(false)}<h1 id="launch-title">Pick up<br>the work.</h1><p>Choose an Atlas task to open its controls in the desktop demo.</p>${links}</div>${sessionIndex()}${guides}`,
