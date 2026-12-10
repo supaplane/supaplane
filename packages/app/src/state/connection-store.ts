@@ -1,11 +1,11 @@
-import { create } from "zustand";
-import { SupaplaneClient } from "@echohello/client";
+import type { SupaplaneClient } from "@echohello/client";
 import type {
   AgentEvent,
   HelloAckMessage,
   SessionState,
   WorkspaceState,
 } from "@echohello/protocol";
+import { create } from "zustand";
 
 import {
   clearConnection,
@@ -16,6 +16,7 @@ import {
   saveTrustedServer,
   type SavedConnection,
 } from "../storage.js";
+import { createMobileClient } from "./mobile-client.js";
 
 export type ConnectionStatus =
   | "idle"
@@ -54,9 +55,6 @@ interface ConnectionState {
   recordEvent: (event: AgentEvent) => void;
   clearEvents: (sessionId: string) => void;
 }
-
-const makeClientId = (): string =>
-  `mobile-${Math.random().toString(36).slice(2, 10)}${Date.now().toString(36)}`;
 
 let connectAttempt = 0;
 let storageTail: Promise<void> = Promise.resolve();
@@ -208,12 +206,7 @@ export const useConnectionStore = create<ConnectionState>((set, get) => ({
       reconnectAttempt: 0,
     });
 
-    const client = new SupaplaneClient({
-      endpoint,
-      clientId: makeClientId(),
-      clientType: "mobile",
-      capabilities: { reconnect: true, binaryFrames: false },
-    });
+    const client = createMobileClient(endpoint);
     bindMobileClient(client, attempt, set);
     set({ client });
 
