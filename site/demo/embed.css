@@ -1,0 +1,28 @@
+:root {
+  --font-sans: var(--sans);
+  --font-mono: var(--mono);
+}
+
+/* Keep the conversation in its own grid track when either side panel is closed. */
+@media (min-width: 1280px) {
+  .navigation-slot {
+    grid-column: 1;
+  }
+  .conversation-pane {
+    grid-column: 2;
+  }
+  .inspection-slot {
+    grid-column: 3;
+  }
+}
+/* Keep short sample edits visible alongside the review conversation. */
+#root .tool-diff {
+  height: auto;
+}
+
+.tool-diff diffs-container {
+  --diffs-font-family: var(--mono);
+  --diffs-header-font-family: var(--mono);
+  --diffs-font-features: "calt" 0, "liga" 0, "clig" 0, "dlig" 0;
+  font-variant-ligatures: none;
+}

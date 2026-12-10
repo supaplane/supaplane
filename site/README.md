@@ -1,0 +1,64 @@
+# Supaplane launch site
+
+## Build and preview
+
+From the repository root, use the tool versions pinned in `mise.toml` (Node 22.23.0 and Bun 1.4.5).
+
+```sh
+mise install
+bun install --frozen-lockfile --filter @echohello/web --ignore-scripts
+node site/build.mjs
+```
+
+The build writes static files to `site/dist/`. It uses the web workspace’s pinned Vite and React dependencies to bundle the same renderer shipped inside Electron. Open `site/dist/index.html` in the Orchestrator Browser panel or serve the directory on any static host.
+
+The product page at `index.html` follows a single scroll from the interactive desktop app to an inline iPhone demo, then local setup and documentation. The former review URLs for Fold Editorial and Field Manual redirect to the homepage. The guides under `docs/` and full-size app captures under `apps/` remain directly addressable. Page links and assets are relative for root or project-path hosting.
+
+- `launch.mjs` composes the homepage. `apps.mjs` renders the desktop and iPhone sections and the native captures.
+- `docs.mjs` contains the documentation landing and guides. `layout.mjs` owns the route map and the shared header and footer.
+- `assets/home.css` styles the product page using Fold tokens. `assets/home.js` reveals the renderer when it is ready and animates the Cast greeter at the edge of the demo. It respects reduced motion.
+- The build copies the canonical Fold tokens and unmodified public mark. The supplied Atlas worktree sketch is linked from the desktop capture page.
+
+The launch site, docs and interactive Atlas demo use the system interface font on a plain visit. Choose **Mona Sans** in the footer or open `index.html?font=mona`. The selection follows internal page links and updates the desktop and inline phone in place. Both modes use Cascadia Code for code and file paths. The diff viewer disables ligatures, including contextual alternates, so operators such as `===` show their individual characters.
+
+The Latin variable WOFF2 files come from [Mona Sans 5.3.1](https://www.npmjs.com/package/@fontsource-variable/mona-sans/v/5.3.1) and [Cascadia Code 5.3.1](https://www.npmjs.com/package/@fontsource-variable/cascadia-code/v/5.3.1). Their SIL Open Font Licences are alongside them in `assets/fonts/`. All font requests resolve to static assets in the site. Native app captures show the typography of the builds they depict.
+
+## Interactive desktop and iPhone demo
+
+`site/demo/build.mjs` uses the real renderer entry point and overrides its daemon hook for this build only. `site/demo/use-sample-workbench.ts` supplies three Atlas sessions, a Studio notes interview session and deterministic replies to the real workbench reducer. Tabs, drafts, tool output, the inspector, themes and the composer use the app’s production components. Workspace and session changes stay in memory and reset on reload. The demo makes no daemon or model requests. Its standalone entry is `workbench/index.html`. The native capture serves as a fallback while the renderer loads or when JavaScript is unavailable.
+
+Atlas opens on **Review route labels**. Expand **Edit src/route-label.js** to see a change from airport code to destination name in the desktop tool-call diff viewer. Open the same session on the iPhone, choose **Keep the airport code** and send the editable suggestion. Expand **Revise src/route-label.js** on desktop to compare the proposal with the revised label, `Oslo (OSL)`. Both edits contain complete before and after text from `site/demo/route-label-review.ts`. All three versions live in the sample transcript.
+
+The phone is a browser representation of the native iOS session list and conversation, with the original capture for the status bar and fallback. The website-only `site/demo/phone.tsx` mounts in the homepage from the same bundle as the embedded desktop renderer. The two views subscribe to the same in-memory workspaces. They share transcripts and file reads while keeping selection and drafts independent. Try “Which route goes to Oslo?” in Atlas or “What did they have in common?” in Studio notes on either surface. Reloading the page resets the sample.
+
+## Native app captures
+
+The galleries use local, lossless WebP copies of application screenshots. The two desktop views were captured from the unchanged macOS Electron window at source commit `ee9c9193e45f217e8dddaff6a7841bd269c5560f`, at 1344 × 838 points on a 2× display. A temporary loopback Supaplane daemon served the renderer and a deterministic offline provider supplied the Atlas route-list example. The light capture uses the app’s own theme control.
+
+The three iPhone views come from the mobile team’s native iOS build 4 simulator review, using the original `mobile-build-4-connect.png`, `mobile-build-4-sessions.png` and `mobile-build-4-conversation.png`. They depict sample data in a separate development build. The homepage links to the native build for comparison. Each gallery page links to its full-resolution capture and remains readable without JavaScript.
+
+## GitHub Pages
+
+[The Pages workflow](../.github/workflows/pages.yml) only runs by manual dispatch. For an authorised deployment, the repository owner needs to make the workflow available on the default branch and select **GitHub Actions** as the Pages source under **Settings → Pages**. Run **Deploy launch site to GitHub Pages** from **Actions**, using the reviewed branch and the `github-pages` environment. The build packages only `site/dist/`. The project site can serve the same artifact at `/supaplane/`, including direct visits to `/supaplane/docs/` and its guide URLs. [GitHub Pages workflow guide](https://docs.github.com/en/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages)
+
+## Design references
+
+The homepage globe draws a rotating orthographic projection in Cascadia Code. Its amber paths follow the Lisbon–Oslo and Lisbon–Haneda routes in the Atlas sample. The map is bundled with the page, with a static first frame for reduced motion and script-free visits. The land mask is sampled from [Natural Earth’s public-domain 1:110m map](https://www.naturalearthdata.com/downloads/110m-cultural-vectors/110m-admin-0-countries/).
+
+| Reference                                                                                                    | Homepage and docs observation                                                                                                                                          | Application                                                                                             |
+| ------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| [OpenChamber](https://openchamber.dev/) · [Docs](https://docs.openchamber.dev/)                              | The hero leads into a worked session, and the docs split first run from workflow and troubleshooting.                                                                  | Show the captured route lookup and its reply. The docs keep the first-run path short.                   |
+| [Paseo](https://paseo.sh/) · [Docs](https://paseo.sh/docs)                                                   | The homepage lets readers choose a task, gives mobile its own story, and traces Hub triggers to connected daemons.                                                     | Lead with the wide desktop app, then let readers continue the same task on a phone in the next section. |
+| [Pi](https://pi.dev/) · [Docs](https://docs.pi.dev/)                                                         | The steering and modes sections explain one action at a time. The docs separate setup, operating guides and reference.                                                 | Give each demo stop one question and an observable result from the screen.                              |
+| [Capy](https://capy.ai/) · [Quickstart](https://docs.capy.ai/quickstart)                                     | A recurring mascot accompanies concrete examples of repository work. The Quickstart follows one thread through its task.                                               | Keep the Fold greeter on the workbench. Use plain technical copy for the session.                       |
+| [T3 Code](https://t3.codes/) · [Docs](https://t3.codes/docs) · [Source](https://github.com/pingdotgg/t3code) | The page moves from category positioning to concrete provider setup and a build-from-source terminal. The guide separates first run from everyday work and operations. | Offer a concrete source-checkout command and the full Quickstart.                                       |
+| [Remix](https://remix.run/) · [Guides](https://docs.remix.run/start-here/)                                   | The technical homepage leads into a step-by-step app build, then links to focused topic guides.                                                                        | Keep one ordered local setup and put architecture on its own page.                                      |
+| [Stripe Press](https://stripe.press/)                                                                        | The featured catalogue lets the objects carry the design and supports them with small captions.                                                                        | Use short captions under the native app screens.                                                        |
+| [Oxide](https://oxide.computer/)                                                                             | The homepage labels the rack as a figure and then explains the parts of the system in separate sections.                                                               | Identify the sample workspace and explain the client and daemon in the architecture guide.              |
+| [Zed](https://zed.dev/) · [Docs](https://zed.dev/docs/)                                                      | The homepage depicts a specific task from its own codebase. Getting Started uses practical steps and links to deeper topics.                                           | Give the illustrative session a concrete prompt and file. Keep the docs index focused on reader tasks.  |
+
+The [Uizze Anti UI Slop skill](https://github.com/uizze/uizze/blob/main/skills/anti-ui-slop/SKILL.md), [ThinkUI](https://github.com/Dionisselami/thinkui/blob/main/skills/thinkui-anti-slop/SKILL.md) and [Taste Skill](https://github.com/Leonxlnx/taste-skill) informed the use of original product screens and task-led copy. [Emil Design Engineering](https://github.com/emilkowalski/skills) and the [Vercel Web Interface Guidelines](https://github.com/vercel-labs/web-interface-guidelines) informed the greeter motion, reduced-motion handling, keyboard navigation and touch targets.
+
+The “Your Supaplane” headline cycles once through Markdown, Terminal and Field notes. Use the style button to try another treatment. This display lettering is independent of the interface font. The illustrated Cast task list uses eight harness badges on hand-held props. The current provider list is in [Providers](../docs/providers.md).
+
+Harness badges are bundled from [Lobe Icons at revision 69b7e5e](https://github.com/lobehub/lobe-icons/tree/69b7e5ed1942e79d4dc70c895852b4d0a28f5650/packages/static-svg/icons) under the [included MIT licence](assets/harnesses/LICENSE.txt). Grok Build uses the Grok mark, and Muse Code uses the Muse mark.
