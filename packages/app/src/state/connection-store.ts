@@ -8,6 +8,10 @@ import type {
 import { create } from "zustand";
 
 import {
+  connectionFailureRecovery,
+  unreachableHostRecovery,
+} from "../direct-connection-guidance.js";
+import {
   clearConnection,
   clearTrustedServer,
   loadSavedConnection,
@@ -83,7 +87,11 @@ function bindMobileClient(
 ): void {
   client.on("error", (err) => {
     if (!attemptIsCurrent(attempt)) return;
-    apply({ status: "error", error: err.message });
+    apply((state) =>
+      state.status === "connected"
+        ? { status: "error", error: err.message }
+        : { status: "error", error: connectionFailureRecovery(err) },
+    );
   });
   client.on("reconnecting", ({ attempt: reconnectAttempt }) => {
     if (!attemptIsCurrent(attempt)) return;
@@ -91,7 +99,7 @@ function bindMobileClient(
   });
   client.on("exhausted", () => {
     if (!attemptIsCurrent(attempt)) return;
-    apply({ status: "exhausted", error: "Reconnect attempts exhausted" });
+    apply({ status: "exhausted", error: unreachableHostRecovery() });
   });
   client.onWorkspaceState((workspace) => {
     if (!attemptIsCurrent(attempt)) return;
@@ -215,8 +223,7 @@ export const useConnectionStore = create<ConnectionState>((set, get) => ({
       await publishAcceptedConnection({ attempt, ack, endpoint, label, apply: set });
     } catch (err) {
       if (!attemptIsCurrent(attempt)) return;
-      const message = err instanceof Error ? err.message : String(err);
-      set({ status: "error", error: message, client: null });
+      set({ status: "error", error: connectionFailureRecovery(err), client: null });
     }
   },
 

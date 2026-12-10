@@ -10,6 +10,7 @@ import {
   DIRECT_CONNECTION_HINT,
   DIRECT_CONNECTION_PLACEHOLDER,
   directConnectionLede,
+  invalidAddressRecovery,
 } from "../src/direct-connection-guidance.js";
 import { BLANK_DAEMON_ENDPOINT, connectionDraft } from "../src/saved-host.js";
 import { startupHref } from "../src/startup-route.js";
@@ -44,6 +45,8 @@ export default function ConnectScreen() {
 
   const connecting = status === "connecting" || status === "reconnecting";
   const isConnected = status === "connected";
+  const failureCopy = (status === "error" || status === "exhausted") && error ? error : null;
+  const fieldError = validation ?? failureCopy ?? undefined;
 
   const helper = useMemo(() => {
     if (isConnected) {
@@ -54,7 +57,7 @@ export default function ConnectScreen() {
 
   const onConnect = async () => {
     if (!isValidWsUrl(endpoint)) {
-      setValidation("Endpoint must start with ws:// or wss://");
+      setValidation(invalidAddressRecovery());
       return;
     }
     setValidation(null);
@@ -92,8 +95,8 @@ export default function ConnectScreen() {
               autoCapitalize="none"
               autoCorrect={false}
               keyboardType="url"
-              {...(validation ? { error: validation } : {})}
-              hint={error && status === "error" ? error : DIRECT_CONNECTION_HINT}
+              {...(fieldError ? { error: fieldError } : {})}
+              hint={DIRECT_CONNECTION_HINT}
             />
             <TextField
               label="Label (optional)"
@@ -103,10 +106,6 @@ export default function ConnectScreen() {
               hint="Shown in the connection banner"
             />
           </View>
-
-          {error && status === "error" ? (
-            <Text style={styles.errorInline}>Last attempt failed: {error}</Text>
-          ) : null}
 
           <View style={styles.actions}>
             {isConnected ? (
@@ -148,6 +147,5 @@ const styles = StyleSheet.create({
   header: { gap: spacing.sm },
   lede: { lineHeight: 22 },
   form: { gap: spacing.lg },
-  errorInline: { ...typography.caption, color: colors.danger },
   actions: { gap: spacing.md, marginTop: "auto" },
 });
