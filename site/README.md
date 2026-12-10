@@ -12,7 +12,7 @@ node site/build.mjs
 
 The build writes static files to `site/dist/`. It uses the web workspace’s pinned Vite and React dependencies to bundle the same renderer shipped inside Electron. Open `site/dist/index.html` in the Orchestrator Browser panel or serve the directory on any static host.
 
-The product page at `index.html` follows a single scroll from the interactive desktop app to an inline iPhone demo, then local setup and documentation. The former review URLs for Fold Editorial and Field Manual redirect to the homepage. The guides under `docs/` and full-size app captures under `apps/` remain directly addressable. Page links and assets are relative for root or project-path hosting.
+The product page at `index.html` follows a single scroll from the interactive desktop app to an inline iPhone demo, then setup, project principles, FAQ and download. Night Chart is the default hero. The footer links to two other compositions of the same page, Broadsheet at `heroes/broadsheet/` and Manifest at `heroes/manifest/`. The former review URLs for Fold Editorial and Field Manual redirect to the homepage. The guides under `docs/` and full-size app captures under `apps/` remain directly addressable. Page links and assets are relative for root or project-path hosting.
 
 - `launch.mjs` composes the homepage. `apps.mjs` renders the desktop and iPhone sections and the native captures.
 - `docs.mjs` contains the documentation landing and guides. `layout.mjs` owns the route map and the shared header and footer.
@@ -59,7 +59,7 @@ The homepage globe draws a rotating orthographic projection in Cascadia Code. It
 
 The [Uizze Anti UI Slop skill](https://github.com/uizze/uizze/blob/main/skills/anti-ui-slop/SKILL.md), [ThinkUI](https://github.com/Dionisselami/thinkui/blob/main/skills/thinkui-anti-slop/SKILL.md) and [Taste Skill](https://github.com/Leonxlnx/taste-skill) informed the use of original product screens and task-led copy. [Emil Design Engineering](https://github.com/emilkowalski/skills) and the [Vercel Web Interface Guidelines](https://github.com/vercel-labs/web-interface-guidelines) informed the greeter motion, reduced-motion handling, keyboard navigation and touch targets.
 
-The “Your Supaplane” headline cycles once through Markdown, Terminal and Field notes. Use the style button to try another treatment. This display lettering is independent of the interface font. Nine harness badges orbit the globe. Three have Fold Cast riders. The current provider list is in [Providers](../docs/providers.md).
+The headline sets “Your” in Cascadia Code while “Supaplane” loops through Markdown, Terminal and Field notes. Nine harness marks orbit the ASCII globe against a randomly placed star field. The links beside it open setup instructions for the three built-in adapters and additional ACP harnesses. The globe control pauses hero motion. Reduced motion starts with a still frame. In the closing download section, the classic Fold passenger presents each built-in harness badge, pockets it and takes out the next. The existing Cast rig supplies the arm, hand and pocket coordinates. See [Providers](../docs/providers.md) for runtime details.
 
 Harness badges are bundled from [Lobe Icons at revision 69b7e5e](https://github.com/lobehub/lobe-icons/tree/69b7e5ed1942e79d4dc70c895852b4d0a28f5650/packages/static-svg/icons) under the [included MIT licence](assets/harnesses/LICENSE.txt). Grok Build uses the Grok mark, and Muse Code uses the Muse mark.
 

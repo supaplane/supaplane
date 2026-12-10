@@ -7,13 +7,12 @@ import { productPages } from "./product-pages.mjs";
 import { appPages } from "./apps.mjs";
 import { docsPages } from "./docs.mjs";
 import { homepage } from "./launch.mjs";
-import { routes, siteLayout } from "./layout.mjs";
+import { heroLayouts, routes, siteLayout } from "./layout.mjs";
 
 const output = new URL("dist/", import.meta.url);
 
 const sharedAssets = {
   "../docs/fold-tokens.css": "fold-tokens.css",
-  "../docs/mascots/transparent/oval-plane.png": "orbit-rider.png",
   "../docs/mascots/transparent/wave.png": "classic-wave.png",
   "../brand/mark/brand-mark-on-light.svg": "mark-light.svg",
   "../brand/mark/brand-mark-on-dark.svg": "mark-dark.svg",
@@ -46,10 +45,12 @@ const favicon = `data:image/svg+xml;base64,${iconBytes.toString("base64")}`;
 
 await Promise.all(
   Object.entries(routes).map(async ([id, route]) => {
-    const page = id === "home" ? homepage : (docsPages[id] ?? appPages[id] ?? productPages[id]);
+    const page = Object.hasOwn(heroLayouts, id)
+      ? homepage
+      : (docsPages[id] ?? appPages[id] ?? productPages[id]);
     const depth = route.split("/").length - 1;
     const prefix = "../".repeat(depth) || "./";
-    const html = siteLayout({ id, ...page, prefix, favicon, content: page.render(prefix) });
+    const html = siteLayout({ id, ...page, prefix, favicon, content: page.render(prefix, id) });
     const target = new URL(route, output);
     await mkdir(new URL("./", target), { recursive: true });
     await writeFile(target, html);

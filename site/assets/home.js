@@ -1,11 +1,11 @@
 import { Stage } from "./cast/stage.js";
 import { PRESETS } from "./cast/params.js";
 import { mountGlobe } from "./globe-motion.js";
-
 import { mountTitle } from "./title-style.js";
+import { mountPocketCast } from "./pocket-cast.js";
 
-mountTitle();
-mountGlobe(document.querySelector(".atlas-globe"));
+mountGlobe(document.querySelector(".atlas-globe"), mountTitle());
+mountPocketCast(document.querySelector(".pocket-cast"));
 
 const host = document.querySelector(".greeter");
 const shadow = host.attachShadow({ mode: "open" });
@@ -108,17 +108,17 @@ function showWorkbench() {
       { passive: true },
     );
   }
-  if (root.querySelector(".app-shell")) {
+  if (root.hasAttribute("data-demo-ready")) {
     reveal();
     return;
   }
   const observer = new MutationObserver(() => {
-    if (root.querySelector(".app-shell")) {
+    if (root.hasAttribute("data-demo-ready")) {
       observer.disconnect();
       reveal();
     }
   });
-  observer.observe(root, { childList: true });
+  observer.observe(root, { attributes: true, attributeFilter: ["data-demo-ready"] });
 }
 
 iframe.addEventListener("load", showWorkbench);

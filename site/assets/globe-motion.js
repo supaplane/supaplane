@@ -1,6 +1,22 @@
 import { globeFrame } from "./globe.js";
 
-export function mountGlobe(figure) {
+function placeStars(field) {
+  const columns = 7;
+  const rows = 4;
+  const percent = 100;
+  const minSeconds = 4;
+  const rangeSeconds = 5;
+  for (let cell = 0; cell < columns * rows; cell += 1) {
+    const star = document.createElement("i");
+    star.style.left = `${(((cell % columns) + Math.random()) / columns) * percent}%`;
+    star.style.top = `${((Math.floor(cell / columns) + Math.random()) / rows) * percent}%`;
+    star.style.animationDelay = `${-Math.random() * (minSeconds + rangeSeconds)}s`;
+    star.style.animationDuration = `${minSeconds + Math.random() * rangeSeconds}s`;
+    field.append(star);
+  }
+}
+export function mountGlobe(figure, setTitlePlaying) {
+  placeStars(figure.querySelector(".star-field"));
   const layers = figure.querySelectorAll("pre");
   const button = figure.querySelector("button");
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
@@ -31,9 +47,10 @@ export function mountGlobe(figure) {
 
   function sync() {
     clearTimeout(timer);
-    button.setAttribute("aria-label", playing ? "Pause globe rotation" : "Play globe rotation");
+    button.setAttribute("aria-label", playing ? "Pause hero motion" : "Play hero motion");
     button.dataset.playing = String(playing);
     const rotating = visible && playing && !document.hidden;
+    setTitlePlaying(playing);
     figure.dataset.rotating = String(rotating);
     if (rotating) {
       previous = performance.now();

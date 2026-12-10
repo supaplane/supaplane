@@ -31,6 +31,8 @@ export function Experiences(): ReactElement {
   const tabsRoot = document.getElementById("experience-tabs");
   useEffect(() => {
     openInspector();
+    // Reveal the embed after the renderer has positioned its initial session tab.
+    queueMicrotask(() => document.getElementById("root")?.setAttribute("data-demo-ready", ""));
     const transport = document.querySelector<HTMLButtonElement>("#tour-play");
     if (transport) return mountGuidedTour(transport);
     return undefined;

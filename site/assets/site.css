@@ -432,3 +432,16 @@ pre {
     padding-inline: 0.55rem;
   }
 }
+
+@media (max-width: 22rem) {
+  .site-header {
+    gap: 0.4rem;
+  }
+  .site-header .brand {
+    gap: 0.45rem;
+    font-size: 1rem;
+  }
+  .site-header nav {
+    gap: 0 0.55rem;
+  }
+}

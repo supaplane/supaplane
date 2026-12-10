@@ -14,9 +14,13 @@ function detectPlatform() {
 }
 
 const detected = detectPlatform();
-const primary = document.querySelector("[data-download-home]");
+
 const best = document.querySelector("[data-recommended]");
-if (detected && primary) primary.textContent = `Download for ${platforms[detected].name} ↓`;
+if (detected) {
+  for (const link of document.querySelectorAll("[data-download-home]")) {
+    link.textContent = `Download for ${platforms[detected].name} ↓`;
+  }
+}
 if (best && detected) {
   const choice = document.querySelector(`a[data-download="${detected}"]`);
   best.textContent = `Download ${platforms[detected].name} source ↓`;

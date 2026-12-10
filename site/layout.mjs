@@ -1,7 +1,11 @@
 export const repository = "https://github.com/supaplane/supaplane";
 
+export const heroLayouts = { home: "Night Chart", broadsheet: "Broadsheet", manifest: "Manifest" };
+
 export const routes = {
   home: "index.html",
+  broadsheet: "heroes/broadsheet/index.html",
+  manifest: "heroes/manifest/index.html",
   downloads: "downloads/index.html",
   thanks: "downloads/thanks/index.html",
   pricing: "pricing/index.html",
@@ -12,12 +16,18 @@ export const routes = {
   iosConnect: "apps/ios/connect/index.html",
   docs: "docs/index.html",
   quickstart: "docs/quickstart/index.html",
+  harnesses: "docs/harnesses/index.html",
   architecture: "docs/architecture/index.html",
   troubleshooting: "docs/troubleshooting/index.html",
 };
 
 export const guides = [
   ["quickstart", "Quickstart", "Build from source and open the local web workbench."],
+  [
+    "harnesses",
+    "Connect a harness",
+    "Set up Claude Code, OpenCode, Cursor or a compatible ACP harness.",
+  ],
   ["architecture", "Architecture", "Understand the daemon, clients, sessions and worktrees."],
   ["troubleshooting", "Troubleshooting", "Check the daemon, renderer ports and provider setup."],
 ];
@@ -45,7 +55,12 @@ export function guideIndex(prefix) {
 export function siteLayout({ id, title, description, prefix, favicon, content }) {
   const isDocs = id === "docs" || guides.some(([key]) => key === id);
   const product = ["downloads", "thanks", "pricing"].includes(id);
-  const isLaunch = id === "home";
+  const isLaunch = Object.hasOwn(heroLayouts, id);
+
+  const pageTitle = id === "home" ? "Supaplane" : `${heroLayouts[id] ?? title} · Supaplane`;
+  let bodyClass = id;
+  if (isLaunch) bodyClass = "home";
+  if (isDocs) bodyClass = "docs";
 
   return `<!doctype html>
 <html lang="en">
@@ -53,7 +68,7 @@ export function siteLayout({ id, title, description, prefix, favicon, content })
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="${description}">
-  <title>${isLaunch ? "Supaplane" : `${title} · Supaplane`}</title>
+  <title>${pageTitle}</title>
   <link rel="icon" href="${favicon}" type="image/svg+xml">
   <script type="module" src="${prefix}assets/typography.js"></script>
   <link rel="stylesheet" href="${prefix}assets/typography.css">
@@ -62,9 +77,9 @@ export function siteLayout({ id, title, description, prefix, favicon, content })
   ${isDocs || isLaunch || product ? "" : `<link rel="stylesheet" href="${prefix}assets/apps.css">`}
   ${product ? `<link rel="stylesheet" href="${prefix}assets/product.css">` : ""}
   ${isLaunch || ["downloads", "thanks"].includes(id) ? `<script type="module" src="${prefix}assets/downloads.js"></script>` : ""}
-  ${isLaunch ? `<link rel="stylesheet" href="${prefix}assets/home.css"><script type="module" src="${prefix}assets/home.js"></script>` : ""}
+  ${isLaunch ? `<link rel="stylesheet" href="${prefix}assets/home.css"><link rel="stylesheet" href="${prefix}assets/launch.css"><script type="module" src="${prefix}assets/home.js"></script>` : ""}
 </head>
-<body class="${isDocs ? "docs" : id}" data-theme="light">
+<body class="${bodyClass}" data-theme="light">
   <a class="skip" href="#main">Skip to content</a>
   <header class="site-header frame">
     <a class="brand" href="${linkTo(prefix, "home")}"><img src="${prefix}assets/mark-light.svg" width="28" height="28" alt="">Supaplane</a>
@@ -76,6 +91,18 @@ export function siteLayout({ id, title, description, prefix, favicon, content })
   </header>
   <main id="main" tabindex="-1">${content}</main>
   <footer class="site-footer">
+    ${
+      isLaunch
+        ? `<nav class="frame layout-review" aria-label="Hero layouts"><span>Hero layouts</span>${Object.entries(
+            heroLayouts,
+          )
+            .map(
+              ([key, name]) =>
+                `<a href="${linkTo(prefix, key)}"${currentPage(id, key)}>${name}</a>`,
+            )
+            .join("")}</nav>`
+        : ""
+    }
     <div class="frame footer-inner">
       <span>Supaplane <small>Open source · Apache 2.0</small></span>
       <label class="type-choice" hidden>Interface font

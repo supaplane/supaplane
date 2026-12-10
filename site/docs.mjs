@@ -1,3 +1,4 @@
+import { builtInHarnesses } from "./assets/harnesses.js";
 import { docsLayout, guideIndex, linkTo, repository } from "./layout.mjs";
 
 const sourceDoc = (file, label) => `<a href="${repository}/blob/main/docs/${file}.md">${label}</a>`;
@@ -71,6 +72,46 @@ bun run --cwd packages/app ios</code></pre>
             "Open a project",
             `<p>Choose a local Git checkout in the workbench, then create a session with an available provider. Use separate worktrees to keep parallel changes in separate directories. Stop the development processes with <kbd>Ctrl</kbd>+<kbd>C</kbd> when you're done.</p>
           <p><a href="${linkTo(prefix, "troubleshooting")}">Troubleshoot the local setup</a> or read the ${sourceDoc("development", "full development guide")}.</p>`,
+          ],
+        ],
+      }),
+  },
+  harnesses: {
+    title: "Connect a harness",
+    description: "Start a Supaplane session with an existing agent on its host.",
+    render: (prefix) =>
+      docsLayout(prefix, "harnesses", {
+        heading: "Connect a harness",
+        intro:
+          "Build and start Supaplane, then choose a harness installed on the same host as the daemon. Your agent keeps its own credentials.",
+        sections: [
+          [
+            "first",
+            "Before you start",
+            `<p>Follow <a href="${linkTo(prefix, "quickstart")}#build">Quickstart</a> to build the workbench, start the daemon and open a project. Use the same operating-system account for the daemon and the agent you configure below.</p>`,
+          ],
+          ...builtInHarnesses.map(({ id, name, command }) => {
+            const [executable] = command.split(" ");
+            const setup = {
+              claude:
+                'Install the CLI on the host and complete its sign-in or provider configuration. Confirm it can answer a prompt in your checkout. <a href="https://code.claude.com/docs/en/quickstart">Claude Code quickstart</a>.',
+              opencode:
+                'This checkout uses the OpenCode v1 SDK. Configure a model provider in the CLI and confirm it can answer a prompt in your checkout. <a href="https://opencode.ai/v1/docs/">OpenCode v1 setup</a>.',
+              cursor:
+                'This adapter expects an installed Cursor CLI with <code>cursor-agent acp</code>. Sign in on the daemon host and check <code>cursor-agent acp --help</code>. For an ACP runtime with a different executable, follow <a href="#acp">Another ACP harness</a>.',
+            }[id];
+            return [
+              id,
+              name,
+              `<p>${setup}</p><p>In the shell that will start the daemon, verify that the executable is on your path:</p>
+            <pre><code>${executable} --version</code></pre>
+            <p>In the workbench, open the project and choose <strong>Start a new session</strong>. Select <code>${id}</code> in <strong>Agent provider</strong>, then start the session. Send a first prompt, such as “Summarise this project’s README”, and look for the reply in the session transcript.</p>`,
+            ];
+          }),
+          [
+            "acp",
+            "Another ACP harness",
+            `<p>For a harness that speaks Agent Client Protocol over standard input and output, add an entry in <code>~/.supaplane/config.json</code>. Set <code>extends</code> to <code>acp</code> and <code>command</code> to the executable and its arguments. Restart the daemon and select your configured provider ID when you start a session. The <a href="${linkTo(prefix, "architecture")}#providers">runtime guide</a> explains the adapter and links to a configuration example.</p>`,
           ],
         ],
       }),

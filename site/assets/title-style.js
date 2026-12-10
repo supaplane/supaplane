@@ -1,40 +1,44 @@
 const styles = ["Markdown", "Terminal", "Field notes"];
-const delay = 2050;
+const delay = 3050;
 
 export function mountTitle() {
   const title = document.querySelector(".title-treatment");
   const button = title.querySelector("button");
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
   let index = 0;
+  let visible = false;
+  let playing = !reduced.matches;
   let timer;
 
-  function advance() {
-    index = (index + 1) % styles.length;
+  function show(next) {
+    index = next;
     title.dataset.style = styles[index].toLowerCase().replace(" ", "-");
     button.querySelector(".style-name").textContent = styles[index];
     button.setAttribute("aria-label", `Change title style. Current style: ${styles[index]}`);
   }
-  function stop() {
-    clearTimeout(timer);
+  function advance() {
+    show((index + 1) % styles.length);
   }
-  function sample() {
-    if (document.hidden || reduced.matches) return;
-    advance();
-    if (index < styles.length - 1) timer = setTimeout(sample, delay);
-  }
-  button.addEventListener("click", () => {
-    stop();
-    advance();
-  });
-  button.addEventListener("focus", stop);
-  reduced.addEventListener("change", stop);
-  document.addEventListener("visibilitychange", stop);
-  new IntersectionObserver(([entry], observer) => {
-    if (!entry.isIntersecting) stop();
-    else if (!reduced.matches && !document.hidden && document.activeElement !== button) {
-      timer = setTimeout(sample, delay);
-      observer.disconnect();
+  function sync() {
+    clearInterval(timer);
+    if (visible && playing && !document.hidden && document.activeElement !== button) {
+      timer = setInterval(advance, delay);
     }
+  }
+  if (!reduced.matches) show(Math.floor(Math.random() * styles.length));
+  button.addEventListener("click", advance);
+  button.addEventListener("focus", sync);
+  button.addEventListener("blur", sync);
+  document.addEventListener("visibilitychange", sync);
+  new IntersectionObserver(([entry]) => {
+    visible = entry.isIntersecting;
+    sync();
   }).observe(title);
   button.hidden = false;
+  return (enabled) => {
+    if (playing !== enabled) {
+      playing = enabled;
+      sync();
+    }
+  };
 }

@@ -185,7 +185,8 @@
   position: absolute;
   inset: 0;
   height: 100%;
-  visibility: hidden;
+  /* Keep the renderer’s initial session-tab scroll inside the unloaded embed. */
+  display: none;
   background: var(--paper);
 }
 .workbench-ready {
@@ -195,7 +196,7 @@
   display: none;
 }
 .workbench-ready .live-workbench {
-  visibility: visible;
+  display: block;
 }
 .greeter {
   position: absolute;
@@ -782,28 +783,6 @@
   width: 64%;
   height: 64%;
   object-fit: contain;
-}
-.orbit-rider {
-  position: absolute;
-  width: 135%;
-  height: 135%;
-  max-width: none;
-  object-fit: contain;
-  right: 57%;
-  bottom: 21%;
-  transform: rotate(-28deg);
-  transform-origin: 75% 82%;
-}
-.rider-pi {
-  left: 42%;
-  bottom: 29%;
-  transform: rotate(38deg);
-}
-.rider-opencode {
-  right: 44%;
-  bottom: auto;
-  top: 40%;
-  transform: rotate(133deg);
 }
 .atlas-globe[data-rotating="true"] :is(.harness-orbit, .satellite) {
   animation-play-state: running;
