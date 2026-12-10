@@ -1,14 +1,15 @@
 export const repository = "https://github.com/supaplane/supaplane";
 
 export const workbenchLayouts = {
-  home: "Carousel",
+  spotlight: "Spotlight",
+  carousel: "Carousel",
   orbit: "Orbit",
   dock: "Dock",
-  spotlight: "Spotlight",
   sheet: "Logo Sheet",
 };
 
 export const heroLayouts = {
+  home: "Spotlight",
   ...workbenchLayouts,
   handoff: "Handoff",
   sessions: "Session Index",
@@ -18,9 +19,7 @@ export const heroLayouts = {
 export const routes = {
   home: "index.html",
   ...Object.fromEntries(
-    Object.keys(workbenchLayouts)
-      .filter((key) => key !== "home")
-      .map((key) => [key, `workbench-studies/${key}/index.html`]),
+    Object.keys(workbenchLayouts).map((key) => [key, `workbench-studies/${key}/index.html`]),
   ),
   handoff: "heroes/handoff/index.html",
   sessions: "heroes/sessions/index.html",
@@ -115,7 +114,7 @@ export function siteLayout({ id, title, description, prefix, favicon, content })
           )
             .map(
               ([key, name]) =>
-                `<a href="${linkTo(prefix, key)}"${currentPage(id, key)}>${name}</a>`,
+                `<a href="${linkTo(prefix, key)}"${currentPage(id === "home" ? "spotlight" : id, key)}>${name}</a>`,
             )
             .join("")}</nav>`
         : ""

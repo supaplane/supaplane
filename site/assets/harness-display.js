@@ -2,17 +2,41 @@ const cycleMs = 4200;
 const reduced = matchMedia("(prefers-reduced-motion: reduce)");
 
 function spotlight(display) {
-  const items = [...display.querySelectorAll(".h-item")];
-  const keys = [...display.querySelectorAll(".h-keys button")];
+  const controls = display.querySelector(".cube-console");
+  const profiles = [...display.querySelectorAll(".cube-profile")];
+  const tiles = controls.querySelectorAll("button[data-slot]");
+  const faces = [...controls.querySelectorAll(".cube-face")];
+  const cube = controls.querySelector(".logo-cube");
+  const quarterTurn = 90;
+  let turns = 0;
   function select(index) {
-    items.forEach((item, slot) => {
-      item.hidden = slot !== index;
+    profiles.forEach((profile, slot) => {
+      profile.hidden = slot !== index;
     });
-    keys.forEach((key, slot) => key.setAttribute("aria-pressed", String(index === slot)));
+    for (const tile of tiles) {
+      tile.setAttribute("aria-pressed", String(Number(tile.dataset.slot) === index));
+    }
   }
-  keys.forEach((key, index) => key.addEventListener("click", () => select(index)));
+  for (const tile of tiles) {
+    const show = () => select(Number(tile.dataset.slot));
+    tile.addEventListener("pointerenter", show);
+    tile.addEventListener("focus", show);
+    tile.addEventListener("click", show);
+  }
+  for (const button of controls.querySelectorAll("[data-turn]")) {
+    button.addEventListener("click", () => {
+      turns += Number(button.dataset.turn);
+      const side = ((turns % faces.length) + faces.length) % faces.length;
+      cube.style.setProperty("--turn", `${-turns * quarterTurn}deg`);
+      faces.forEach((face, index) => {
+        face.inert = index !== side;
+        face.setAttribute("aria-hidden", String(face.inert));
+      });
+      select(Number(faces[side].querySelector("button").dataset.slot));
+    });
+  }
   select(0);
-  display.querySelector(".h-keys").hidden = false;
+  controls.hidden = false;
 }
 
 function orbit(display, rail) {
@@ -27,6 +51,16 @@ function orbit(display, rail) {
   for (const event of ["pointerover", "pointerout", "focusin", "focusout"]) {
     rail.addEventListener(event, () => queueMicrotask(caption));
   }
+  const picker = display.querySelector(".orbit-patterns");
+  for (const button of picker.querySelectorAll("button")) {
+    button.addEventListener("click", () => {
+      display.dataset.path = button.dataset.path;
+      for (const option of picker.querySelectorAll("button")) {
+        option.setAttribute("aria-pressed", String(option === button));
+      }
+    });
+  }
+  picker.hidden = false;
   hub.hidden = false;
 }
 

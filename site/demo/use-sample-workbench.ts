@@ -402,7 +402,7 @@ export function useWorkbench(): ReturnType<typeof useDaemonWorkbench> {
       type: "error",
       message:
         nextEndpoint && nextEndpoint !== endpoint
-          ? "This demo uses built-in sample workspaces. Run Supaplane from source to connect to your daemon."
+          ? "This demo uses sample workspaces. Run Supaplane from source to connect to your daemon."
           : null,
     });
   }

@@ -37,7 +37,8 @@ function sessionIndex() {
     .join("")}</ul></div>`;
 }
 
-export function hero(prefix, layout) {
+export function hero(prefix, route) {
+  const layout = route === "home" ? "spotlight" : route;
   const guides = harnessLinks(prefix);
   const links = actions(prefix);
   if (Object.hasOwn(workbenchLayouts, layout)) {

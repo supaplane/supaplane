@@ -38,7 +38,7 @@ export const productPages = {
     render: (
       prefix,
     ) => `<article class="frame product-page pricing-page"><header class="product-intro"><p class="product-kicker">Pricing</p><h1>One plan.<br><em>It’s free.</em></h1><p>Run Supaplane on your own hardware. Bring your workspaces, connect your harnesses and keep the work on your machine.</p></header>
-      <section class="plan"><div><p class="product-kicker">Self-hosted</p><h2>$0 <small>/ month</small></h2><p>Supaplane software fee</p></div><ul><li>Desktop workbench, mobile app and CLI source</li><li>Multiple workspaces and agent sessions</li><li>Built-in adapters and custom ACP harnesses</li><li>Source code under Apache 2.0</li></ul><a class="product-button" href="${linkTo(prefix, "downloads")}">Get Supaplane ↓</a></section>
+      <section class="plan"><div><p class="product-kicker">Self-hosted</p><h2>$0 <small>/ month</small></h2><p>Supaplane software fee</p></div><ul><li>Desktop workbench, mobile app and CLI source</li><li>Multiple workspaces and agent sessions</li><li>Agent adapters and custom ACP harnesses</li><li>Source code under Apache 2.0</li></ul><a class="product-button" href="${linkTo(prefix, "downloads")}">Get Supaplane ↓</a></section>
       <section class="pricing-details"><h2>What do I pay for?</h2><p>Supaplane charges no subscription or per-seat fee. You cover the hardware or hosting you choose and any fees charged by your agent or model provider.</p><h2>Can I host it myself?</h2><p>Yes. The daemon runs on your machine and serves your workspaces. <a href="${linkTo(prefix, "quickstart")}">Read the setup guide</a> or <a href="${repository}/blob/main/LICENSE">read the licence</a>.</p></section></article>`,
   },
 };
