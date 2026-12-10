@@ -1028,6 +1028,7 @@ describe("label fixture", () => {
     "packages/server/src/server/entry.test.ts",
     "packages/cli/src/entry.ts",
     "packages/desktop/src/main.ts",
+    "packages/desktop-gpui/bridge.ts",
     "scripts/check.ts",
     "scripts/check.test.ts",
     "packages/cast/vite.config.ts",
@@ -1081,6 +1082,7 @@ describe("label fixture", () => {
   it.each([
     ["packages/server/src/config.ts", 0],
     ["packages/desktop/src/main.ts", 0],
+    ["packages/desktop-gpui/bridge.ts", 0],
     ["packages/cast/vite.config.ts", 0],
     ["scripts/check.test.ts", 0],
     ["packages/web/src/entry.ts", 1],
