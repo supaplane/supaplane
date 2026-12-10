@@ -1,0 +1,98 @@
+.enlarge-screen {
+  display: block;
+  text-decoration: none;
+}
+.enlarge-screen img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--fold-border-control);
+  border-radius: var(--fold-radius-md);
+}
+.handheld-screen .enlarge-screen img {
+  border-radius: 12% / 5.5%;
+  border-color: var(--fold-charcoal-700);
+}
+.app-reader {
+  padding-bottom: var(--fold-space-12);
+}
+.platform-nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 1.3rem;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: clamp(2rem, 4vw, 4rem);
+}
+.platform-nav a,
+.setup-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-size: 0.9rem;
+  font-weight: 550;
+}
+.platform-nav a {
+  text-decoration: none;
+}
+.platform-nav a:hover {
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.36em;
+}
+.screen-spread {
+  display: grid;
+  grid-template-columns: minmax(14rem, 0.63fr) minmax(0, 1.8fr);
+  gap: clamp(2rem, 4vw, 5rem);
+  align-items: start;
+}
+.screen-copy h1 {
+  font-size: clamp(2.6rem, 5vw, 5rem);
+  font-weight: 600;
+  line-height: 1.04;
+  letter-spacing: -0.05em;
+  margin: 0.75rem 0 1rem;
+}
+.screen-copy > p:not(.kicker) {
+  color: var(--soft);
+  line-height: 1.6;
+  max-width: 38ch;
+  text-wrap: pretty;
+}
+.screen-spread figcaption {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  align-items: center;
+  justify-content: space-between;
+  font: 0.76rem/1.5 var(--mono);
+  color: var(--soft);
+}
+.screen-spread figcaption a {
+  padding-block: 0.65rem;
+}
+.handheld-screen {
+  grid-template-columns: minmax(16rem, 1fr) minmax(0, 1fr);
+  max-width: 60rem;
+  margin-inline: auto;
+  gap: clamp(2rem, 8vw, 8rem);
+}
+.handheld-screen figure {
+  width: min(100%, 20rem);
+  margin-inline: auto;
+}
+.handheld-screen .screen-copy {
+  padding-top: clamp(1rem, 3vw, 3rem);
+}
+@media (max-width: 50rem) {
+  .screen-spread {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.5rem;
+  }
+  .handheld-screen .screen-copy {
+    padding: 0;
+  }
+  .platform-nav {
+    margin-bottom: 1.5rem;
+  }
+}

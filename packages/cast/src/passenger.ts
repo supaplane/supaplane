@@ -82,6 +82,9 @@ export interface Pose {
   shoulders: Array<[number, number]>;
   hands: Array<[number, number]>;
   links?: Array<[number, number]>;
+  /** Object and ground contacts in projected, passenger-local coordinates. */
+  grips?: ReadonlyArray<Pt | undefined>;
+  footrests?: ReadonlyArray<Pt | undefined>;
 }
 
 type Pt = [number, number];
@@ -394,9 +397,12 @@ export class Passenger implements ActionHost {
         [-1, P.lfx, P.llift],
         [1, P.rfx, P.rlift],
       ] as Array<[number, number, number]>
-    ).map(([s, fx, lift]) => {
+    ).map(([s, fx, lift], index) => {
       const hip = V.project(D((s * p.legGap) / 2, -p.legW * 0.7));
-      const foot: Pt = [((s * p.legGap) / 2) * V.c + fx * V.s + P.x, P.y - p.legW / 2 - lift];
+      const foot: Pt = pose.footrests?.[index] ?? [
+        ((s * p.legGap) / 2) * V.c + fx * V.s + P.x,
+        P.y - p.legW / 2 - lift,
+      ];
       hip[1] = Math.min(hip[1], foot[1] - 3);
       return [hip, foot];
     });
@@ -415,6 +421,13 @@ export class Passenger implements ActionHost {
     const rh = restHands(p);
     const arms: ArmChain[] = pose.shoulders.map((S, i) => {
       const side = i ? 1 : -1;
+      const grip = pose.grips?.[i];
+      if (grip) {
+        const shoulder = V.project(S);
+        const length = this.armL * 0.5;
+        const held = ik(shoulder, grip, length, length, side);
+        return { S: shoulder, E: held.E, H: held.H, reach: held.reach };
+      }
       const linked = pose.links?.[i];
       const H: Pt = linked ?? pose.hands[i] ?? [0, 0];
       const L = this.armL * (linked ? 1.3 : 1);
