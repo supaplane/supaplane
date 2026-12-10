@@ -16,7 +16,26 @@ import {
   WorkbenchError,
   type RendererConnection,
 } from "./connection.js";
-import { canSend, initialWorkbench, reduceWorkbench, type WorkbenchAction } from "./workbench.js";
+import {
+  canSend,
+  initialWorkbench,
+  reduceWorkbench,
+  type WorkbenchAction,
+  type WorkbenchState,
+} from "./workbench.js";
+
+interface WorkbenchController {
+  state: WorkbenchState;
+  connection: RendererConnection | null;
+  operation: "workspace" | "session" | null;
+  stoppingSessionId: string | null;
+  dispatch: (action: WorkbenchAction) => void;
+  send: () => void;
+  stop: () => void;
+  openWorkspace: (cwd: string) => void;
+  startSession: (workspaceId: string, providerId: string) => void;
+  reconnect: (endpoint?: string) => void;
+}
 
 const WorkspaceListSchema = z.object({ workspaces: z.array(WorkspaceStateSchema) });
 const SessionListSchema = z.object({ sessions: z.array(SessionStateSchema) });
@@ -56,7 +75,7 @@ async function withTimeout<T>(promise: Promise<T>): Promise<T> {
   }
 }
 
-export function useWorkbench() {
+export function useWorkbench(): WorkbenchController {
   const [store] = useState(() => createStore(() => initialWorkbench()));
   const state = useStore(store);
   const clientRef = useRef<SupaplaneClient | null>(null);
@@ -102,7 +121,7 @@ export function useWorkbench() {
     let generation = 0;
     let live: { workspaces: WorkspaceState[]; sessions: SessionState[] } | null = null;
 
-    async function connect() {
+    async function connect(): Promise<void> {
       try {
         const info = customEndpoint
           ? { endpoint: customEndpoint, clientType: "web" as const }
@@ -222,7 +241,7 @@ export function useWorkbench() {
     }
 
     void connect();
-    return () => {
+    return (): void => {
       disposed = true;
       clearTimeout(operationTimer.current);
       client?.close();
@@ -230,7 +249,7 @@ export function useWorkbench() {
     };
   }, [store, attempt, customEndpoint, dispatch, finishOperation]);
 
-  function send() {
+  function send(): void {
     const current = store.getState();
     const sessionId = current.selectedSessionId;
     const client = clientRef.current;
@@ -244,7 +263,7 @@ export function useWorkbench() {
     }
   }
 
-  function stop() {
+  function stop(): void {
     const current = store.getState();
     if (!current.selectedSessionId || stoppingRef.current || current.connection !== "connected")
       return;
@@ -262,7 +281,7 @@ export function useWorkbench() {
     }
   }
 
-  function startOperation(kind: "workspace" | "session") {
+  function startOperation(kind: "workspace" | "session"): void {
     if (
       operationRef.current ||
       store.getState().connection !== "connected" ||
@@ -285,7 +304,7 @@ export function useWorkbench() {
     }, 15_000);
   }
 
-  function openWorkspace(cwd: string) {
+  function openWorkspace(cwd: string): void {
     if (!cwd.trim()) throw new WorkbenchError("Choose a workspace directory.");
     startOperation("workspace");
     try {
@@ -296,7 +315,7 @@ export function useWorkbench() {
     }
   }
 
-  function startSession(workspaceId: string, providerId: string) {
+  function startSession(workspaceId: string, providerId: string): void {
     if (!store.getState().hello?.capabilities.providers.includes(providerId))
       throw new WorkbenchError("Choose an available provider.");
     startOperation("session");
@@ -308,7 +327,7 @@ export function useWorkbench() {
     }
   }
 
-  function reconnect(endpoint?: string) {
+  function reconnect(endpoint?: string): void {
     if (endpoint) setCustomEndpoint(validateEndpoint(endpoint));
     dispatch({ type: "disconnected", reconnecting: true });
     setAttempt((value) => value + 1);

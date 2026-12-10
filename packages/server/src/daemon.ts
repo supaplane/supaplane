@@ -1,4 +1,5 @@
 import { createServer } from "node:http";
+import type { AgentEvent, ServerEvent, SessionState } from "@echohello/protocol";
 import type { Logger } from "pino";
 
 import { loadDaemonConfig, type DaemonConfig } from "./config.js";
@@ -87,14 +88,20 @@ export async function startDaemon(args?: {
     providers: agentManager.providerIds(),
   });
 
-  agentManager.onAgentEvent = (event) => wsServer.broadcast({ kind: "event", event });
-  agentManager.onSessionState = (session) => wsServer.broadcast({ kind: "session_state", session });
+  agentManager.onAgentEvent = (event: AgentEvent): void => {
+    wsServer.broadcast({ kind: "event", event });
+  };
+  agentManager.onSessionState = (session: SessionState): void => {
+    wsServer.broadcast({ kind: "session_state", session });
+  };
 
   const dispatcher = new CommandDispatcher({
     workspaces,
     agents: agentManager,
     worktrees: worktreeService,
-    broadcast: (event) => wsServer.broadcast(event),
+    broadcast: (event: ServerEvent): void => {
+      wsServer.broadcast(event);
+    },
     logger,
   });
   wsServer.setCommandHandler((cmd, session) =>
@@ -117,12 +124,12 @@ export async function startDaemon(args?: {
   });
   wsServer.setRpcHandler((req) => rpcRouter.handle(req));
 
-  await new Promise<void>((resolve, reject) => {
-    const onError = (err: Error) => {
+  await new Promise<void>((resolve, reject): void => {
+    const onError = (err: Error): void => {
       httpServer.off("listening", onListening);
       reject(err);
     };
-    const onListening = () => {
+    const onListening = (): void => {
       httpServer.off("error", onError);
       resolve();
     };

@@ -181,7 +181,7 @@ export const useConnectionStore = create<ConnectionState>((set, get) => ({
   saved: null,
   hydrated: false,
 
-  async hydrate() {
+  async hydrate(): Promise<void> {
     try {
       const saved = await loadSavedConnection();
       set({ saved });
@@ -193,7 +193,7 @@ export const useConnectionStore = create<ConnectionState>((set, get) => ({
     }
   },
 
-  async connect({ endpoint, label }) {
+  async connect({ endpoint, label }): Promise<void> {
     const attempt = (connectAttempt += 1);
     get().client?.close();
 
@@ -227,7 +227,7 @@ export const useConnectionStore = create<ConnectionState>((set, get) => ({
     }
   },
 
-  disconnect() {
+  disconnect(): void {
     get().client?.close();
     set({
       status: "disconnected",
@@ -239,7 +239,7 @@ export const useConnectionStore = create<ConnectionState>((set, get) => ({
     });
   },
 
-  async forget() {
+  async forget(): Promise<void> {
     connectAttempt += 1;
     const client = get().client;
     set({
@@ -264,7 +264,7 @@ export const useConnectionStore = create<ConnectionState>((set, get) => ({
     await enqueueStorage(() => clearTrustedServer());
   },
 
-  selectSession(workspaceId, sessionId) {
+  selectSession(workspaceId, sessionId): void {
     set((state) => {
       if (state.sessions.get(sessionId)?.workspaceId !== workspaceId) return state;
       const selectedSessions = new Map(state.selectedSessions);
@@ -273,7 +273,7 @@ export const useConnectionStore = create<ConnectionState>((set, get) => ({
     });
   },
 
-  recordEvent(event) {
+  recordEvent(event): void {
     set((state) => {
       const next = new Map(state.events);
       const list = next.get(event.sessionId) ?? [];
@@ -282,7 +282,7 @@ export const useConnectionStore = create<ConnectionState>((set, get) => ({
     });
   },
 
-  clearEvents(sessionId) {
+  clearEvents(sessionId): void {
     set((state) => {
       if (!state.events.has(sessionId)) return state;
       const next = new Map(state.events);
