@@ -17,7 +17,7 @@ import type {
   PersistenceHandle,
   SessionScopedEvent,
 } from "./agent-sdk-types.js";
-import { HandleStore } from "./handle-store.js";
+import type { HandleStore } from "./handle-store.js";
 
 export interface AgentManagerOptions {
   handleStore: HandleStore;
