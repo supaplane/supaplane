@@ -1,4 +1,5 @@
 import { SupaplaneClient } from "@echohello/client";
+import { SupaplaneError } from "@echohello/protocol";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { reconnectsToSavedHost } from "../saved-host.js";
@@ -208,6 +209,41 @@ describe("connection store forget", () => {
     expect(useConnectionStore.getState().saved).toBeNull();
     expect(storageMocks().saveConnection).not.toHaveBeenCalled();
     expect(storageMocks().clearConnection).toHaveBeenCalled();
+  });
+
+  it("keeps the typed endpoint when the host is unreachable", async () => {
+    clientHarness().setConnect(() =>
+      Promise.reject(new Error("WebSocket error connecting to ws://10.0.0.8:17687/ws")),
+    );
+    await useConnectionStore.getState().connect({
+      endpoint: "ws://10.0.0.8:17687/ws",
+      label: "Work Mac",
+    });
+
+    const state = useConnectionStore.getState();
+    expect(state.status).toBe("error");
+    expect(state.endpoint).toBe("ws://10.0.0.8:17687/ws");
+    expect(state.serverLabel).toBe("Work Mac");
+    expect(state.saved).toBeNull();
+    expect(state.error).toContain("supaplane daemon start --host 0.0.0.0");
+    expect(state.error).toContain("Connect again to retry");
+    expect(storageMocks().saveConnection).not.toHaveBeenCalled();
+  });
+
+  it("keeps the typed endpoint when the handshake is rejected", async () => {
+    clientHarness().setConnect(() =>
+      Promise.reject(new SupaplaneError({ code: "unauthorized", message: "pairing required" })),
+    );
+    await useConnectionStore.getState().connect({ endpoint: "ws://10.0.0.8:17687/ws" });
+
+    const state = useConnectionStore.getState();
+    expect(state.status).toBe("error");
+    expect(state.endpoint).toBe("ws://10.0.0.8:17687/ws");
+    expect(state.saved).toBeNull();
+    expect(state.error).toContain("did not complete the Supaplane handshake");
+    expect(state.error).toContain("/ws");
+    expect(state.error).not.toContain("pairing required");
+    expect(storageMocks().saveConnection).not.toHaveBeenCalled();
   });
 
   it("saves a host when the handshake finishes first", async () => {
