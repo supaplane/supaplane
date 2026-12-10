@@ -38,7 +38,7 @@ function sessionIndex() {
 }
 
 export function hero(prefix, route) {
-  const layout = route === "home" ? "spotlight" : route;
+  const layout = route === "home" ? "carousel" : route;
   const guides = harnessLinks(prefix);
   const links = actions(prefix);
   if (Object.hasOwn(workbenchLayouts, layout)) {

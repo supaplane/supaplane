@@ -1,4 +1,3 @@
-const cycleMs = 4200;
 const reduced = matchMedia("(prefers-reduced-motion: reduce)");
 
 function spotlight(display) {
@@ -67,55 +66,30 @@ function orbit(display, rail) {
 function motion(display) {
   const rail = display.querySelector(".h-track");
   const button = display.querySelector(".h-play");
-  const pages = rail.querySelectorAll(".h-page");
+  const carousel = display.classList.contains("h-carousel");
+  if (carousel) {
+    // A second sequence fills the viewport while the first scrolls out of view.
+    const copy = rail.firstElementChild.cloneNode(true);
+    copy.setAttribute("aria-hidden", "true");
+    for (const link of copy.querySelectorAll("a")) {
+      link.tabIndex = -1;
+    }
+    rail.append(copy);
+  } else {
+    orbit(display, rail);
+  }
   let playing = !reduced.matches;
   let visible = false;
   let hovering = false;
-  let timer;
-  function index() {
-    return Math.round(rail.scrollLeft / (rail.clientWidth || 1));
-  }
-  function step(direction) {
-    const next = (index() + direction + pages.length) % pages.length;
-    rail.scrollTo({
-      left: next * rail.clientWidth,
-      behavior: reduced.matches ? "instant" : "smooth",
-    });
-  }
   function sync() {
-    clearInterval(timer);
     const running =
       visible && playing && !document.hidden && !hovering && !rail.matches(":focus-within");
     display.dataset.running = String(running);
-    button.textContent = playing ? "Pause" : "Play";
-    button.setAttribute(
-      "aria-label",
-      `${button.textContent} harness ${pages.length ? "carousel" : "orbit"}`,
-    );
-    if (running && pages.length) timer = setInterval(() => step(1), cycleMs);
-  }
-  if (pages.length) {
-    const count = display.querySelector(".h-count");
-    rail.addEventListener(
-      "scroll",
-      () => {
-        count.textContent = `${index() + 1} / ${pages.length}`;
-      },
-      { passive: true },
-    );
-    display.querySelectorAll("[data-step]").forEach((control) =>
-      control.addEventListener("click", () => {
-        playing = false;
-        sync();
-        step(Number(control.dataset.step));
-      }),
-    );
-    rail.addEventListener("pointerdown", () => {
-      playing = false;
-      sync();
-    });
-  } else {
-    orbit(display, rail);
+    display.dataset.playing = String(playing);
+    const action = playing ? "Pause" : "Play";
+    const symbol = playing ? "Ⅱ" : "▷";
+    button.textContent = carousel ? symbol : action;
+    button.setAttribute("aria-label", `${action} harness ${carousel ? "carousel" : "orbit"}`);
   }
   button.addEventListener("click", () => {
     playing = !playing;

@@ -9,7 +9,7 @@ export const workbenchLayouts = {
 };
 
 export const heroLayouts = {
-  home: "Spotlight",
+  home: "Carousel",
   ...workbenchLayouts,
   handoff: "Handoff",
   sessions: "Session Index",
@@ -108,13 +108,13 @@ export function siteLayout({ id, title, description, prefix, favicon, content })
     </nav>
   </header>
     ${
-      isLaunch
+      isLaunch && id !== "home"
         ? `<nav class="frame layout-review" aria-label="Workbench layouts"><span>Workbench layouts</span>${Object.entries(
             workbenchLayouts,
           )
             .map(
               ([key, name]) =>
-                `<a href="${linkTo(prefix, key)}"${currentPage(id === "home" ? "spotlight" : id, key)}>${name}</a>`,
+                `<a href="${linkTo(prefix, key)}"${currentPage(id, key)}>${name}</a>`,
             )
             .join("")}</nav>`
         : ""
