@@ -1,3 +1,5 @@
+import { linkTo } from "./layout.mjs";
+
 const crew = [
   ["claude", "Claude Code", "Trace the empty state", "classic", "beanie", "notes"],
   ["codex", "Codex", "Patch the route label", "tall", "none", "laptop"],
@@ -35,7 +37,8 @@ function bench(prefix, [slug, name, task, body, hat, tool]) {
 export function crewSection(prefix) {
   return `<section class="crew-section" id="crew" aria-labelledby="crew-title"><div class="frame">
     <header class="crew-heading"><h2 id="crew-title"><small aria-hidden="true">##</small> A crew at work.</h2>
-    <p>One change to the departures board, eight imagined assignments. Supaplane’s current adapters are Claude Code, Cursor and OpenCode.</p></header>
+    <p>One change to the departures board, eight imagined assignments. Supaplane has built-in adapters for Claude Code, Cursor and OpenCode.</p></header>
     <ul class="crew-list">${crew.map((member) => bench(prefix, member)).join("")}</ul>
+    <p class="crew-more" id="more-harnesses"><span aria-hidden="true">&gt;</span> <a href="${linkTo(prefix, "architecture")}#providers">Many more harnesses via ACP</a></p>
   </div></section>`;
 }

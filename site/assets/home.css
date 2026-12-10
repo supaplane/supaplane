@@ -749,6 +749,18 @@
   padding: 0;
   margin: 0;
 }
+.crew-more {
+  margin-top: 1.5rem;
+  font: 0.9rem/1.5 var(--mono);
+}
+.crew-more span {
+  color: var(--fold-signal);
+}
+.crew-more a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
 .crew-art {
   width: min(100%, 13rem);
   aspect-ratio: 232/235;
