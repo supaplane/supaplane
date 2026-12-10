@@ -180,11 +180,13 @@
   border: 0;
 }
 .live-workbench {
+  border: 0;
+  border-radius: 0;
   position: absolute;
   inset: 0;
   height: 100%;
   visibility: hidden;
-  background: var(--fold-charcoal-950);
+  background: var(--paper);
 }
 .workbench-ready {
   height: clamp(32rem, 69vh, 48rem);
@@ -201,8 +203,8 @@
   pointer-events: none;
   width: clamp(40px, 4.3vw, 60px);
   aspect-ratio: 1;
-  right: 7.3rem;
-  bottom: calc(100% - 8px);
+  bottom: calc(100% - 3.65rem);
+  right: 2rem;
 }
 .desk-caption {
   font-size: 0.83rem;

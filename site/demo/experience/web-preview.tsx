@@ -26,6 +26,13 @@ export function WebPreview(): ReactElement {
       <h2>Edit a web preview</h2>
       <p>Change the board in this browser preview, then attach the changes to the review chat.</p>
       {browserPreview}
+      <button
+        type="button"
+        data-guide="preview-label"
+        onClick={() => setDraft({ ...draft, label: "Oslo (OSL)" })}
+      >
+        Include airport code
+      </button>
       <label>
         Board title
         <input
@@ -43,6 +50,7 @@ export function WebPreview(): ReactElement {
       <button
         type="button"
         className="tour-primary"
+        data-guide="send-preview"
         disabled={draft.title === saved.title && draft.label === saved.label}
         onClick={send}
       >

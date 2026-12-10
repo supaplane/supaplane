@@ -15,6 +15,7 @@ export async function buildWorkbench(output) {
     css: { postcss: localPath("../../packages/web/") },
     resolve: {
       alias: [
+        { find: "./components/inspection-pane.js", replacement: localPath("demo-inspector.tsx") },
         { find: "./state/use-workbench.js", replacement: localPath("use-sample-workbench.ts") },
         { find: /^react-dom$/, replacement: fromWeb.resolve("react-dom") },
         { find: /^react-dom\/client$/, replacement: fromWeb.resolve("react-dom/client") },

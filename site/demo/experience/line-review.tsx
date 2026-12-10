@@ -1,6 +1,7 @@
 import { useState, type ReactElement } from "react";
 import { captureChange } from "./capture-change.js";
 const file = "src/departures.ts";
+const destinationIndex = 3;
 const initialFile = [
   "export const board = {",
   '  title: "Departures",',
@@ -63,7 +64,25 @@ export function LineReview(): ReactElement {
           />
         </label>
       ))}
-      <button type="button" className="tour-primary" disabled={!changed.length} onClick={submit}>
+      {selected.includes(destinationIndex) &&
+        edits[destinationIndex] === initialFile[destinationIndex] && (
+          <button
+            type="button"
+            data-guide="example-patch"
+            onClick={() =>
+              setEdits({ ...edits, [destinationIndex]: '  destination: "Oslo (OSL)",' })
+            }
+          >
+            Include OSL on line 4
+          </button>
+        )}
+      <button
+        type="button"
+        data-guide="send-patch"
+        className="tour-primary"
+        disabled={!changed.length}
+        onClick={submit}
+      >
         Send changes to chat
       </button>
     </>

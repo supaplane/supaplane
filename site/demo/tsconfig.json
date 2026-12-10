@@ -14,7 +14,9 @@
     }
   },
   "include": [
+    "../../packages/web/node_modules/vite/client.d.ts",
     "phone-entry.tsx",
+    "demo-inspector.tsx",
     "use-sample-workbench.ts",
     "../../packages/web/src/desktop-bridge.d.ts"
   ]

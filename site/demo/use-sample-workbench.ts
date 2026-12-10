@@ -201,6 +201,31 @@ export function showSampleSession(sessionId: string): void {
   dispatch({ type: "select-session", sessionId });
 }
 
+export function inspectSampleHost(name: string, address: string): void {
+  const sessionId = "host-inspection";
+  dispatch({ type: "session", session: makeSession("atlas", sessionId, "Inspect workspace host") });
+  showSampleSession(sessionId);
+  appendSampleLines(sessionId, [
+    { kind: "user", text: `Inspect the Atlas worktree on ${name}.` },
+    {
+      kind: "tool",
+      text: "Read host status",
+      detail: { host: address, workspace: "Atlas", branch: "main" },
+    },
+    {
+      kind: "message",
+      text: `Connected to **${name}** in the sample.
+
+\`\`\`console
+$ git branch --show-current
+main
+$ git status --short
+ M src/route-label.js
+\`\`\``,
+    },
+  ]);
+}
+
 export function handOff(sessionId: string, harness: string): void {
   const session = sample.sessions.find((item) => item.sessionId === sessionId);
   if (!session || session.providerId === harness) return;

@@ -1,69 +1,98 @@
-import { useState, type KeyboardEvent, type ReactElement } from "react";
+import { useEffect, useState, type KeyboardEvent, type ReactElement } from "react";
 import { createPortal } from "react-dom";
 import { Runner } from "./experience/runner.js";
 import { GitHubReview } from "./experience/github-review.js";
 import { LineReview } from "./experience/line-review.js";
+import { Remote } from "./experience/remote.js";
+import { Plugins } from "./experience/plugins.js";
 import { WebPreview } from "./experience/web-preview.js";
-const tabs = ["Harnesses", "Subagents", "Line review", "Web preview", "GitHub"] as const;
-type Tab = (typeof tabs)[number];
-export function Experiences({ inspector }: { inspector: HTMLElement }): ReactElement {
-  const [active, setActive] = useState<Tab>("Harnesses");
+import { mountGuidedTour } from "./guided-tour.js";
+
+const chapters = {
+  Orchestration: <Runner delegated={false} />,
+  Subagents: <Runner delegated />,
+  Remote: <Remote />,
+  "Code review": <LineReview />,
+  "Web preview": <WebPreview />,
+  "Pull requests": <GitHubReview />,
+  Plugins: <Plugins />,
+};
+const entries = Object.entries(chapters);
+function openInspector(): void {
+  document
+    .querySelector<HTMLButtonElement>(
+      '[aria-controls="workspace-inspection"][aria-expanded="false"]',
+    )
+    ?.click();
+}
+
+export function Experiences(): ReactElement {
+  const [active, setActive] = useState(0);
+  const tabsRoot = document.getElementById("experience-tabs");
+  useEffect(() => {
+    openInspector();
+    const transport = document.querySelector<HTMLButtonElement>("#tour-play");
+    if (transport) return mountGuidedTour(transport);
+    return undefined;
+  }, []);
+  function choose(index: number): void {
+    setActive(index);
+    openInspector();
+    const inspector = document.getElementById("experience-inspector");
+    if (inspector) inspector.scrollTop = 0;
+  }
   function navigate(event: KeyboardEvent<HTMLButtonElement>, index: number): void {
     const destinations: Record<string, number> = {
-      ArrowRight: (index + 1) % tabs.length,
-      ArrowLeft: (index + tabs.length - 1) % tabs.length,
+      ArrowRight: (index + 1) % entries.length,
+      ArrowLeft: (index + entries.length - 1) % entries.length,
       Home: 0,
-      End: tabs.length - 1,
+      End: entries.length - 1,
     };
     const next = destinations[event.key];
     if (next === undefined) return;
     event.preventDefault();
     document.getElementById(`tour-tab-${next}`)?.focus();
-    setActive(tabs[next] ?? "Harnesses");
+    choose(next);
   }
-  const tabBar = (
+  const controls = (
     <div className="tour-strip">
-      <strong>Offline experiences</strong>
       <div role="tablist" aria-label="Desktop experiences">
-        {tabs.map((tab, index) => (
+        {entries.map(([name], index) => (
           <button
             type="button"
-            key={tab}
+            key={name}
             role="tab"
             id={`tour-tab-${index}`}
             aria-controls={`tour-panel-${index}`}
-            aria-selected={active === tab}
-            tabIndex={active === tab ? 0 : -1}
+            aria-selected={active === index}
+            tabIndex={active === index ? 0 : -1}
             onKeyDown={(event) => navigate(event, index)}
-            onClick={() => setActive(tab)}
+            onClick={() => choose(index)}
           >
-            {tab}
+            {name}
           </button>
         ))}
       </div>
+      <button type="button" id="tour-play">
+        Play tour
+      </button>
     </div>
   );
   return (
     <>
-      {tabBar}
-      {createPortal(
-        tabs.map((tab, index) => (
-          <section
-            key={tab}
-            role="tabpanel"
-            hidden={active !== tab}
-            id={`tour-panel-${index}`}
-            aria-labelledby={`tour-tab-${index}`}
-          >
-            {tab === "Harnesses" && <Runner delegated={false} />}
-            {tab === "Subagents" && <Runner delegated />}
-            {tab === "Line review" && <LineReview />}
-            {tab === "Web preview" && <WebPreview />}
-            {tab === "GitHub" && <GitHubReview />}
-          </section>
-        )),
-        inspector,
-      )}
+      {tabsRoot && createPortal(controls, tabsRoot)}
+      {entries.map(([name, panel], index) => (
+        <section
+          key={name}
+          role="tabpanel"
+          data-chapter={name}
+          hidden={active !== index}
+          id={`tour-panel-${index}`}
+          aria-labelledby={`tour-tab-${index}`}
+        >
+          {panel}
+        </section>
+      ))}
     </>
   );
 }

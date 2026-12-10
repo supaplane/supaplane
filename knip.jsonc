@@ -36,6 +36,7 @@
         "site/assets/downloads.js",
         "site/assets/typography.js",
         "site/demo/phone-entry.tsx",
+        "site/demo/demo-inspector.tsx",
         "site/demo/use-sample-workbench.ts",
       ],
       // The website build emits these two Cast TypeScript modules as browser JS.
@@ -45,7 +46,9 @@
   // The offline demo imports React through the renderer's explicit Vite aliases.
   "ignoreIssues": {
     "site/demo/experience/*.tsx": ["unlisted"],
-    "site/demo/{experiences.tsx,phone-entry.tsx,phone.tsx,use-sample-workbench.ts}": ["unlisted"],
+    "site/demo/{demo-inspector.tsx,experiences.tsx,phone-entry.tsx,phone.tsx,use-sample-workbench.ts}": [
+      "unlisted",
+    ],
   },
   "ignoreBinaries": ["mise"],
   "ignoreExportsUsedInFile": true,

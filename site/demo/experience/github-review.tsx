@@ -63,7 +63,7 @@ export function GitHubReview(): ReactElement {
         </Suspense>
       )}
       {checkList}
-      <button type="button" disabled={stage === "running"} onClick={checks}>
+      <button type="button" data-guide="checks" disabled={stage === "running"} onClick={checks}>
         Run sample checks
       </button>
       <label>
