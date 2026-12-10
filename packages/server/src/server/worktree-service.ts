@@ -120,7 +120,7 @@ function defaultWorktreePath(cwd: string, name: string): string {
 export function parseWorktreeList(porcelain: string): WorktreeInfo[] {
   const worktrees: WorktreeInfo[] = [];
   let current: { path?: string; branch?: string | null; bare?: boolean } = {};
-  const flush = () => {
+  const flush = (): void => {
     if (current.path === undefined) return;
     worktrees.push({
       path: current.path,

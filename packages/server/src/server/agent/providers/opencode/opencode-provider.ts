@@ -207,7 +207,9 @@ export class OpenCodeAgentClient implements AgentClient {
     try {
       const { client, server } = await createOpencode({ hostname: "127.0.0.1" });
       this.#client = client;
-      this.#closeServer = () => server.close();
+      this.#closeServer = (): void => {
+        server.close();
+      };
       this.#startEventPump(client);
       return client;
     } catch (err) {
@@ -222,7 +224,7 @@ export class OpenCodeAgentClient implements AgentClient {
   #startEventPump(client: OpencodeClient): void {
     if (this.#eventPumpStarted) return;
     this.#eventPumpStarted = true;
-    void (async () => {
+    void (async (): Promise<void> => {
       try {
         const { stream } = await client.event.subscribe();
         for await (const event of stream) {
