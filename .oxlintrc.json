@@ -92,6 +92,7 @@
         "packages/server/**",
         "packages/cli/**",
         "packages/desktop/src/main.ts",
+        "packages/desktop-gpui/**",
         "scripts/**",
         "packages/cast/vite.config.ts",
         "packages/web/vite.config.ts",
