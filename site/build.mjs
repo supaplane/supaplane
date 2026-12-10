@@ -12,6 +12,7 @@ import { heroLayouts, routes, siteLayout } from "./layout.mjs";
 const output = new URL("dist/", import.meta.url);
 
 const sharedAssets = {
+  "../docs/mascots/transparent/oval-plane.png": "note-passenger.png",
   "../docs/fold-tokens.css": "fold-tokens.css",
   "../docs/mascots/transparent/wave.png": "classic-wave.png",
   "../brand/mark/brand-mark-on-light.svg": "mark-light.svg",
@@ -59,12 +60,12 @@ await Promise.all(
 
 // Keep links from earlier design reviews pointing to the single product page.
 await Promise.all(
-  ["fold-editorial", "field-manual"].map(async (slug) => {
+  ["fold-editorial", "field-manual", "heroes/broadsheet", "heroes/manifest"].map(async (slug) => {
     const directory = new URL(`${slug}/`, output);
     await mkdir(directory);
     await writeFile(
       new URL("index.html", directory),
-      '<!doctype html><html lang="en"><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=../index.html"><title>Supaplane</title><p><a href="../index.html">Continue to Supaplane</a></p></html>',
+      `<!doctype html><html lang="en"><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=${"../".repeat(slug.split("/").length)}index.html"><title>Supaplane</title><p><a href="${"../".repeat(slug.split("/").length)}index.html">Continue to Supaplane</a></p></html>`,
     );
   }),
 );

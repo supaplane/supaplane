@@ -1,10 +1,9 @@
 import { Stage } from "./cast/stage.js";
 import { PRESETS } from "./cast/params.js";
-import { mountGlobe } from "./globe-motion.js";
 import { mountTitle } from "./title-style.js";
 import { mountPocketCast } from "./pocket-cast.js";
 
-mountGlobe(document.querySelector(".atlas-globe"), mountTitle());
+mountTitle();
 mountPocketCast(document.querySelector(".pocket-cast"));
 
 const host = document.querySelector(".greeter");
@@ -98,6 +97,16 @@ function showWorkbench() {
   if (!root || iframe.parentElement.classList.contains("workbench-ready")) return;
   function reveal() {
     iframe.parentElement.classList.add("workbench-ready");
+    for (const link of document.querySelectorAll("[data-chapter-link]")) {
+      link.addEventListener("click", (event) => {
+        if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+        const tab = [...page.querySelectorAll("#experience-tabs [role=tab]")].find(
+          (item) => item.textContent === link.dataset.chapterLink,
+        );
+        tab?.click();
+        tab?.focus({ preventScroll: true });
+      });
+    }
     page.addEventListener(
       "pointermove",
       (event) => {

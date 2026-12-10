@@ -1,11 +1,17 @@
 export const repository = "https://github.com/supaplane/supaplane";
 
-export const heroLayouts = { home: "Night Chart", broadsheet: "Broadsheet", manifest: "Manifest" };
+export const heroLayouts = {
+  home: "Workbench",
+  handoff: "Handoff",
+  sessions: "Session Index",
+  note: "Field Note",
+};
 
 export const routes = {
   home: "index.html",
-  broadsheet: "heroes/broadsheet/index.html",
-  manifest: "heroes/manifest/index.html",
+  handoff: "heroes/handoff/index.html",
+  sessions: "heroes/sessions/index.html",
+  note: "heroes/note/index.html",
   downloads: "downloads/index.html",
   thanks: "downloads/thanks/index.html",
   pricing: "pricing/index.html",
@@ -89,8 +95,6 @@ export function siteLayout({ id, title, description, prefix, favicon, content })
       <a href="${repository}">GitHub <span aria-hidden="true">↗</span></a>
     </nav>
   </header>
-  <main id="main" tabindex="-1">${content}</main>
-  <footer class="site-footer">
     ${
       isLaunch
         ? `<nav class="frame layout-review" aria-label="Hero layouts"><span>Hero layouts</span>${Object.entries(
@@ -103,6 +107,8 @@ export function siteLayout({ id, title, description, prefix, favicon, content })
             .join("")}</nav>`
         : ""
     }
+  <main id="main" tabindex="-1">${content}</main>
+  <footer class="site-footer">
     <div class="frame footer-inner">
       <span>Supaplane <small>Open source · Apache 2.0</small></span>
       <label class="type-choice" hidden>Interface font

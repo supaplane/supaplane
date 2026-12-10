@@ -35,10 +35,19 @@ export function mountTitle() {
     sync();
   }).observe(title);
   button.hidden = false;
-  return (enabled) => {
+  function setPlaying(enabled) {
     if (playing !== enabled) {
       playing = enabled;
       sync();
     }
-  };
+  }
+  const motion = title.querySelector(".title-motion");
+  motion.hidden = false;
+  function playback(enabled) {
+    setPlaying(enabled);
+    motion.textContent = enabled ? "Pause lettering" : "Play lettering";
+  }
+  motion.addEventListener("click", () => playback(!playing));
+  reduced.addEventListener("change", () => playback(!reduced.matches));
+  playback(playing);
 }
