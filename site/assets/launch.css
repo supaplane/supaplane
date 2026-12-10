@@ -69,7 +69,7 @@
   max-width: 62ch;
 }
 .download-closing {
-  background: var(--fold-passenger-navy);
+  background: var(--fold-ink);
   color: var(--fold-paper-100);
 }
 .closing-spread {
@@ -95,6 +95,7 @@
   aspect-ratio: 1;
 }
 .pocket-cast > img {
+  filter: grayscale(1);
   height: 86%;
   width: 100%;
   object-fit: contain;
@@ -112,8 +113,11 @@
     grid-template-columns: 1fr;
   }
   .closing-spread {
-    grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr);
-    gap: 0.5rem;
+    grid-template-columns: 1fr;
+    gap: 1rem;
+  }
+  .pocket-cast {
+    width: min(100%, 14rem);
   }
 }
 .cast-spot {
