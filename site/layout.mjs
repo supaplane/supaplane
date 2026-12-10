@@ -44,7 +44,7 @@ export const guides = [
   [
     "harnesses",
     "Connect a harness",
-    "Set up Claude Code, OpenCode, Cursor or a compatible ACP harness.",
+    "Set up Claude Code, OpenCode, Grok Build or a compatible ACP harness.",
   ],
   ["architecture", "Architecture", "Understand the daemon, clients, sessions and worktrees."],
   ["troubleshooting", "Troubleshooting", "Check the daemon, renderer ports and provider setup."],

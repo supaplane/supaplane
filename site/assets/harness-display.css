@@ -336,6 +336,9 @@
     width: 4.8rem;
     box-sizing: border-box;
   }
+  .h-carousel .h-more {
+    width: auto;
+  }
   .h-carousel .h-label strong {
     font-size: 0.79rem;
   }
@@ -451,7 +454,7 @@ button.tile {
   pointer-events: none;
 }
 .tile-claude,
-.tile-grok-build {
+.tile-more {
   --tile: #f1bf97;
 }
 .tile-opencode,

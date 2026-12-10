@@ -8,6 +8,7 @@ const scenes: Record<string, readonly Cue[]> = {
     ['[data-guide="thread"]:last-child', true],
     [".conversation-pane .transcript-row:last-child"],
   ],
+  Import: [['[data-guide="import-copy"]', true], [".conversation-pane .transcript-row:last-child"]],
   Subagents: [
     ['[data-guide="compose"]', true],
     ['[data-guide="assign"]', true],

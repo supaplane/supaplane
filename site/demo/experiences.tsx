@@ -1,5 +1,6 @@
 import { useEffect, useState, type KeyboardEvent, type ReactElement } from "react";
 import { createPortal } from "react-dom";
+import { ImportSession } from "./experience/import-session.js";
 import { Runner } from "./experience/runner.js";
 import { GitHubReview } from "./experience/github-review.js";
 import { LineReview } from "./experience/line-review.js";
@@ -10,6 +11,7 @@ import { mountGuidedTour } from "./guided-tour.js";
 
 const chapters = {
   Orchestration: <Runner delegated={false} />,
+  Import: <ImportSession />,
   Subagents: <Runner delegated />,
   Remote: <Remote />,
   "Code review": <LineReview />,

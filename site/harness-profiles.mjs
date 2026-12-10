@@ -44,12 +44,12 @@ export const profiles = {
       "Pi packages bundle extensions, skills, prompts and themes for reuse across projects.",
     url: "https://pi.dev/",
   },
-  "grok-build": {
+  more: {
     description:
-      "Grok Build runs a coding agent in your terminal to inspect files, make changes and run project commands.",
-    feature: "Give the terminal agent a task interactively or supply a prompt for a headless run.",
-    integration: "Its ACP mode lets compatible clients communicate with the agent.",
-    url: "https://docs.grok.com/build/overview",
+      "Connect another agent that speaks Agent Client Protocol over standard input and output.",
+    feature: "Give the agent a provider ID and choose it when starting a session.",
+    integration: "Configure the executable and its arguments on the host that runs Supaplane.",
+    url: "https://agentclientprotocol.com/get-started/introduction",
   },
   muse: {
     description: "Meta’s terminal coding agent uses Muse models to build, debug and review code.",
@@ -71,10 +71,10 @@ export function spotlightCube(prefix, items) {
     const { description, feature, integration, url } = profiles[id];
     return `<article class="cube-profile"><header><img src="${prefix}assets/harnesses/${id}.svg" alt="" width="44" height="44"><h3>${name}</h3></header>
       <p>${description}</p><dl><div><dt>Typical use</dt><dd>${feature}</dd></div><div><dt>Integration</dt><dd>${integration}</dd></div></dl>
-      <div class="profile-actions"><a href="${target}" ${target === "#apps" ? 'data-chapter-link="Orchestration"' : ""}>${target === "#apps" ? "Open Atlas demo" : "Set up in Supaplane"} →</a><a href="${url}">Explore ${name} ↗</a></div></article>`;
+      <div class="profile-actions"><a href="${target}" ${target === "#apps" ? 'data-chapter-link="Orchestration"' : ""}>${target === "#apps" ? "Open Atlas demo" : "Set up in Supaplane"} →</a><a href="${url}">${id === "more" ? "Read about ACP" : `Explore ${name}`} ↗</a></div></article>`;
   };
   const rotations = ["0deg", "90deg", "180deg", "270deg"];
-  // Every quarter turn brings a different arrangement of the nine harnesses into reach.
+  // Every quarter turn brings a different arrangement of the provider tiles into reach.
   const sides = rotations
     .map(
       (angle, side) =>

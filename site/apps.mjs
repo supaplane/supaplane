@@ -67,7 +67,7 @@ export function desktopDemo(prefix) {
       <a class="desktop-still" href="${linkTo(prefix, "desktop")}"><img src="${captureSrc(prefix, "desktop-dark")}" width="2688" height="1676" alt="Explore the desktop app, showing a file read in the Atlas workspace"></a>
       <iframe class="live-workbench" title="Interactive Supaplane desktop app with sample data" src="${prefix}workbench/index.html"></iframe>
     </div>
-    <p class="desk-caption">Watch the cursor or take over with a click. The desktop tour uses sample agents, hosts, checks and plugin output. In <strong>Atlas</strong>, expand <strong>Edit src/route-label.js</strong> to inspect the proposed change. Then <a href="#iphone">request a revision from the iPhone below</a>.</p>
+    <p class="desk-caption">Watch the cursor or take over with a click. <a id="session-import" href="#apps" data-chapter-link="Import">Try importing a session</a> from a harness or another workbench. The desktop tour uses sample agents, hosts, checks and plugin output. In <strong>Atlas</strong>, expand <strong>Edit src/route-label.js</strong> to inspect the proposed change. Then <a href="#iphone">request a revision from the iPhone below</a>.</p>
   </section>`;
 }
 

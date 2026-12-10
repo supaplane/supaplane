@@ -39,7 +39,7 @@ export function faq(prefix) {
     ],
     [
       "Can I use the agent I already have?",
-      `Yes. Start with Claude Code, OpenCode or Cursor on the machine that runs the daemon. You can also configure a compatible ACP harness. <a href="${linkTo(prefix, "harnesses")}">Choose a setup guide</a>.`,
+      `Yes. Start with Claude Code, OpenCode or Grok Build on the machine that runs the daemon. You can also configure a compatible ACP harness. <a href="${linkTo(prefix, "harnesses")}">Choose a setup guide</a>.`,
     ],
     [
       "Does my computer need to stay on?",

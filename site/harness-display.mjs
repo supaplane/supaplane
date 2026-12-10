@@ -6,7 +6,6 @@ const demos = [
   ["codex", "Codex"],
   ["hermes", "Hermes"],
   ["pi", "Pi"],
-  ["grok-build", "Grok Build"],
   ["muse", "Muse Code"],
   ["antigravity", "Antigravity"],
 ];
@@ -20,6 +19,12 @@ function catalog(prefix) {
       target: `${linkTo(prefix, "harnesses")}#${id}`,
     })),
     ...demos.map(([id, name]) => ({ id, name, status: "Atlas demo", target: "#apps" })),
+    {
+      id: "more",
+      name: "And many more providers",
+      status: "Connect via ACP",
+      target: `${linkTo(prefix, "harnesses")}#acp`,
+    },
   ];
 }
 
@@ -28,7 +33,7 @@ function mark(prefix, item) {
 }
 
 function itemLink(prefix, item, { index, minimal }) {
-  return `<a class="h-item" href="${item.target}" ${item.target === "#apps" ? 'data-chapter-link="Orchestration"' : ""} style="--slot:${index}" aria-label="${item.name}, ${item.status}"><span class="h-mark">${mark(prefix, item)}</span><span class="h-label"><strong>${item.name}</strong>${minimal ? "" : `<small>${item.status}</small>`}</span></a>`;
+  return `<a class="h-item${item.id === "more" ? " h-more" : ""}" href="${item.target}" ${item.target === "#apps" ? 'data-chapter-link="Orchestration"' : ""} style="--slot:${index}" aria-label="${item.name}, ${item.status}"><span class="h-mark">${mark(prefix, item)}</span><span class="h-label"><strong>${item.name}</strong>${minimal ? "" : `<small>${item.status}</small>`}</span></a>`;
 }
 
 export function harnessDisplay(prefix, variant) {
@@ -52,5 +57,5 @@ export function harnessDisplay(prefix, variant) {
     view = spotlightCube(prefix, items);
   }
   return `<section class="h-display h-${variant}" aria-labelledby="h-title"><div class="h-heading"><h2 id="h-title">Explore the harnesses</h2>${buttons}</div>${patterns}${view}
-    <div class="h-foot"><span>3 setup guides · 6 additional harnesses in the Atlas demo</span><a href="${linkTo(prefix, "harnesses")}#acp">Connect an ACP harness ↗</a></div></section>`;
+    <div class="h-foot"><span>3 setup guides · 5 additional harnesses in the Atlas demo</span><a href="${linkTo(prefix, "harnesses")}#acp">Connect an ACP harness ↗</a></div></section>`;
 }
