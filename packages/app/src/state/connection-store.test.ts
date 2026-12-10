@@ -1,3 +1,5 @@
+import { SupaplaneClient } from "@echohello/client";
+import { SupaplaneError } from "@echohello/protocol";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { reconnectsToSavedHost } from "../saved-host.js";
@@ -29,12 +31,14 @@ vi.mock("../storage.js", () => {
   return mocks;
 });
 
-vi.mock("@echohello/client", () => {
-  const clients: SupaplaneClient[] = [];
+// Mock the app factory, not @echohello/client. Bare Bun 1.4.5 keeps a module
+// mock for the rest of the process, and the daemon suites import the real client.
+vi.mock("./mobile-client.js", () => {
+  const clients: FakeClient[] = [];
   let connectImpl: () => Promise<unknown> = () => Promise.reject(new Error("unset"));
   let rpcImpl: (method: string) => Promise<unknown>;
 
-  class SupaplaneClient {
+  class FakeClient {
     readonly listeners = new Map<string, (payload: unknown) => void>();
     readonly close = vi.fn<() => void>();
     constructor() {
@@ -79,7 +83,11 @@ vi.mock("@echohello/client", () => {
     },
   };
   Reflect.set(globalThis, "__supaplaneClientHarness", harness);
-  return { SupaplaneClient };
+  return {
+    createMobileClient() {
+      return new FakeClient();
+    },
+  };
 });
 
 function storageMocks(): StorageMocks {
@@ -138,6 +146,12 @@ function resetStore(): void {
 }
 
 describe("connection store", () => {
+  it("leaves the shared client module available to other suites", () => {
+    expect(typeof SupaplaneClient.prototype.rpc).toBe("function");
+    expect(typeof SupaplaneClient.prototype.onServerEvent).toBe("function");
+    expect(typeof SupaplaneClient.prototype.sendCommand).toBe("function");
+  });
+
   beforeEach(() => {
     resetStore();
     storageMocks().clearConnection.mockClear();
@@ -225,6 +239,41 @@ describe("connection store", () => {
     expect(useConnectionStore.getState().saved).toBeNull();
     expect(storageMocks().saveConnection).not.toHaveBeenCalled();
     expect(storageMocks().clearConnection).toHaveBeenCalled();
+  });
+
+  it("keeps the typed endpoint when the host is unreachable", async () => {
+    clientHarness().setConnect(() =>
+      Promise.reject(new Error("WebSocket error connecting to ws://10.0.0.8:17687/ws")),
+    );
+    await useConnectionStore.getState().connect({
+      endpoint: "ws://10.0.0.8:17687/ws",
+      label: "Work Mac",
+    });
+
+    const state = useConnectionStore.getState();
+    expect(state.status).toBe("error");
+    expect(state.endpoint).toBe("ws://10.0.0.8:17687/ws");
+    expect(state.serverLabel).toBe("Work Mac");
+    expect(state.saved).toBeNull();
+    expect(state.error).toContain("supaplane daemon start --host 0.0.0.0");
+    expect(state.error).toContain("Connect again to retry");
+    expect(storageMocks().saveConnection).not.toHaveBeenCalled();
+  });
+
+  it("keeps the typed endpoint when the handshake is rejected", async () => {
+    clientHarness().setConnect(() =>
+      Promise.reject(new SupaplaneError({ code: "unauthorized", message: "pairing required" })),
+    );
+    await useConnectionStore.getState().connect({ endpoint: "ws://10.0.0.8:17687/ws" });
+
+    const state = useConnectionStore.getState();
+    expect(state.status).toBe("error");
+    expect(state.endpoint).toBe("ws://10.0.0.8:17687/ws");
+    expect(state.saved).toBeNull();
+    expect(state.error).toContain("did not complete the Supaplane handshake");
+    expect(state.error).toContain("/ws");
+    expect(state.error).not.toContain("pairing required");
+    expect(storageMocks().saveConnection).not.toHaveBeenCalled();
   });
 
   it("saves a host when the handshake finishes first", async () => {

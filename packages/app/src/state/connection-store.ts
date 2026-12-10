@@ -1,5 +1,4 @@
-import { create } from "zustand";
-import { SupaplaneClient } from "@echohello/client";
+import type { SupaplaneClient } from "@echohello/client";
 import {
   SessionStateSchema,
   WorkspaceStateSchema,
@@ -8,7 +7,12 @@ import {
   type SessionState,
   type WorkspaceState,
 } from "@echohello/protocol";
+import { create } from "zustand";
 
+import {
+  connectionFailureRecovery,
+  unreachableHostRecovery,
+} from "../direct-connection-guidance.js";
 import { permissionEventFromSession, upsertPermissionEvent } from "../permission-prompt.js";
 import {
   clearConnection,
@@ -19,6 +23,7 @@ import {
   saveTrustedServer,
   type SavedConnection,
 } from "../storage.js";
+import { createMobileClient } from "./mobile-client.js";
 
 export type ConnectionStatus =
   | "idle"
@@ -57,9 +62,6 @@ interface ConnectionState {
   recordEvent: (event: AgentEvent) => void;
   clearEvents: (sessionId: string) => void;
 }
-
-const makeClientId = (): string =>
-  `mobile-${Math.random().toString(36).slice(2, 10)}${Date.now().toString(36)}`;
 
 let connectAttempt = 0;
 let storageTail: Promise<void> = Promise.resolve();
@@ -137,7 +139,11 @@ function bindMobileClient(
 ): void {
   client.on("error", (err) => {
     if (!attemptIsCurrent(attempt)) return;
-    apply({ status: "error", error: err.message });
+    apply((state) =>
+      state.status === "connected"
+        ? { status: "error", error: err.message }
+        : { status: "error", error: connectionFailureRecovery(err) },
+    );
   });
   client.on("reconnecting", ({ attempt: reconnectAttempt }) => {
     if (!attemptIsCurrent(attempt)) return;
@@ -145,7 +151,7 @@ function bindMobileClient(
   });
   client.on("exhausted", () => {
     if (!attemptIsCurrent(attempt)) return;
-    apply({ status: "exhausted", error: "Reconnect attempts exhausted" });
+    apply({ status: "exhausted", error: unreachableHostRecovery() });
   });
   client.onAgentEvent((event) => {
     if (attemptIsCurrent(attempt)) recordEvent(event);
@@ -190,7 +196,10 @@ async function publishAcceptedConnection(input: AcceptedConnection): Promise<voi
     await enqueueStorage(async () => {
       if (isCurrent()) await saveTrustedServer({ serverId: ack.serverId, fingerprint });
     });
-    if (!isCurrent()) return;
+    if (!isCurrent()) {
+      await enqueueStorage(() => clearTrustedServer());
+      return;
+    }
   }
 
   apply({
@@ -208,7 +217,11 @@ async function publishAcceptedConnection(input: AcceptedConnection): Promise<voi
   await enqueueStorage(async () => {
     if (isCurrent()) await saveConnection(saved);
   });
-  if (isCurrent()) apply({ saved });
+  if (!isCurrent()) {
+    await enqueueStorage(() => clearConnection());
+    return;
+  }
+  apply({ saved });
 }
 
 export const useConnectionStore = create<ConnectionState>((set, get) => ({
@@ -229,7 +242,7 @@ export const useConnectionStore = create<ConnectionState>((set, get) => ({
   saved: null,
   hydrated: false,
 
-  async hydrate() {
+  async hydrate(): Promise<void> {
     try {
       const saved = await loadSavedConnection();
       set({ saved });
@@ -241,7 +254,7 @@ export const useConnectionStore = create<ConnectionState>((set, get) => ({
     }
   },
 
-  async connect({ endpoint, label }) {
+  async connect({ endpoint, label }): Promise<void> {
     const attempt = (connectAttempt += 1);
     get().client?.close();
 
@@ -262,20 +275,10 @@ export const useConnectionStore = create<ConnectionState>((set, get) => ({
       reconnectAttempt: 0,
     });
 
-    const client = new SupaplaneClient({
-      endpoint,
-      clientId: makeClientId(),
-      clientType: "mobile",
-      capabilities: { reconnect: true, binaryFrames: false },
-    });
+    const client = createMobileClient(endpoint);
     bindMobileClient(client, attempt, set, get().recordEvent);
     let generation = 0;
     let accepting: Promise<void> | undefined;
-    const reportConnectionError = (err: unknown): void => {
-      const message = err instanceof Error ? err.message : String(err);
-      set({ status: "error", error: message, client: null });
-    };
-
     client.on("close", () => {
       generation += 1;
     });
@@ -285,7 +288,8 @@ export const useConnectionStore = create<ConnectionState>((set, get) => ({
       const isCurrent = (): boolean => attemptIsCurrent(attempt) && generation === opened;
       accepting = publishAcceptedConnection({ isCurrent, ack, endpoint, label, apply: set }).catch(
         (err: unknown) => {
-          if (isCurrent()) reportConnectionError(err);
+          if (!isCurrent()) return;
+          set({ status: "error", error: connectionFailureRecovery(err), client: null });
         },
       );
       void restoreSnapshot(client, isCurrent, set);
@@ -296,11 +300,12 @@ export const useConnectionStore = create<ConnectionState>((set, get) => ({
       await client.connect();
       await accepting;
     } catch (err) {
-      if (attemptIsCurrent(attempt)) reportConnectionError(err);
+      if (!attemptIsCurrent(attempt)) return;
+      set({ status: "error", error: connectionFailureRecovery(err), client: null });
     }
   },
 
-  disconnect() {
+  disconnect(): void {
     connectAttempt += 1;
     get().client?.close();
     set({
@@ -313,7 +318,7 @@ export const useConnectionStore = create<ConnectionState>((set, get) => ({
     });
   },
 
-  async forget() {
+  async forget(): Promise<void> {
     connectAttempt += 1;
     const client = get().client;
     set({
@@ -334,13 +339,11 @@ export const useConnectionStore = create<ConnectionState>((set, get) => ({
       saved: null,
     });
     client?.close();
-    await enqueueStorage(async () => {
-      await clearConnection();
-      await clearTrustedServer();
-    });
+    await enqueueStorage(() => clearConnection());
+    await enqueueStorage(() => clearTrustedServer());
   },
 
-  selectSession(workspaceId, sessionId) {
+  selectSession(workspaceId, sessionId): void {
     set((state) => {
       if (state.sessions.get(sessionId)?.workspaceId !== workspaceId) return state;
       const selectedSessions = new Map(state.selectedSessions);
@@ -349,7 +352,7 @@ export const useConnectionStore = create<ConnectionState>((set, get) => ({
     });
   },
 
-  recordEvent(event) {
+  recordEvent(event): void {
     set((state) => {
       const next = new Map(state.events);
       const list = next.get(event.sessionId) ?? [];
@@ -358,7 +361,7 @@ export const useConnectionStore = create<ConnectionState>((set, get) => ({
     });
   },
 
-  clearEvents(sessionId) {
+  clearEvents(sessionId): void {
     set((state) => {
       if (!state.events.has(sessionId)) return state;
       const next = new Map(state.events);

@@ -10,6 +10,10 @@ const workflow = parseDocument(
 );
 
 const mockGitHub = `
+date() {
+  printf '%s\\n' "$RELEASE_DATE"
+}
+
 gh() {
   case "$1 $2" in
     "release list")
@@ -29,7 +33,10 @@ gh() {
 `;
 
 describe("stable release changelog", () => {
-  it("includes changes from every nightly since the previous stable release", () => {
+  it.each([
+    { scenario: "includes changes from every intervening nightly", dateTagExists: false },
+    { scenario: "skips publishing when the date tag already exists", dateTagExists: true },
+  ])("$scenario", ({ dateTagExists }) => {
     const steps = workflow.getIn(["jobs", "release", "steps"]);
     const stableStep = isSeq(steps)
       ? steps.items.find(
@@ -37,11 +44,12 @@ describe("stable release changelog", () => {
         )
       : undefined;
     const script = isMap(stableStep) ? stableStep.get("run") : undefined;
-    expect(typeof script).toBe("string");
+    expect(script).toBeTypeOf("string");
 
     const cwd = mkdtempSync(join(tmpdir(), "supaplane-calver-release-"));
     const previousStable = "2026.12.01";
     const latestNightly = "2026.12.03-nightly";
+    const releaseDate = "2026.12.04";
     const git = (...args: string[]) => execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
     try {
       git("init", "--quiet");
@@ -58,6 +66,9 @@ describe("stable release changelog", () => {
       git("tag", latestNightly);
       git("commit", "--allow-empty", "--quiet", "-m", "Change after the nightlies");
       const releaseCommit = git("rev-parse", "HEAD");
+      if (dateTagExists) {
+        git("tag", releaseDate, latestNightly);
+      }
 
       const args = execFileSync(
         "bash",
@@ -70,24 +81,29 @@ describe("stable release changelog", () => {
             GITHUB_SHA: releaseCommit,
             PREVIOUS_STABLE: previousStable,
             LATEST_NIGHTLY: latestNightly,
+            RELEASE_DATE: releaseDate,
           },
         },
       )
         .trim()
         .split("\n");
 
-      expect(args).toContain("--generate-notes");
-      const baseline = args[args.indexOf("--notes-start-tag") + 1];
-      const target = args[args.indexOf("--target") + 1];
-      expect(baseline).toBe(previousStable);
-      expect(target).toBe(releaseCommit);
-      expect(
-        git("log", "--reverse", "--format=%s", `${baseline}..${target}`).split("\n"),
-      ).toStrictEqual([
-        "First nightly change",
-        "Second nightly change",
-        "Change after the nightlies",
-      ]);
+      const expectedArgs = dateTagExists
+        ? [
+            `::notice::Stable release tag ${releaseDate} already exists. Stable releases use one tag per UTC day.`,
+          ]
+        : [
+            releaseDate,
+            "--target",
+            releaseCommit,
+            "--title",
+            releaseDate,
+            "--latest",
+            "--generate-notes",
+            "--notes-start-tag",
+            previousStable,
+          ];
+      expect(args).toStrictEqual(expectedArgs);
     } finally {
       rmSync(cwd, { force: true, recursive: true });
     }

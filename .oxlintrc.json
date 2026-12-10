@@ -92,6 +92,7 @@
         "packages/server/**",
         "packages/cli/**",
         "packages/desktop/src/main.ts",
+        "packages/desktop-gpui/**",
         "scripts/**",
         "packages/cast/vite.config.ts",
         "packages/web/vite.config.ts",
@@ -106,6 +107,7 @@
       "files": ["packages/cast/**"],
       "rules": {
         "id-length": "off",
+        "max-params": ["warn", { "max": 7 }],
         "no-magic-numbers": "off",
         "typescript/array-type": "off"
       }
@@ -114,7 +116,8 @@
       "files": ["packages/cast/demo/main.ts"],
       "rules": {
         "new-cap": ["warn", { "capIsNewExceptions": ["R"] }],
-        "typescript/explicit-function-return-type": "off"
+        "typescript/explicit-function-return-type": "off",
+        "typescript/no-non-null-assertion": "off"
       }
     },
     {
@@ -137,6 +140,7 @@
         "no-magic-numbers": "off",
         "typescript/explicit-function-return-type": "off",
         "typescript/explicit-module-boundary-types": "warn",
+        "typescript/no-non-null-assertion": "off",
         "vitest/max-expects": "off",
         "jest/prefer-ending-with-an-expect": "off",
         "jest/prefer-expect-resolves": "off",

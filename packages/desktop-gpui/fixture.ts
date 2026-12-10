@@ -8,10 +8,18 @@ import type { AgentClient } from "../server/src/server/agent/agent-sdk-types.js"
 
 class FixtureError extends Error {}
 
-export async function startFixture() {
+interface FixtureHandle {
+  cwd: string;
+  provider: string;
+  endpoint: string;
+  authToken: string;
+  stop: () => Promise<void>;
+}
+
+export async function startFixture(): Promise<FixtureHandle> {
   const root = await realpath(await mkdtemp(join(tmpdir(), "supaplane-gpui-")));
   let daemon: Awaited<ReturnType<typeof startDaemon>> | undefined;
-  const stop = async () => {
+  const stop = async (): Promise<void> => {
     try {
       const stopped = daemon?.stop();
       daemon?.httpServer.closeAllConnections();

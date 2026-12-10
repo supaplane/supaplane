@@ -1,7 +1,13 @@
 import { randomBytes } from "node:crypto";
 
 import type { Logger } from "pino";
-import { AgentError, type AgentEvent, type SessionState } from "@echohello/protocol";
+import {
+  AgentError,
+  type AgentEvent,
+  type ProviderMode,
+  type ProviderModel,
+  type SessionState,
+} from "@echohello/protocol";
 
 import type {
   AgentClient,
@@ -89,11 +95,11 @@ export class AgentManager {
     return provider;
   }
 
-  listModels(providerId: string) {
+  listModels(providerId: string): Promise<ProviderModel[]> {
     return this.getProvider(providerId).listModels();
   }
 
-  listModes(providerId: string) {
+  listModes(providerId: string): Promise<ProviderMode[]> {
     return this.getProvider(providerId).listModes();
   }
 

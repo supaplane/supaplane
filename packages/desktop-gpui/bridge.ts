@@ -15,9 +15,12 @@ import { startReview, type ReviewFile } from "./review.js";
 
 class SessionBridgeError extends Error {}
 
-const emit = (event: object) => process.stdout.write(`${JSON.stringify(event)}\n`);
-const reportError = (error: unknown) =>
+const emit = (event: object): void => {
+  process.stdout.write(`${JSON.stringify(event)}\n`);
+};
+const reportError = (error: unknown): void => {
   emit({ type: "error", message: error instanceof Error ? error.message : String(error) });
+};
 
 async function run(): Promise<void> {
   const { values, positionals } = parseArgs({
@@ -43,7 +46,12 @@ async function run(): Promise<void> {
   }
 }
 
-async function connect(endpoint: string, cwd: string, provider: string, fixtureToken?: string) {
+async function connect(
+  endpoint: string,
+  cwd: string,
+  provider: string,
+  fixtureToken?: string,
+): Promise<void> {
   const authToken = fixtureToken ?? process.env.SUPAPLANE_AUTH_TOKEN;
   const client = new SupaplaneClient({
     endpoint,
@@ -62,16 +70,16 @@ async function connect(endpoint: string, cwd: string, provider: string, fixtureT
   let timeout: ReturnType<typeof setTimeout> | undefined;
   let review: Awaited<ReturnType<typeof startReview>> | undefined;
 
-  function finishOperation() {
+  function finishOperation(): void {
     clearTimeout(timeout);
     openingPath = undefined;
     startingWorkspace = undefined;
   }
-  function failOperation(message: string) {
+  function failOperation(message: string): void {
     finishOperation();
     reportError(new SessionBridgeError(message));
   }
-  function publishWorkspace(workspace: WorkspaceState) {
+  function publishWorkspace(workspace: WorkspaceState): void {
     const cached = workspaces.get(workspace.workspaceId);
     if (cached && cached.updatedAt > workspace.updatedAt) return;
     workspaces.set(workspace.workspaceId, workspace);
@@ -86,7 +94,7 @@ async function connect(endpoint: string, cwd: string, provider: string, fixtureT
       freshness: workspace.freshness,
     });
   }
-  function publishSession(session: SessionState, selected: boolean) {
+  function publishSession(session: SessionState, selected: boolean): void {
     const cached = sessions.get(session.sessionId);
     if (
       cached &&
@@ -109,10 +117,10 @@ async function connect(endpoint: string, cwd: string, provider: string, fixtureT
       selected,
     });
   }
-  function sessionEvent(sessionId: string, event: object) {
+  function sessionEvent(sessionId: string, event: object): void {
     emit({ type: "session_event", session_id: sessionId, event });
   }
-  function openWorkspace(path: string) {
+  function openWorkspace(path: string): void {
     openingPath = path;
     timeout = setTimeout(() => failOperation("Workspace did not open"), 5000);
     client.sendCommand({ type: "workspace.open", cwd: path });

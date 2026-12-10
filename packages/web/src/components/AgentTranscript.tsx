@@ -284,23 +284,25 @@ export function AgentTranscript({
           </div>
         ) : (
           <div className="virtual-transcript" style={{ height: totalSize }}>
-            {virtualizer.getVirtualItems().map((row) => (
-              <div
-                className="transcript-row"
-                data-index={row.index}
-                key={row.key}
-                ref={virtualizer.measureElement}
-                style={{ transform: `translateY(${row.start}px)` }}
-              >
-                <TranscriptItem
-                  entry={entries[row.index]!}
-                  streaming={status === "running" && entries[row.index]?.streaming === true}
-                  activePermission={
-                    status === "waiting" && entries[row.index]?.id === latestPermissionId
-                  }
-                />
-              </div>
-            ))}
+            {virtualizer.getVirtualItems().map((row) => {
+              const entry = entries[row.index];
+              if (!entry) return null;
+              return (
+                <div
+                  className="transcript-row"
+                  data-index={row.index}
+                  key={row.key}
+                  ref={virtualizer.measureElement}
+                  style={{ transform: `translateY(${row.start}px)` }}
+                >
+                  <TranscriptItem
+                    entry={entry}
+                    streaming={status === "running" && entry.streaming === true}
+                    activePermission={status === "waiting" && entry.id === latestPermissionId}
+                  />
+                </div>
+              );
+            })}
           </div>
         )}
       </div>

@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="connect-src 'none'; object-src 'none'; base-uri 'none'"
+    />
+    <script type="module" vite-ignore src="../assets/typography.js"></script>
+    <link vite-ignore rel="stylesheet" href="../assets/typography.css" />
+    <link rel="stylesheet" href="./embed.css" />
+    <title>Sample workspaces · Supaplane</title>
+  </head>
+  <body>
+    <div id="experience-tabs"></div>
+    <div class="demo-body">
+      <div id="root"></div>
+    </div>
+    <noscript
+      ><a href="../apps/desktop/index.html">Explore the captured desktop workbench</a></noscript
+    >
+    <script type="module" src="../../packages/web/src/main.tsx"></script>
+    <script type="module" src="./phone-entry.tsx"></script>
+  </body>
+</html>

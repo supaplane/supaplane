@@ -1,5 +1,6 @@
 import { StyleSheet, Text, View } from "react-native";
 
+import { isSetupFailureCopy } from "../direct-connection-guidance.js";
 import { useConnectionStore } from "../state/connection-store.js";
 import { colors, spacing, typography } from "../theme.js";
 
@@ -29,7 +30,8 @@ export function ConnectionBanner() {
   } else if (status === "exhausted") {
     label = "Reconnect attempts exhausted";
   } else if (status === "error") {
-    label = `Error — ${error ?? "unknown"}`;
+    label =
+      error && !isSetupFailureCopy(error) ? `Could not connect. ${error}` : "Could not connect";
   } else if (status === "disconnected") {
     label = "Disconnected";
   } else {

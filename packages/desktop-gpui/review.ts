@@ -32,7 +32,7 @@ const types = new Map([
   [".css", "text/css"],
 ]);
 
-async function bundleReview() {
+async function bundleReview(): Promise<Map<string, Buffer>> {
   const out = await mkdtemp(join(tmpdir(), "supaplane-review-"));
   try {
     await promisify(execFile)(process.execPath, [
@@ -54,7 +54,11 @@ async function bundleReview() {
   }
 }
 
-export async function startReview() {
+export async function startReview(): Promise<{
+  open: (files: ReviewFile[], selectedPath: string, light: boolean) => string;
+  clear: () => void;
+  stop: () => void;
+}> {
   const assets = await bundleReview();
   const foldTokens = await readFile(new URL("../../docs/fold-tokens.css", import.meta.url), "utf8");
   let current:
@@ -103,14 +107,14 @@ export async function startReview() {
     throw new ReviewError("Diff server did not bind loopback TCP");
   }
   return {
-    open(files: ReviewFile[], selectedPath: string, light: boolean) {
+    open(files: ReviewFile[], selectedPath: string, light: boolean): string {
       current = { token: crypto.randomUUID(), files, selectedPath, light };
       return `http://127.0.0.1:${address.port}/${current.token}/`;
     },
-    clear() {
+    clear(): void {
       current = undefined;
     },
-    stop() {
+    stop(): void {
       server.close();
       server.closeAllConnections();
     },

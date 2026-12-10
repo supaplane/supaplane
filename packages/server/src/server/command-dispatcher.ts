@@ -5,6 +5,7 @@ import {
   type ClientCommand,
   type ErrorCode,
   type ServerEvent,
+  type WorkspaceState,
 } from "@echohello/protocol";
 
 import type { AgentManager } from "./agent/agent-manager.js";
@@ -149,7 +150,7 @@ export class CommandDispatcher {
     }
   }
 
-  #requireWorkspace(workspaceId: string) {
+  #requireWorkspace(workspaceId: string): WorkspaceState {
     const workspace = this.#workspaces.get(workspaceId);
     if (workspace === undefined) {
       throw new AgentError({ code: "not_found", message: `Unknown workspace: ${workspaceId}` });

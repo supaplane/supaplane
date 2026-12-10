@@ -1,0 +1,24 @@
+@font-face {
+  font-family: "Mona Sans";
+  src: url("./fonts/mona-sans.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 200 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Cascadia Code";
+  src: url("./fonts/cascadia-code.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 200 700;
+  font-display: swap;
+}
+
+:root {
+  --sans: system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "Cascadia Code", ui-monospace, Menlo, Consolas, monospace;
+}
+
+:root[data-ui-font="mona"] {
+  --sans: "Mona Sans", system-ui, sans-serif;
+}

@@ -28,9 +28,27 @@
       "ignoreDependencies": ["expo-updates"],
     },
     ".": {
-      // The static mascot preview and the Rust desktop binary load these modules directly.
-      "entry": ["docs/mascots/landing/pages/fleet.js", "packages/desktop-gpui/bridge.ts"],
+      // Static HTML, the renderer build alias and the Rust desktop binary load these directly.
+      "entry": [
+        "docs/mascots/landing/pages/fleet.js",
+        "packages/desktop-gpui/bridge.ts",
+        "site/assets/home.js",
+        "site/assets/downloads.js",
+        "site/assets/typography.js",
+        "site/demo/phone-entry.tsx",
+        "site/demo/demo-inspector.tsx",
+        "site/demo/use-sample-workbench.ts",
+      ],
+      // The website build emits these two Cast TypeScript modules as browser JS.
+      "ignoreUnresolved": ["./cast/params.js", "./cast/stage.js"],
     },
+  },
+  // The offline demo imports React through the renderer's explicit Vite aliases.
+  "ignoreIssues": {
+    "site/demo/experience/*.tsx": ["unlisted"],
+    "site/demo/{demo-inspector.tsx,experiences.tsx,phone-entry.tsx,phone.tsx,use-sample-workbench.ts}": [
+      "unlisted",
+    ],
   },
   "ignoreBinaries": ["mise"],
   "ignoreExportsUsedInFile": true,

@@ -1,0 +1,145 @@
+export const repository = "https://github.com/supaplane/supaplane";
+
+export const heroLayouts = { home: "Night Chart", broadsheet: "Broadsheet", manifest: "Manifest" };
+
+export const routes = {
+  home: "index.html",
+  broadsheet: "heroes/broadsheet/index.html",
+  manifest: "heroes/manifest/index.html",
+  downloads: "downloads/index.html",
+  thanks: "downloads/thanks/index.html",
+  pricing: "pricing/index.html",
+  desktop: "apps/desktop/index.html",
+  desktopLight: "apps/desktop/light/index.html",
+  ios: "apps/ios/index.html",
+  iosSessions: "apps/ios/sessions/index.html",
+  iosConnect: "apps/ios/connect/index.html",
+  docs: "docs/index.html",
+  quickstart: "docs/quickstart/index.html",
+  harnesses: "docs/harnesses/index.html",
+  architecture: "docs/architecture/index.html",
+  troubleshooting: "docs/troubleshooting/index.html",
+};
+
+export const guides = [
+  ["quickstart", "Quickstart", "Build from source and open the local web workbench."],
+  [
+    "harnesses",
+    "Connect a harness",
+    "Set up Claude Code, OpenCode, Cursor or a compatible ACP harness.",
+  ],
+  ["architecture", "Architecture", "Understand the daemon, clients, sessions and worktrees."],
+  ["troubleshooting", "Troubleshooting", "Check the daemon, renderer ports and provider setup."],
+];
+
+function currentPage(active, id) {
+  return active === id ? ' aria-current="page"' : "";
+}
+
+export function linkTo(prefix, id) {
+  return prefix + routes[id];
+}
+
+export function guideIndex(prefix) {
+  return `<ol class="guide-index">
+    ${guides
+      .map(
+        ([id, title, description]) => `<li><a href="${linkTo(prefix, id)}">
+      <strong>${title}</strong><span>${description}</span><b aria-hidden="true">↗</b>
+    </a></li>`,
+      )
+      .join("")}
+  </ol>`;
+}
+
+export function siteLayout({ id, title, description, prefix, favicon, content }) {
+  const isDocs = id === "docs" || guides.some(([key]) => key === id);
+  const product = ["downloads", "thanks", "pricing"].includes(id);
+  const isLaunch = Object.hasOwn(heroLayouts, id);
+
+  const pageTitle = id === "home" ? "Supaplane" : `${heroLayouts[id] ?? title} · Supaplane`;
+  let bodyClass = id;
+  if (isLaunch) bodyClass = "home";
+  if (isDocs) bodyClass = "docs";
+
+  return `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="${description}">
+  <title>${pageTitle}</title>
+  <link rel="icon" href="${favicon}" type="image/svg+xml">
+  <script type="module" src="${prefix}assets/typography.js"></script>
+  <link rel="stylesheet" href="${prefix}assets/typography.css">
+  <link rel="stylesheet" href="${prefix}assets/fold-tokens.css">
+  <link rel="stylesheet" href="${prefix}assets/site.css">
+  ${isDocs || isLaunch || product ? "" : `<link rel="stylesheet" href="${prefix}assets/apps.css">`}
+  ${product ? `<link rel="stylesheet" href="${prefix}assets/product.css">` : ""}
+  ${isLaunch || ["downloads", "thanks"].includes(id) ? `<script type="module" src="${prefix}assets/downloads.js"></script>` : ""}
+  ${isLaunch ? `<link rel="stylesheet" href="${prefix}assets/home.css"><link rel="stylesheet" href="${prefix}assets/launch.css"><script type="module" src="${prefix}assets/home.js"></script>` : ""}
+</head>
+<body class="${bodyClass}" data-theme="light">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="site-header frame">
+    <a class="brand" href="${linkTo(prefix, "home")}"><img src="${prefix}assets/mark-light.svg" width="28" height="28" alt="">Supaplane</a>
+    <nav aria-label="Main navigation">
+      <a href="${linkTo(prefix, "pricing")}"${currentPage(id, "pricing")}>Pricing</a>
+      <a href="${linkTo(prefix, "docs")}"${isDocs ? ' aria-current="location"' : ""}>Docs</a>
+      <a href="${repository}">GitHub <span aria-hidden="true">↗</span></a>
+    </nav>
+  </header>
+  <main id="main" tabindex="-1">${content}</main>
+  <footer class="site-footer">
+    ${
+      isLaunch
+        ? `<nav class="frame layout-review" aria-label="Hero layouts"><span>Hero layouts</span>${Object.entries(
+            heroLayouts,
+          )
+            .map(
+              ([key, name]) =>
+                `<a href="${linkTo(prefix, key)}"${currentPage(id, key)}>${name}</a>`,
+            )
+            .join("")}</nav>`
+        : ""
+    }
+    <div class="frame footer-inner">
+      <span>Supaplane <small>Open source · Apache 2.0</small></span>
+      <label class="type-choice" hidden>Interface font
+        <select id="interface-font"><option value="system">System (default)</option><option value="mona">Mona Sans</option></select>
+      </label>
+      <nav aria-label="Footer navigation">
+        <a href="${linkTo(prefix, "home")}">Home</a>
+        <a href="${linkTo(prefix, "docs")}">Docs</a>
+        <a href="${repository}">Source <span aria-hidden="true">↗</span></a>
+      </nav>
+    </div>
+  </footer>
+</body>
+</html>
+`;
+}
+
+export function docsLayout(prefix, id, { heading, intro, sections }) {
+  return `<div class="docs-grid frame">
+    <nav class="docs-nav" aria-label="Documentation">
+      <a class="kicker" href="${linkTo(prefix, "docs")}"${currentPage(id, "docs")}>Documentation</a>
+      <ul>${guides.map(([key, title]) => `<li><a href="${linkTo(prefix, key)}"${currentPage(id, key)}>${title}</a></li>`).join("")}</ul>
+    </nav>
+    <article class="docs-article">
+      <h1>${heading}</h1>
+      <p class="docs-lead">${intro}</p>
+      ${sections
+        .map(
+          ([key, title, body]) => `<section aria-labelledby="${key}">
+        <h2 id="${key}">${title}</h2>${body}
+      </section>`,
+        )
+        .join("")}
+    </article>
+    <nav class="docs-outline" aria-label="On this page">
+      <p class="kicker">On this page</p>
+      <ul>${sections.map(([key, title]) => `<li><a href="#${key}">${title}</a></li>`).join("")}</ul>
+    </nav>
+  </div>`;
+}
