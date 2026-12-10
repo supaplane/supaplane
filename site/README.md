@@ -59,7 +59,7 @@ The homepage globe draws a rotating orthographic projection in Cascadia Code. It
 
 The [Uizze Anti UI Slop skill](https://github.com/uizze/uizze/blob/main/skills/anti-ui-slop/SKILL.md), [ThinkUI](https://github.com/Dionisselami/thinkui/blob/main/skills/thinkui-anti-slop/SKILL.md) and [Taste Skill](https://github.com/Leonxlnx/taste-skill) informed the use of original product screens and task-led copy. [Emil Design Engineering](https://github.com/emilkowalski/skills) and the [Vercel Web Interface Guidelines](https://github.com/vercel-labs/web-interface-guidelines) informed the greeter motion, reduced-motion handling, keyboard navigation and touch targets.
 
-The “Your Supaplane” headline cycles once through Markdown, Terminal and Field notes. Use the style button to try another treatment. This display lettering is independent of the interface font. The illustrated Cast task list uses eight harness badges on hand-held props. The current provider list is in [Providers](../docs/providers.md).
+The “Your Supaplane” headline cycles once through Markdown, Terminal and Field notes. Use the style button to try another treatment. This display lettering is independent of the interface font. Nine harness badges orbit the globe. Three have Fold Cast riders. The current provider list is in [Providers](../docs/providers.md).
 
 Harness badges are bundled from [Lobe Icons at revision 69b7e5e](https://github.com/lobehub/lobe-icons/tree/69b7e5ed1942e79d4dc70c895852b4d0a28f5650/packages/static-svg/icons) under the [included MIT licence](assets/harnesses/LICENSE.txt). Grok Build uses the Grok mark, and Muse Code uses the Muse mark.
 

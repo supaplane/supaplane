@@ -3,10 +3,8 @@ import { PRESETS } from "./cast/params.js";
 import { mountGlobe } from "./globe-motion.js";
 
 import { mountTitle } from "./title-style.js";
-import { mountCrew } from "./crew.js";
 
 mountTitle();
-mountCrew();
 mountGlobe(document.querySelector(".atlas-globe"));
 
 const host = document.querySelector(".greeter");

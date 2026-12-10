@@ -1,7 +1,35 @@
 import { desktopDemo, phoneTour } from "./apps.mjs";
-import { crewSection, orbit } from "./crew.mjs";
 import { globeFrame } from "./assets/globe.js";
 import { guideIndex, linkTo } from "./layout.mjs";
+
+function orbit(prefix) {
+  const fullTurn = 360;
+  const marks = [
+    "claude",
+    "codex",
+    "hermes",
+    "pi",
+    "grok-build",
+    "muse",
+    "antigravity",
+    "opencode",
+    "cursor",
+  ];
+  const step = fullTurn / marks.length;
+  return `<div class="harness-orbit" aria-hidden="true">${marks
+    .map((slug, index) => {
+      const rider = {
+        claude: "classic-wave.png",
+        pi: "orbit-rider.png",
+        opencode: "classic-wave.png",
+      }[slug];
+      return `<span class="orbit-slot" style="--bearing:${index * step}deg"><span class="satellite">
+      <img class="satellite-mark" src="${prefix}assets/harnesses/${slug}.svg" alt="" width="24" height="24">
+      ${rider ? `<img class="orbit-rider rider-${slug}" src="${prefix}assets/${rider}" alt="" width="44" height="44">` : ""}
+    </span></span>`;
+    })
+    .join("")}</div>`;
+}
 
 function globe(prefix) {
   const classes = ["ocean", "shade", "land", "route"];
@@ -28,12 +56,11 @@ export const homepage = {
       <button class="style-cycle" type="button" aria-label="Change title style. Current style: Markdown" hidden><span aria-hidden="true">↻</span> <span class="style-name">Markdown</span></button>
     </div>
     <div class="intro-body"><p>A meta-harness for agents across your workspaces. Review a change at your desk. Ask for the next revision from your phone.</p>
-      <a class="start-link" data-download-home href="${linkTo(prefix, "downloads")}">Download Supaplane ↓</a> <a class="crew-link" href="${linkTo(prefix, "pricing")}">Pricing →</a></div>
+      <a class="start-link" data-download-home href="${linkTo(prefix, "downloads")}">Download Supaplane ↓</a> <a class="pricing-link" href="${linkTo(prefix, "pricing")}">Pricing →</a></div>
     ${globe(prefix)}
   </section>
   ${desktopDemo(prefix)}
   ${phoneTour(prefix)}
-  ${crewSection(prefix)}
   <section class="frame capability-chapter" id="capabilities" aria-labelledby="capabilities-title">
     <h2 id="capabilities-title">What works today<br><em>and what’s next.</em></h2>
     <dl class="capabilities">
@@ -46,7 +73,7 @@ export const homepage = {
   </section>
   <section class="frame setup-chapter" aria-labelledby="setup-title">
     <div><h2 id="setup-title">Set up <em>your workspace.</em></h2>
-    <p>Supaplane has adapters for Claude Code, OpenCode and Cursor. Set up your chosen agent on the computer that runs the session, then follow Quickstart to build Supaplane.</p>
+    <p>Supaplane has adapters for Claude Code, OpenCode and Cursor. You can connect <a id="more-harnesses" href="${linkTo(prefix, "architecture")}#providers">many more harnesses via ACP</a>. Set up your chosen agent on the computer that runs the session, then follow Quickstart to build Supaplane.</p>
     <pre class="clone-command" aria-label="Clone the Supaplane repository"><code>git clone https://github.com/supaplane/supaplane.git</code></pre></div>
     <nav aria-label="Setup and documentation">${guideIndex(prefix)}</nav>
   </section>`,
