@@ -112,7 +112,7 @@ pre {
 }
 
 .kicker {
-  font: 600 0.73rem/1.45 var(--mono);
+  font: 600 0.73rem/1.45 var(--sans);
   letter-spacing: 0.09em;
   text-transform: uppercase;
 }

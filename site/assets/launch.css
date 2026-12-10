@@ -14,7 +14,7 @@
   letter-spacing: -0.07em;
 }
 :is(.principles, .launch-faq, .download-closing) em {
-  font-family: Georgia, serif;
+  font-family: var(--sans);
   font-weight: 400;
 }
 .principles dl {
@@ -302,7 +302,7 @@
 }
 .study-handoff h1 em,
 .study-note h1 {
-  font-family: Georgia, serif;
+  font-family: var(--sans);
   font-weight: 400;
 }
 .study-handoff h1 {

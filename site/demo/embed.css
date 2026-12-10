@@ -109,7 +109,7 @@ body {
 }
 .tour-eyebrow {
   color: var(--fold-text-muted);
-  font: 500 0.69rem var(--mono);
+  font: 500 0.69rem var(--sans);
 }
 #experience-inspector button {
   font: inherit;
@@ -348,6 +348,9 @@ body {
 .host-readout .status-dot {
   margin-right: 0.4rem;
 }
+[data-chapter="Import"] .sample-log {
+  font: inherit;
+}
 .sample-log code {
   color: var(--fold-text-muted);
 }
@@ -374,7 +377,7 @@ body {
 }
 #host-picker h3 {
   margin: 0.1rem 0.35rem 0.65rem;
-  font: 500 0.77rem var(--mono);
+  font: 500 0.77rem var(--sans);
   color: var(--fold-text-secondary);
 }
 #host-picker button {

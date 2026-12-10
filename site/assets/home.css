@@ -240,7 +240,7 @@
 .phone-group h4 {
   margin: 0 0 0.4rem;
   color: var(--fold-text-muted);
-  font: 0.79rem var(--mono);
+  font: 0.79rem var(--sans);
 }
 .phone-frame button,
 .phone-frame textarea {
@@ -551,7 +551,7 @@
   white-space: nowrap;
 }
 .title-word > :first-child {
-  font-family: "Mona Sans", var(--sans);
+  font-family: var(--sans);
   font-weight: 690;
 }
 .title-word > :nth-child(2) {
@@ -559,9 +559,7 @@
   letter-spacing: -0.08em;
 }
 .title-word > :last-child {
-  font:
-    italic 1.05em/0.94 Georgia,
-    serif;
+  font: italic 450 1.05em/0.94 var(--sans);
   letter-spacing: -0.075em;
 }
 [data-style="markdown"] .title-word > :first-child,
