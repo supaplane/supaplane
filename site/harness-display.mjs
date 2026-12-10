@@ -19,12 +19,6 @@ function catalog(prefix) {
       target: `${linkTo(prefix, "harnesses")}#${id}`,
     })),
     ...demos.map(([id, name]) => ({ id, name, status: "Atlas demo", target: "#apps" })),
-    {
-      id: "more",
-      name: "And many more providers",
-      status: "Connect via ACP",
-      target: `${linkTo(prefix, "harnesses")}#acp`,
-    },
   ];
 }
 
@@ -33,11 +27,18 @@ function mark(prefix, item) {
 }
 
 function itemLink(prefix, item, { index, minimal }) {
-  return `<a class="h-item${item.id === "more" ? " h-more" : ""}" href="${item.target}" ${item.target === "#apps" ? 'data-chapter-link="Orchestration"' : ""} style="--slot:${index}" aria-label="${item.name}, ${item.status}"><span class="h-mark">${mark(prefix, item)}</span><span class="h-label"><strong>${item.name}</strong>${minimal ? "" : `<small>${item.status}</small>`}</span></a>`;
+  return `<a class="h-item" href="${item.target}" ${item.target === "#apps" ? 'data-chapter-link="Orchestration"' : ""} style="--slot:${index}" aria-label="${item.name}, ${item.status}"><span class="h-mark">${mark(prefix, item)}</span><span class="h-label"><strong>${item.name}</strong>${minimal ? "" : `<small>${item.status}</small>`}</span></a>`;
 }
 
 export function harnessDisplay(prefix, variant) {
   const items = catalog(prefix);
+  const more = {
+    id: "more",
+    name: "And many more providers",
+    status: "Connect via ACP",
+    target: `${linkTo(prefix, "harnesses")}#acp`,
+  };
+  if (variant !== "carousel") items.push(more);
   const links = items.map((item, index) =>
     itemLink(prefix, item, { index, minimal: variant === "carousel" }),
   );
@@ -45,7 +46,7 @@ export function harnessDisplay(prefix, variant) {
   let buttons = "";
   let patterns = "";
   if (variant === "carousel") {
-    return `<section class="h-display h-carousel" id="h-title" aria-label="Harnesses"><div class="h-window"><div class="h-track"><div class="h-sequence">${links.join("")}</div></div></div><div class="h-controls" hidden><button type="button" class="h-play" aria-label="Pause harness carousel">Ⅱ</button></div></section>`;
+    return `<section class="h-display h-carousel" id="h-title" aria-label="Harnesses"><div class="h-carousel-row"><div class="h-window"><div class="h-track"><div class="h-sequence">${links.join("")}</div></div></div><div class="h-controls" hidden><button type="button" class="h-play" aria-label="Pause harness carousel">Ⅱ</button></div></div><a id="more-harnesses" class="more-providers" href="${more.target}">${more.name} <span aria-hidden="true">→</span></a></section>`;
   }
   if (variant === "orbit") {
     view = `<div class="h-sky"><div class="h-track">${links.join("")}</div><span class="h-hub" hidden aria-hidden="true"><span>Atlas</span><br><small>workspace</small></span></div>`;

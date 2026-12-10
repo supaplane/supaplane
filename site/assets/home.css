@@ -1,31 +1,19 @@
 .home .site-header {
   min-height: 68px;
 }
-.setup-chapter {
-  display: grid;
-  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
-  gap: clamp(2rem, 5vw, 6rem);
-  align-items: end;
-}
-
-.pocket-story h2,
-.capability-chapter h2,
-.setup-chapter h2 {
+.pocket-story h2 {
   font-weight: 565;
   line-height: 0.96;
   letter-spacing: -0.067em;
 }
 
-.pocket-story em,
-.capability-chapter em,
-.setup-chapter em {
+.pocket-story em {
   font-style: normal;
   font-weight: 400;
   letter-spacing: -0.055em;
 }
 
-.pocket-story > p,
-.setup-chapter p {
+.pocket-story > p {
   color: var(--fold-text-secondary);
   font-size: clamp(1rem, 1.28vw, 1.22rem);
   text-wrap: pretty;
@@ -142,8 +130,7 @@
   gap: clamp(2.5rem, 8vw, 8rem);
   max-width: 67rem;
 }
-.pocket-story h2,
-.setup-chapter h2 {
+.pocket-story h2 {
   font-size: clamp(2.85rem, 5.2vw, 5.5rem);
 }
 .pocket-story > p {
@@ -418,77 +405,7 @@
   color: var(--fold-text-primary);
   font-size: 0.8rem;
 }
-.capability-chapter {
-  display: grid;
-  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
-  align-items: start;
-  gap: clamp(2rem, 5vw, 6rem);
-  padding-block: clamp(3rem, 6vw, 6rem);
-  border-bottom: 1px solid var(--line);
-}
-.capability-chapter h2 {
-  font-size: clamp(2.6rem, 4.3vw, 4.5rem);
-}
-.capabilities {
-  display: grid;
-  grid-template-columns: minmax(7.5rem, 0.45fr) minmax(0, 1fr);
-  margin: 0;
-}
-.capabilities dt,
-.capabilities dd {
-  margin: 0;
-  padding-block: 0.8rem;
-  border-top: 1px solid var(--line);
-}
-.capabilities dt {
-  font-weight: 600;
-  padding-right: 0.9rem;
-}
-.capabilities dd {
-  color: var(--fold-text-secondary);
-}
 @media (max-width: 47rem) {
-  .capability-chapter {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-@media (max-width: 34rem) {
-  .capabilities {
-    display: block;
-  }
-  .capabilities dt {
-    padding-bottom: 0.15rem;
-  }
-  .capabilities dd {
-    border: 0;
-    padding-top: 0;
-  }
-}
-.clone-command {
-  font: 0.79rem/1.6 var(--mono);
-  margin-top: 1.35rem;
-  padding: 0.8rem 1rem;
-  color: var(--fold-text-secondary);
-  border-left: 2px solid var(--fold-border-control);
-  background: var(--fold-bg-inset);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-.setup-chapter {
-  padding-block: clamp(3.5rem, 7vw, 7.5rem);
-  align-items: center;
-  grid-template-columns: 1fr 1fr;
-}
-.setup-chapter p {
-  max-width: 38ch;
-  margin-top: 1.1rem;
-}
-@media (max-width: 47rem) {
-  .setup-chapter {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 1.15rem;
-  }
-
   .start-link {
     margin-top: 0.6rem;
   }
@@ -504,9 +421,6 @@
   }
   .pocket-task {
     margin-top: 1.2rem;
-  }
-  .setup-chapter nav {
-    margin-top: 0.6rem;
   }
 }
 

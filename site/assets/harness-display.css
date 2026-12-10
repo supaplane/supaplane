@@ -103,11 +103,21 @@
   font: 400 0.7rem/1.5 var(--mono);
   color: var(--soft);
 }
-.h-carousel {
+.h-carousel-row {
   display: flex;
   align-items: center;
   border-block: 1px solid var(--line);
   padding-block: 0.45rem;
+}
+.more-providers {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  width: fit-content;
+  min-height: 44px;
+  margin: 0.25rem auto 0;
+  font-size: 0.9rem;
 }
 .h-window {
   flex: 1;
@@ -335,9 +345,6 @@
     padding: 0.5rem 0.3rem;
     width: 4.8rem;
     box-sizing: border-box;
-  }
-  .h-carousel .h-more {
-    width: auto;
   }
   .h-carousel .h-label strong {
     font-size: 0.79rem;
