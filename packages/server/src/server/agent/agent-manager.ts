@@ -139,14 +139,15 @@ export class AgentManager {
     };
     this.#sessions.set(sessionId, { state, session, handle });
     await this.#persistHandle(args.cwd, handle);
-    this.#emitSessionState(state);
+    const managed = this.#requireSession(sessionId);
+    this.#emitSessionState(managed);
 
     if (args.initialPrompt !== undefined && args.initialPrompt.length > 0) {
       void this.send(sessionId, args.initialPrompt).catch((err: unknown) => {
         this.#logger.warn({ err, sessionId }, "initial prompt failed");
       });
     }
-    return state;
+    return this.#publicState(managed);
   }
 
   async resumeSession(args: ResumeSessionArgs): Promise<SessionState> {
@@ -186,8 +187,9 @@ export class AgentManager {
     };
     this.#sessions.set(sessionId, { state, session, handle });
     await this.#persistHandle(args.cwd, handle);
-    this.#emitSessionState(state);
-    return state;
+    const managed = this.#requireSession(sessionId);
+    this.#emitSessionState(managed);
+    return this.#publicState(managed);
   }
 
   async send(sessionId: string, prompt: string, attachments?: unknown[]): Promise<void> {
@@ -238,11 +240,12 @@ export class AgentManager {
   }
 
   getSession(sessionId: string): SessionState | undefined {
-    return this.#sessions.get(sessionId)?.state;
+    const managed = this.#sessions.get(sessionId);
+    return managed === undefined ? undefined : this.#publicState(managed);
   }
 
   listSessions(workspaceId?: string): SessionState[] {
-    const all = [...this.#sessions.values()].map((s) => s.state);
+    const all = [...this.#sessions.values()].map((managed) => this.#publicState(managed));
     return workspaceId === undefined ? all : all.filter((s) => s.workspaceId === workspaceId);
   }
 
@@ -262,7 +265,7 @@ export class AgentManager {
     const managed = this.#sessions.get(sessionId);
     if (!managed || managed.state.status === status) return;
     managed.state = { ...managed.state, status, updatedAt: Date.now() };
-    this.#emitSessionState(managed.state);
+    this.#emitSessionState(managed);
   }
 
   #requireSession(sessionId: string): ManagedSession {
@@ -281,8 +284,22 @@ export class AgentManager {
     }
   }
 
-  #emitSessionState(state: SessionState): void {
-    this.onSessionState?.(state);
+  #publicState(managed: ManagedSession): SessionState {
+    const pending = managed.session.listPendingPermissions?.()[0];
+    if (pending === undefined) return managed.state;
+    return {
+      ...managed.state,
+      pendingPermission: {
+        requestId: pending.requestId,
+        reason: pending.reason,
+        payload: pending.payload,
+        ts: pending.ts,
+      },
+    };
+  }
+
+  #emitSessionState(managed: ManagedSession): void {
+    this.onSessionState?.(this.#publicState(managed));
   }
 }
 

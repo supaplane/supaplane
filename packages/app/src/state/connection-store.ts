@@ -1,9 +1,11 @@
 import type { SupaplaneClient } from "@echohello/client";
-import type {
-  AgentEvent,
-  HelloAckMessage,
-  SessionState,
-  WorkspaceState,
+import {
+  SessionStateSchema,
+  WorkspaceStateSchema,
+  type AgentEvent,
+  type HelloAckMessage,
+  type SessionState,
+  type WorkspaceState,
 } from "@echohello/protocol";
 import { create } from "zustand";
 
@@ -11,6 +13,7 @@ import {
   connectionFailureRecovery,
   unreachableHostRecovery,
 } from "../direct-connection-guidance.js";
+import { permissionEventFromSession, upsertPermissionEvent } from "../permission-prompt.js";
 import {
   clearConnection,
   clearTrustedServer,
@@ -80,10 +83,59 @@ function attemptIsCurrent(attempt: number): boolean {
   return attempt === connectAttempt;
 }
 
+function withPendingPermission(
+  events: Map<string, AgentEvent[]>,
+  session: SessionState,
+): Map<string, AgentEvent[]> {
+  const pending = permissionEventFromSession(session);
+  if (pending === null) return events;
+  const next = new Map(events);
+  const list = events.get(session.sessionId) ?? [];
+  next.set(session.sessionId, upsertPermissionEvent(list, pending));
+  return next;
+}
+
+function readList(result: unknown, key: "workspaces" | "sessions"): unknown {
+  return typeof result === "object" && result !== null ? Reflect.get(result, key) : undefined;
+}
+
+async function restoreSnapshot(
+  client: SupaplaneClient,
+  isCurrent: () => boolean,
+  apply: (update: ConnectionUpdate) => void,
+): Promise<void> {
+  try {
+    const [workspaceResult, sessionResult] = await Promise.all([
+      client.rpc("workspace.list"),
+      client.rpc("session.list"),
+    ]);
+    if (!isCurrent()) return;
+    const workspaces = WorkspaceStateSchema.array().parse(readList(workspaceResult, "workspaces"));
+    const sessions = SessionStateSchema.array().parse(readList(sessionResult, "sessions"));
+
+    apply((state) => {
+      let events = state.events;
+      for (const session of sessions) {
+        events = withPendingPermission(events, session);
+      }
+      return {
+        workspaces: new Map(workspaces.map((workspace) => [workspace.workspaceId, workspace])),
+        sessions: new Map(sessions.map((session) => [session.sessionId, session])),
+        events,
+      };
+    });
+  } catch (err) {
+    if (!isCurrent()) return;
+    const message = err instanceof Error ? err.message : String(err);
+    apply({ error: `Failed to restore session state: ${message}` });
+  }
+}
+
 function bindMobileClient(
   client: SupaplaneClient,
   attempt: number,
   apply: (update: ConnectionUpdate) => void,
+  recordEvent: (event: AgentEvent) => void,
 ): void {
   client.on("error", (err) => {
     if (!attemptIsCurrent(attempt)) return;
@@ -101,6 +153,9 @@ function bindMobileClient(
     if (!attemptIsCurrent(attempt)) return;
     apply({ status: "exhausted", error: unreachableHostRecovery() });
   });
+  client.onAgentEvent((event) => {
+    if (attemptIsCurrent(attempt)) recordEvent(event);
+  });
   client.onWorkspaceState((workspace) => {
     if (!attemptIsCurrent(attempt)) return;
     apply((state) => {
@@ -114,13 +169,13 @@ function bindMobileClient(
     apply((state) => {
       const next = new Map(state.sessions);
       next.set(session.sessionId, session);
-      return { sessions: next };
+      return { sessions: next, events: withPendingPermission(state.events, session) };
     });
   });
 }
 
 interface AcceptedConnection {
-  attempt: number;
+  isCurrent: () => boolean;
   ack: HelloAckMessage;
   endpoint: string;
   label: string | undefined;
@@ -128,18 +183,20 @@ interface AcceptedConnection {
 }
 
 async function publishAcceptedConnection(input: AcceptedConnection): Promise<void> {
-  const { attempt, ack, endpoint, label, apply } = input;
-  if (!attemptIsCurrent(attempt)) return;
+  const { isCurrent, ack, endpoint, label, apply } = input;
+  if (!isCurrent()) return;
   const fingerprint = ack.pairing?.serverPublicKeyFingerprint ?? null;
   const daemonTrusted = ack.pairing?.trusted ?? false;
   const savedServer = fingerprint ? await loadTrustedServer() : null;
-  if (!attemptIsCurrent(attempt)) return;
+  if (!isCurrent()) return;
   const alreadyTrusted =
     fingerprint !== null && savedServer !== null && savedServer.fingerprint === fingerprint;
 
   if (fingerprint && alreadyTrusted) {
-    await enqueueStorage(() => saveTrustedServer({ serverId: ack.serverId, fingerprint }));
-    if (!attemptIsCurrent(attempt)) {
+    await enqueueStorage(async () => {
+      if (isCurrent()) await saveTrustedServer({ serverId: ack.serverId, fingerprint });
+    });
+    if (!isCurrent()) {
       await enqueueStorage(() => clearTrustedServer());
       return;
     }
@@ -152,11 +209,15 @@ async function publishAcceptedConnection(input: AcceptedConnection): Promise<voi
     serverVersion: ack.serverVersion,
     fingerprint,
     trusted: daemonTrusted || alreadyTrusted,
+    error: null,
+    reconnectAttempt: 0,
   });
 
   const saved: SavedConnection = { endpoint, label: label ?? "" };
-  await enqueueStorage(() => saveConnection(saved));
-  if (!attemptIsCurrent(attempt)) {
+  await enqueueStorage(async () => {
+    if (isCurrent()) await saveConnection(saved);
+  });
+  if (!isCurrent()) {
     await enqueueStorage(() => clearConnection());
     return;
   }
@@ -215,12 +276,29 @@ export const useConnectionStore = create<ConnectionState>((set, get) => ({
     });
 
     const client = createMobileClient(endpoint);
-    bindMobileClient(client, attempt, set);
+    bindMobileClient(client, attempt, set, get().recordEvent);
+    let generation = 0;
+    let accepting: Promise<void> | undefined;
+    client.on("close", () => {
+      generation += 1;
+    });
+    client.on("open", (ack) => {
+      if (!attemptIsCurrent(attempt)) return;
+      const opened = (generation += 1);
+      const isCurrent = (): boolean => attemptIsCurrent(attempt) && generation === opened;
+      accepting = publishAcceptedConnection({ isCurrent, ack, endpoint, label, apply: set }).catch(
+        (err: unknown) => {
+          if (!isCurrent()) return;
+          set({ status: "error", error: connectionFailureRecovery(err), client: null });
+        },
+      );
+      void restoreSnapshot(client, isCurrent, set);
+    });
     set({ client });
 
     try {
-      const ack = await client.connect();
-      await publishAcceptedConnection({ attempt, ack, endpoint, label, apply: set });
+      await client.connect();
+      await accepting;
     } catch (err) {
       if (!attemptIsCurrent(attempt)) return;
       set({ status: "error", error: connectionFailureRecovery(err), client: null });
@@ -228,6 +306,7 @@ export const useConnectionStore = create<ConnectionState>((set, get) => ({
   },
 
   disconnect(): void {
+    connectAttempt += 1;
     get().client?.close();
     set({
       status: "disconnected",
@@ -277,7 +356,7 @@ export const useConnectionStore = create<ConnectionState>((set, get) => ({
     set((state) => {
       const next = new Map(state.events);
       const list = next.get(event.sessionId) ?? [];
-      next.set(event.sessionId, [...list, event]);
+      next.set(event.sessionId, upsertPermissionEvent(list, event));
       return { events: next };
     });
   },

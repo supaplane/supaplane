@@ -44,7 +44,6 @@ export default function SessionScreen() {
   );
   const sessions = useConnectionStore((s) => s.sessions);
   const client = useConnectionStore((s) => s.client);
-  const recordEvent = useConnectionStore((s) => s.recordEvent);
   const status = useConnectionStore((s) => s.status);
 
   const selectedSessionId = useConnectionStore(
@@ -82,12 +81,6 @@ export default function SessionScreen() {
       return next;
     });
   };
-
-  useEffect(() => {
-    if (!client) return;
-    const off = client.onAgentEvent((event) => recordEvent(event));
-    return off;
-  }, [client, recordEvent]);
 
   useEffect(() => {
     if (events.length === 0) return;

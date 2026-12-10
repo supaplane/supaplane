@@ -50,6 +50,36 @@ export function sessionNeedsAttention(status: SessionState["status"] | null | un
   return status === "waiting";
 }
 
+/**
+ * Rebuild the live permission_request event from session.list / session_state.
+ * The daemon's PermissionGate is the source of truth after a reconnect.
+ */
+export function permissionEventFromSession(session: SessionState): AgentEvent | null {
+  const pending = session.pendingPermission;
+  if (session.status !== "waiting" || pending === undefined) return null;
+  return {
+    type: "permission_request",
+    sessionId: session.sessionId,
+    requestId: pending.requestId,
+    reason: pending.reason,
+    payload: pending.payload,
+    ts: pending.ts,
+  };
+}
+
+/** Keep at most one hydrated permission_request per request id in the transcript. */
+export function upsertPermissionEvent(
+  events: readonly AgentEvent[],
+  event: AgentEvent,
+): AgentEvent[] {
+  if (event.type !== "permission_request") return [...events, event];
+  const without = events.filter(
+    (existing) =>
+      !(existing.type === "permission_request" && existing.requestId === event.requestId),
+  );
+  return [...without, event];
+}
+
 function choicesFromPayload(payload: unknown): PermissionChoice[] {
   const options = readOptions(payload);
   if (options === null) {

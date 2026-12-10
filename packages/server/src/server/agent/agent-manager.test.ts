@@ -45,6 +45,15 @@ class HoldingSession implements AgentSession {
     this.gate.decide(requestId, decision);
     return "resolved";
   }
+
+  listPendingPermissions() {
+    return this.gate.list().map(({ requestId, reason, payload, ts }) => ({
+      requestId,
+      reason,
+      payload,
+      ts,
+    }));
+  }
 }
 
 class HoldingClient implements AgentClient {
@@ -92,9 +101,22 @@ describe("AgentManager permission resolution", () => {
     if (session === undefined) throw new Error("session was not created");
 
     const options = [{ optionId: "no", kind: "reject_once" }];
-    const pending = session.gate.wait("perm_1", options);
+    const pending = session.gate.wait("perm_1", options, {
+      reason: "edit file",
+      payload: { options },
+      ts: 42,
+    });
+    const listed = manager.listSessions();
+    expect(listed).toHaveLength(1);
+    expect(listed[0]?.pendingPermission).toEqual({
+      requestId: "perm_1",
+      reason: "edit file",
+      payload: { options },
+      ts: 42,
+    });
     manager.resolvePermission("perm_1", "deny");
     await expect(pending).resolves.toEqual({ outcome: "selected", optionId: "no" });
+    expect(manager.listSessions()[0]?.pendingPermission).toBeUndefined();
     expect(() => manager.resolvePermission("perm_1", "allow")).toThrow(
       /Unknown permission request/,
     );
