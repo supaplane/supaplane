@@ -1,13 +1,14 @@
 mod fold;
 mod workbench;
 
-use fold::{Fold, icon};
+use fold::Fold;
 
 use workbench::{Smoke, Workbench};
 
 use gpui::{
     base::Disableable as _,
     component::{
+        Icon,
         button::{Button, ButtonVariants as _},
         input::{Textarea, TextareaState},
         message_scroller::{MessageScroller, MessageScrollerState},
@@ -139,6 +140,8 @@ struct SessionView {
     smoke: bool,
     rows: Vec<TranscriptRow>,
     provider: String,
+    model: Option<String>,
+    mode: Option<String>,
     session_id: String,
     status: String,
     ready: bool,
@@ -437,7 +440,12 @@ impl Render for SessionView {
                     )
                     .into_any_element()
             })
-            .with_list_style(StyleRefinement::default().px(px(26.)).py_4())
+            .with_list_style(
+                StyleRefinement::default()
+                    .px(px(fold::CONVERSATION_GUTTER))
+                    .pt(px(24.))
+                    .pb_4(),
+            )
             .with_jump_button_label("Jump to latest");
         let hint = if !self.ready {
             "Your draft is still here. Sending is paused."
@@ -447,18 +455,11 @@ impl Render for SessionView {
             &self.status
         }
         .to_owned();
-        let provider = div()
-            .flex()
-            .gap_1()
-            .items_center()
-            .h(px(28.))
-            .px_2()
-            .rounded(px(6.))
-            .border_1()
-            .border_color(f.border)
-            .text_size(px(11.))
-            .child(icon("model", f.muted))
-            .child(self.provider.clone());
+        let model = fold::composer_badge(
+            "model",
+            self.model.as_ref().unwrap_or(&self.provider).clone(),
+            f,
+        );
         let action = if self.busy {
             Button::new("stop")
                 .primary()
@@ -473,8 +474,11 @@ impl Render for SessionView {
         } else {
             Button::new("send")
                 .primary()
-                .label("Send")
+                .icon(Icon::default().path("fold/send.svg"))
+                .accessibility_label("Send message")
+                .tooltip("Send message")
                 .h(px(44.))
+                .w(px(44.))
                 .disabled(!self.ready)
                 .on_click(cx.listener(|view, _, window, cx| view.submit(window, cx)))
         };
@@ -484,23 +488,28 @@ impl Render for SessionView {
             .flex_col()
             .bg(f.app)
             .text_color(f.text)
-            .child(div().flex_1().min_h_0().child(if self.rows.is_empty() {
-                div()
-                    .size_full()
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .text_color(f.muted)
-                    .child("Send a message to start the session")
-                    .into_any_element()
-            } else {
-                transcript.into_any_element()
-            }))
             .child(
-                div()
+                fold::conversation_measure()
+                    .flex_1()
+                    .min_h_0()
+                    .child(if self.rows.is_empty() {
+                        div()
+                            .size_full()
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .text_color(f.muted)
+                            .child("Send a message to start the session")
+                            .into_any_element()
+                    } else {
+                        transcript.into_any_element()
+                    }),
+            )
+            .child(
+                fold::conversation_measure()
                     .flex_shrink_0()
-                    .px(px(26.))
-                    .pb(px(18.))
+                    .px(px(fold::CONVERSATION_GUTTER))
+                    .pb_4()
                     .child(
                         div()
                             .text_size(px(11.))
@@ -550,9 +559,12 @@ impl Render for SessionView {
                                 div()
                                     .flex()
                                     .items_center()
-                                    .justify_between()
                                     .gap_2()
-                                    .child(provider)
+                                    .child(model)
+                                    .when_some(self.mode.clone(), |toolbar, mode| {
+                                        toolbar.child(fold::composer_badge("mode", mode, f))
+                                    })
+                                    .child(div().flex_1())
                                     .child(action),
                             ),
                     ),
@@ -616,7 +628,10 @@ fn main() -> std::io::Result<()> {
         .with_assets(fold::FoldAssets)
         .run(move |cx| {
             gpui::init(cx);
-            cx.bind_keys([KeyBinding::new("cmd-l", workbench::FocusComposer, None)]);
+            cx.bind_keys([
+                KeyBinding::new("cmd-l", workbench::FocusComposer, None),
+                KeyBinding::new("escape", workbench::DismissSidePanel, Some("Workbench")),
+            ]);
             fold::set_theme(ThemeMode::Dark, cx);
             gpui::open_window(
                 WindowOptions {
@@ -646,7 +661,7 @@ fn main() -> std::io::Result<()> {
                         server_id: String::new(),
                         focus: cx.focus_handle(),
                         navigation_open: true,
-                        inspection_open: true,
+                        inspection_open: false,
                         starting: false,
                         error: None,
                         smoke: if smoke {

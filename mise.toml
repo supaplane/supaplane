@@ -18,6 +18,13 @@ run = "bun run --cwd packages/web dev"
 description = "Start Electron desktop shell with the daemon already running"
 run = "bun run --cwd packages/desktop dev"
 
+[tasks.dev-gpui]
+description = "Run the native GPUI workbench"
+run = [
+  "bun run build:protocol",
+  "cargo +stable run --locked --manifest-path packages/desktop-gpui/Cargo.toml --",
+]
+
 [tasks.dev-all]
 description = "Start daemon + Vite + Electron in parallel (requires already-installed deps)"
 run = "bunx concurrently -k -n daemon,web,desktop -c yellow,cyan,magenta 'mise run dev-daemon' 'mise run dev-web' 'mise run dev-desktop'"

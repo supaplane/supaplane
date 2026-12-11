@@ -1,6 +1,6 @@
 mod chrome;
 
-actions!(workbench, [FocusComposer]);
+actions!(workbench, [FocusComposer, DismissSidePanel]);
 
 use super::{
     BridgeCommand, BridgeEvent, ReviewChanged, ReviewPane, SessionEvent, SessionItem, SessionView,
@@ -60,6 +60,9 @@ impl Workbench {
             view.update(cx, |view, cx| view.close_review(cx));
         }
         self.session_id = id;
+        if window.viewport_size().width < px(fold::DOCKED_PANELS_WIDTH) {
+            self.navigation_open = false;
+        }
         self.focus.focus(window, cx);
         cx.notify();
     }
@@ -75,6 +78,9 @@ impl Workbench {
             .find(|(session, _)| session.workspace_id == id);
         self.select_session(session.map(|(session, _)| session.id.clone()), window, cx);
         self.workspace_id = Some(id);
+        if window.viewport_size().width < px(fold::DOCKED_PANELS_WIDTH) {
+            self.navigation_open = false;
+        }
         cx.notify();
     }
 
@@ -145,6 +151,11 @@ impl Workbench {
             .iter_mut()
             .find(|(item, _)| item.id == session.id)
         {
+            view.update(cx, |page, cx| {
+                page.model.clone_from(&session.model);
+                page.mode.clone_from(&session.mode);
+                cx.notify();
+            });
             *item = session;
             view.clone()
         } else {
@@ -174,6 +185,8 @@ impl Workbench {
                     events: self.events.clone(),
                     rows: Vec::new(),
                     provider: session.provider.clone(),
+                    model: session.model.clone(),
+                    mode: session.mode.clone(),
                     session_id: session.id.clone(),
                     status: "Ready".into(),
                     ready: true,
