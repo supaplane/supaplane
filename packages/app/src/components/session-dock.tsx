@@ -9,6 +9,7 @@ import {
   useWindowDimensions,
   type LayoutChangeEvent,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { colors, radius, spacing, typography } from "../theme.js";
 import { GlassButton } from "./glass-button.js";
@@ -35,6 +36,11 @@ interface Props {
 const CONTROL_SIZE = 48;
 const DOCK_ICON_SIZE = 19;
 const PRIMARY_ICON_SIZE = 24;
+const COMPOSE_SIZE = CONTROL_SIZE + spacing.sm;
+const DOCK_ITEM_COUNT = 3;
+const ICON_ONLY_ITEM_WIDTH = 52;
+const LABELLED_ITEM_WIDTH = 72;
+const LARGE_LABELLED_ITEM_WIDTH = 90;
 const MAX_DOCK_WIDTH = 470;
 
 export function SessionDock({
@@ -54,9 +60,21 @@ export function SessionDock({
 }: Props) {
   const glass = useLiquidGlass();
   const { width } = useWindowDimensions();
+  const { left, right } = useSafeAreaInsets();
   const iconSize = largeText ? 24 : DOCK_ICON_SIZE;
   const tabIconSize = iconsOnly ? Math.max(iconSize, PRIMARY_ICON_SIZE) : iconSize;
-  const labelScaleLimit = width < 360 ? 1.35 : 1.65;
+  const preferredItemWidth = iconsOnly
+    ? ICON_ONLY_ITEM_WIDTH
+    : largeText
+      ? LARGE_LABELLED_ITEM_WIDTH
+      : LABELLED_ITEM_WIDTH;
+  const rowWidth = Math.min(width - left - right - spacing.lg * 2, MAX_DOCK_WIDTH);
+  const tabPadding = spacing.xs * 2;
+  const availableItemWidth = (rowWidth - COMPOSE_SIZE - spacing.sm - tabPadding) / DOCK_ITEM_COUNT;
+  const itemWidth = Math.max(CONTROL_SIZE, Math.min(preferredItemWidth, availableItemWidth));
+  const tabsWidth = itemWidth * DOCK_ITEM_COUNT + tabPadding;
+  const searchOrigin = tabsWidth - spacing.xs - (itemWidth + CONTROL_SIZE) / 2;
+  const labelScaleLimit = itemWidth < 84 ? 1.35 : 1.65;
   const searchInput = useRef<TextInput>(null);
 
   useEffect(() => {
@@ -70,7 +88,11 @@ export function SessionDock({
           pointerEvents={searchOpen ? "auto" : "none"}
           accessibilityElementsHidden={!searchOpen}
           importantForAccessibility={searchOpen ? "auto" : "no-hide-descendants"}
-          style={[styles.searchPanel, searchOpen ? styles.searchExpanded : styles.searchCollapsed]}
+          style={[
+            styles.searchPanel,
+            searchOpen ? styles.searchExpanded : styles.searchCollapsed,
+            !searchOpen && { marginStart: searchOrigin },
+          ]}
         >
           <GlassSurface glass={glass} cornerRadius={radius.pill} style={styles.search}>
             <Feather
@@ -115,7 +137,11 @@ export function SessionDock({
           </GlassSurface>
         </View>
         <View style={styles.controls}>
-          <GlassSurface glass={glass} cornerRadius={radius.pill} style={styles.tabs}>
+          <GlassSurface
+            glass={glass}
+            cornerRadius={radius.pill}
+            style={[styles.tabs, { width: tabsWidth }]}
+          >
             <View style={styles.tabRow}>
               <View
                 pointerEvents="none"
@@ -237,9 +263,13 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   dock: { width: "100%", maxWidth: MAX_DOCK_WIDTH },
-  controls: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
+  controls: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    gap: spacing.sm,
+  },
   tabs: {
-    flex: 1,
     padding: spacing.xs,
   },
   tabRow: { flexDirection: "row" },
@@ -265,15 +295,15 @@ const styles = StyleSheet.create({
   active: { backgroundColor: "rgba(232, 179, 61, 0.18)" },
   label: { ...typography.caption, fontWeight: "600" },
   compose: {
-    width: CONTROL_SIZE + spacing.sm,
-    height: CONTROL_SIZE + spacing.sm,
+    width: COMPOSE_SIZE,
+    height: COMPOSE_SIZE,
     borderRadius: radius.pill,
     alignItems: "center",
     justifyContent: "center",
   },
-  searchPanel: { alignSelf: "flex-end", overflow: "hidden", borderRadius: radius.pill },
+  searchPanel: { alignSelf: "flex-start", overflow: "hidden", borderRadius: radius.pill },
   searchExpanded: { width: "100%", marginBottom: spacing.sm },
-  searchCollapsed: { width: CONTROL_SIZE, height: 0, marginRight: CONTROL_SIZE + spacing.xl },
+  searchCollapsed: { width: CONTROL_SIZE, height: 0 },
   search: {
     flexDirection: "row",
     alignItems: "center",
