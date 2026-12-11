@@ -1597,6 +1597,30 @@ it("reports readiness as a Boolean", () => {
     },
   );
 
+  it("uses toHaveBeenCalledOnce for a single call and keeps toHaveBeenCalledTimes for other counts", () => {
+    const result = lintFixture(
+      "packages/client/src/called-once.test.ts",
+      `import { describe, expect, test, vi } from "vitest";
+
+describe("call counts", () => {
+  test("counts callbacks", () => {
+    const notify = vi.fn<() => void>();
+    expect(notify).toHaveBeenCalledOnce();
+    expect(notify).toHaveBeenCalledTimes(1);
+    expect(notify).toHaveBeenCalledTimes(2);
+  });
+});
+`,
+    );
+
+    expect(result.status).toBe(0);
+    const codes = result.diagnostics.map(({ code }) => code);
+    expect(codes).not.toContain("eslint-plugin-vitest(prefer-called-times)");
+    expect(
+      codes.filter((code) => code === "eslint-plugin-vitest(prefer-called-once)"),
+    ).toHaveLength(1);
+  });
+
   it("rejects focused tests", () => {
     const result = lintFixture(
       "focused.test.ts",
