@@ -67,11 +67,11 @@ export const profiles = {
 };
 
 export function spotlightCube(prefix, items) {
-  const panel = ({ id, name, target }) => {
+  const panel = ({ id, name, target, status }) => {
     const { description, feature, integration, url } = profiles[id];
     return `<article class="cube-profile"><header><img src="${prefix}assets/harnesses/${id}.svg" alt="" width="44" height="44"><h3>${name}</h3></header>
       <p>${description}</p><dl><div><dt>Typical use</dt><dd>${feature}</dd></div><div><dt>Integration</dt><dd>${integration}</dd></div></dl>
-      <div class="profile-actions"><a href="${target}" ${target === "#apps" ? 'data-chapter-link="Orchestration"' : ""}>${target === "#apps" ? "Open Atlas demo" : "Set up in Supaplane"} →</a><a href="${url}">${id === "more" ? "Read about ACP" : `Explore ${name}`} ↗</a></div></article>`;
+      <div class="profile-actions"><a href="${target}">${status === "Atlas demo" ? "Open Atlas demo" : "Set up in Supaplane"} →</a><a href="${url}">${id === "more" ? "Read about ACP" : `Explore ${name}`} ↗</a></div></article>`;
   };
   const rotations = ["0deg", "90deg", "180deg", "270deg"];
   // Every quarter turn brings a different arrangement of the provider tiles into reach.

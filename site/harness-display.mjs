@@ -1,3 +1,4 @@
+import { chapterAnchors } from "./apps.mjs";
 import { spotlightCube } from "./harness-profiles.mjs";
 import { builtInHarnesses } from "./assets/harnesses.js";
 import { linkTo } from "./layout.mjs";
@@ -18,7 +19,12 @@ function catalog(prefix) {
       status: "Setup guide",
       target: `${linkTo(prefix, "harnesses")}#${id}`,
     })),
-    ...demos.map(([id, name]) => ({ id, name, status: "Atlas demo", target: "#apps" })),
+    ...demos.map(([id, name]) => ({
+      id,
+      name,
+      status: "Atlas demo",
+      target: `#${chapterAnchors.Orchestration}`,
+    })),
   ];
 }
 
@@ -27,7 +33,7 @@ function mark(prefix, item) {
 }
 
 function itemLink(prefix, item, { index, minimal }) {
-  return `<a class="h-item" href="${item.target}" ${item.target === "#apps" ? 'data-chapter-link="Orchestration"' : ""} style="--slot:${index}" aria-label="${item.name}, ${item.status}"><span class="h-mark">${mark(prefix, item)}</span><span class="h-label"><strong>${item.name}</strong>${minimal ? "" : `<small>${item.status}</small>`}</span></a>`;
+  return `<a class="h-item" href="${item.target}" style="--slot:${index}" aria-label="${item.name}, ${item.status}"><span class="h-mark">${mark(prefix, item)}</span><span class="h-label"><strong>${item.name}</strong>${minimal ? "" : `<small>${item.status}</small>`}</span></a>`;
 }
 
 export function harnessDisplay(prefix, variant) {

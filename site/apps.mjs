@@ -59,15 +59,26 @@ function captureSrc(prefix, file) {
   return `${prefix}assets/apps/${file}.webp`;
 }
 
+// Fragment targets sit at the top of the desktop demo so native navigation also scrolls it into view.
+export const chapterAnchors = {
+  Orchestration: "atlas-orchestration",
+  Import: "atlas-import",
+  "Code review": "atlas-code-review",
+  "Pull requests": "atlas-pull-requests",
+};
+
 export function desktopDemo(prefix) {
   return `<section class="desktop-demo" id="apps" aria-labelledby="apps-title">
+    ${Object.entries(chapterAnchors)
+      .map(([name, id]) => `<div id="${id}" data-atlas-chapter="${name}"></div>`)
+      .join("")}
     <div class="demo-toolbar"><h2 id="apps-title">Try the desktop app</h2></div>
     <div class="desktop-capture">
       <span class="greeter" aria-hidden="true"><img src="${prefix}assets/classic-wave.png" alt=""></span>
       <a class="desktop-still" href="${linkTo(prefix, "desktop")}"><img src="${captureSrc(prefix, "desktop-dark")}" width="2688" height="1676" alt="Explore the desktop app, showing a file read in the Atlas workspace"></a>
       <iframe class="live-workbench" title="Interactive Supaplane desktop app with sample data" src="${prefix}workbench/index.html"></iframe>
     </div>
-    <p class="desk-caption">Watch the cursor or take over with a click. <a id="session-import" href="#apps" data-chapter-link="Import">Try importing a session</a> from a harness or another workbench. The desktop tour uses sample agents, hosts, checks and plugin output. In <strong>Atlas</strong>, expand <strong>Edit src/route-label.js</strong> to inspect the proposed change. Then <a href="#iphone">request a revision from the iPhone below</a>.</p>
+    <p class="desk-caption">Watch the cursor or take over with a click. <a id="session-import" href="#${chapterAnchors.Import}">Try importing a session</a> from a harness or another workbench. The desktop tour uses sample agents, hosts, checks and plugin output. In <strong>Atlas</strong>, expand <strong>Edit src/route-label.js</strong> to inspect the proposed change. Then <a href="#iphone">request a revision from the iPhone below</a>.</p>
   </section>`;
 }
 

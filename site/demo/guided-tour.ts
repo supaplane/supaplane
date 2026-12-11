@@ -183,6 +183,33 @@ export function mountGuidedTour(play: HTMLButtonElement): () => void {
       tour.start(openingTab());
     }
   }
+  function selectLinkedChapter(focus: boolean): void {
+    if (!outer) return;
+    const target = outer.getElementById(outer.location.hash.slice(1));
+    const chapter = target?.dataset.atlasChapter;
+    if (!chapter) return;
+    const panel = [...document.querySelectorAll<HTMLElement>("[data-chapter]")].find(
+      (candidate) => candidate.dataset.chapter === chapter,
+    );
+    const tab = document.getElementById(panel?.getAttribute("aria-labelledby") ?? "");
+    if (!tab) return;
+    automatic = false;
+    tour.stop();
+    tab.click();
+    if (focus) tab.focus({ preventScroll: true });
+  }
+  selectLinkedChapter(false);
+  outer?.defaultView?.addEventListener("hashchange", () => selectLinkedChapter(true), options);
+  // Following the current fragment again does not fire hashchange.
+  outer?.addEventListener(
+    "click",
+    (event) => {
+      if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+      const link = (event.target as Element | null)?.closest?.("a");
+      if (link?.getAttribute("href") === outer.location.hash) selectLinkedChapter(true);
+    },
+    options,
+  );
   const Observer = outer?.defaultView?.IntersectionObserver ?? IntersectionObserver;
   const observer = new Observer(
     ([entry]) => {
@@ -195,9 +222,6 @@ export function mountGuidedTour(play: HTMLButtonElement): () => void {
   for (const name of ["pointerdown", "keydown", "wheel", "input"]) {
     document.addEventListener(name, takeover, options);
     outer?.getElementById("iphone-app")?.addEventListener(name, takeover, options);
-  }
-  for (const link of outer?.querySelectorAll("[data-chapter-link]") ?? []) {
-    link.addEventListener("click", takeover, options);
   }
   play.addEventListener(
     "click",

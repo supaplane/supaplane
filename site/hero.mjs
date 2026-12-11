@@ -1,3 +1,4 @@
+import { chapterAnchors } from "./apps.mjs";
 import { builtInHarnesses } from "./assets/harnesses.js";
 import { harnessDisplay } from "./harness-display.mjs";
 import { linkTo, workbenchLayouts } from "./layout.mjs";
@@ -32,7 +33,7 @@ function sessionIndex() {
   return `<div class="session-index"><p>Atlas <span>/</span> Sample workspace</p><ul>${rows
     .map(
       ([chapter, task, detail]) =>
-        `<li><a href="#apps" data-chapter-link="${chapter}"><span>${task}</span><small>${detail}</small><b aria-hidden="true">↗</b></a></li>`,
+        `<li><a href="#${chapterAnchors[chapter]}"><span>${task}</span><small>${detail}</small><b aria-hidden="true">↗</b></a></li>`,
     )
     .join("")}</ul></div>`;
 }
