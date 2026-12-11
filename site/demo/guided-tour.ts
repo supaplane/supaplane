@@ -50,13 +50,31 @@ function openingTab(): HTMLElement | undefined {
   }
 }
 
+const cursorArtwork: Record<string, string> = {
+  macos:
+    '<path d="M2 2l1 20 5-5 4 9 4-2-4-9 7-1Z" fill="#141414" stroke="#fff" stroke-width="1.5" stroke-linejoin="round"/>',
+  windows:
+    '<path d="M2 2v22l5-6 4 9 4-2-4-9h8Z" fill="#fff" stroke="#161616" stroke-width="1.25" stroke-linejoin="round"/>',
+  linux:
+    '<path d="M2 2l2 20 5-5 5 9 4-2-5-9 8-1Z" fill="#faf8ef" stroke="#242424" stroke-width="1.8" stroke-linejoin="round"/>',
+  touch:
+    '<circle cx="12" cy="12" r="10" fill="#171717" fill-opacity=".26" stroke="#171717" stroke-width="3"/><circle cx="12" cy="12" r="10" fill="none" stroke="#fff" stroke-width="1.5"/>',
+};
+
+function updatePointer(cursor: HTMLElement): void {
+  const shape = matchMedia("(pointer: coarse)").matches
+    ? "touch"
+    : (document.documentElement.dataset.windowPlatform ?? "linux");
+  if (cursor.dataset.shape === shape) return;
+  cursor.dataset.shape = shape;
+  cursor.innerHTML = `<svg viewBox="0 0 24 30" width="24" height="30">${cursorArtwork[shape]}</svg>`;
+}
+
 function createPointer(): HTMLSpanElement {
   const cursor = document.createElement("span");
   cursor.className = "guide-pointer";
   cursor.hidden = true;
   cursor.setAttribute("aria-hidden", "true");
-  cursor.innerHTML =
-    '<svg viewBox="0 0 24 30" width="24" height="30"><path d="M2 2 21 17l-9 1-4 9z" fill="#faf8ef" stroke="#181714" stroke-width="1.8" stroke-linejoin="round"/></svg>';
   document.body.append(cursor);
   return cursor;
 }
@@ -82,6 +100,7 @@ function pointAt(cursor: HTMLElement, target: HTMLElement): void {
     }
   }
   revealTourTab(target);
+  updatePointer(cursor);
   const box = target.getBoundingClientRect();
   cursor.hidden = false;
   cursor.classList.remove("guide-click");
@@ -117,6 +136,7 @@ function playback(cursor: HTMLElement): Playback {
       }
       pointAt(cursor, next);
       timer = window.setTimeout(() => {
+        cursor.classList.add("guide-click");
         next.click();
         timer = window.setTimeout(() => visit(next, 0), readingTime);
       }, travelTime);

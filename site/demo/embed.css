@@ -396,8 +396,8 @@ body {
 }
 .guide-pointer {
   position: fixed;
-  left: 0;
-  top: 0;
+  left: -2px;
+  top: -2px;
   width: 24px;
   height: 30px;
   pointer-events: none;
@@ -405,11 +405,19 @@ body {
   filter: drop-shadow(0 2px 3px #0008);
   transition: transform 780ms cubic-bezier(0.36, 0.02, 0.22, 1);
 }
+.guide-pointer[data-shape="touch"] {
+  left: -12px;
+  top: -12px;
+}
 .guide-pointer[hidden] {
   display: none;
 }
 .guide-pointer svg {
   display: block;
+  transform-origin: 2px 2px;
+}
+.guide-pointer[data-shape="touch"] svg {
+  transform-origin: 12px 12px;
 }
 .guide-click svg {
   animation: guide-tap 260ms ease-out;

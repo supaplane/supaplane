@@ -29,6 +29,7 @@ const devices = [
   },
 ] as const;
 const stepMs = 3200;
+const tapLeadMs = 360;
 const minimumVisibility = 0.35;
 const stepsPerDevice = 3;
 
@@ -98,8 +99,25 @@ function renderHandset({
   );
 }
 
+function showTap(stage: HTMLElement, tap: HTMLElement, selector: string): void {
+  const target = stage.querySelector<HTMLElement>(selector);
+  if (!target) return;
+  const scrollport = target.closest<HTMLElement>(".phone-list, .phone-messages");
+  if (!scrollport) return;
+  const viewport = scrollport.getBoundingClientRect();
+  const box = target.getBoundingClientRect();
+  if (box.bottom > viewport.bottom) scrollport.scrollTop += box.bottom - viewport.bottom;
+  const position = target.getBoundingClientRect();
+  const bounds = stage.getBoundingClientRect();
+  const left = position.left + position.width / 2 - bounds.left;
+  const top = position.top + position.height / 2 - bounds.top;
+  tap.style.translate = `${left}px ${top}px`;
+  tap.hidden = false;
+}
+
 export function PhoneGallery({ captures }: { captures: string }): ReactElement {
   const stage = useRef<HTMLDivElement>(null);
+  const tap = useRef<HTMLSpanElement>(null);
   const [step, setStep] = useState(openingStep);
   const [handsOn, setHandsOn] = useState(false);
   const [manualId, setManualId] = useState<string | null | undefined>();
@@ -113,18 +131,31 @@ export function PhoneGallery({ captures }: { captures: string }): ReactElement {
   useEffect(() => {
     const element = stage.current;
     const host = element?.ownerDocument.defaultView;
-    if (!element || !host || handsOn) return;
+    const marker = tap.current;
+    if (!element || !host || !marker || handsOn) return;
     const motion = host.matchMedia("(prefers-reduced-motion: reduce)");
     let timer: number | undefined;
+    let tapTimer: number | undefined;
     let visible = false;
+    const owner = element.ownerDocument;
+    function clearTimers(): void {
+      host?.clearTimeout(timer);
+      host?.clearTimeout(tapTimer);
+      if (marker) marker.hidden = true;
+    }
     function sync(): void {
-      host?.clearInterval(timer);
-      if (visible && !motion.matches && !element?.ownerDocument.hidden) {
-        timer = host?.setInterval(
-          () => setStep((previous) => (previous + 1) % (devices.length * stepsPerDevice)),
-          stepMs,
-        );
+      clearTimers();
+      if (!visible || motion.matches || owner.hidden) return;
+      const target = phase === 0 ? `[data-session="${device.session}"]` : ".phone-messages summary";
+      if (phase < stepsPerDevice - 1) {
+        tapTimer = host?.setTimeout(() => {
+          if (element && marker) showTap(element, marker, target);
+        }, stepMs - tapLeadMs);
       }
+      timer = host?.setTimeout(
+        () => setStep((previous) => (previous + 1) % (devices.length * stepsPerDevice)),
+        stepMs,
+      );
     }
     const observer = new host.IntersectionObserver(
       ([entry]) => {
@@ -137,12 +168,12 @@ export function PhoneGallery({ captures }: { captures: string }): ReactElement {
     motion.addEventListener("change", sync);
     element.ownerDocument.addEventListener("visibilitychange", sync);
     return (): void => {
-      host.clearInterval(timer);
+      clearTimers();
       motion.removeEventListener("change", sync);
       element.ownerDocument.removeEventListener("visibilitychange", sync);
       observer.disconnect();
     };
-  }, [handsOn]);
+  }, [device.session, handsOn, phase]);
 
   function neighbour(offset: number): ReactElement {
     const other = devices[(index + offset + devices.length) % devices.length] ?? devices[0];
@@ -196,6 +227,7 @@ export function PhoneGallery({ captures }: { captures: string }): ReactElement {
         {neighbour(-1)}
         {neighbour(1)}
         {renderHandset({ device, selectedId, onSelect: setManualId, phase, touring: !handsOn })}
+        <span ref={tap} className="phone-tap" aria-hidden="true" hidden />
       </div>
       {caption}
     </>
