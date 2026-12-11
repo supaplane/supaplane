@@ -65,7 +65,7 @@ bun run build</code></pre>
             <p>For iOS development, use a Mac with Xcode and an installed iOS simulator. The repository’s mobile build checks the app, and its iOS script invokes Expo’s local native build:</p>
             <pre><code>bun run build:app
 bun run --cwd packages/app ios</code></pre>
-            <p>The mobile app needs a daemon endpoint reachable from the device. On a physical phone, loopback points to the phone itself. See the <a href="${linkTo(prefix, "desktop")}">desktop</a> and <a href="${linkTo(prefix, "ios")}">iPhone development captures</a>.</p>`,
+            <p>The mobile app needs a daemon endpoint reachable from the device. On a physical phone, loopback points to the phone itself.</p>`,
           ],
           [
             "next",

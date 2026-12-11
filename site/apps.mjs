@@ -88,7 +88,6 @@ export function phoneTour(prefix) {
         <p>Your computer keeps the worktree and runs the agent. Open the session on your phone to read what happened and send the next instruction.</p>
         <div class="pocket-task"><h3>Review the route label</h3>
           <p>Open <strong>Review route labels</strong> on the phone. Send a follow-up asking to keep the airport code, then <a href="#apps">inspect the revised diff on desktop</a>.</p></div>
-        <a class="native-link" href="${linkTo(prefix, "ios")}">See the native iPhone build <span aria-hidden="true">↗</span></a>
       </div>
       <figure class="phone-figure" id="iphone-app" data-captures="${prefix}assets/apps/">
         <a class="phone-fallback" href="${linkTo(prefix, "iosSessions")}"><img width="${ios.width}" height="${ios.height}" src="${captureSrc(prefix, "ios-sessions")}" loading="lazy" alt="Explore the session list captured from the native iPhone app"></a>

@@ -35,7 +35,7 @@ The centre phone cycles through iPhone, Android, Duo and Samsung-style device la
 
 The galleries use local, lossless WebP copies of application screenshots. The two desktop views were captured from the unchanged macOS Electron window at source commit `ee9c9193e45f217e8dddaff6a7841bd269c5560f`, at 1344 × 838 points on a 2× display. A temporary loopback Supaplane daemon served the renderer and a deterministic offline provider supplied the Atlas route-list example. The light capture uses the app’s own theme control.
 
-The three iPhone views come from the mobile team’s native iOS build 4 simulator review, using the original `mobile-build-4-connect.png`, `mobile-build-4-sessions.png` and `mobile-build-4-conversation.png`. They depict sample data in a separate development build. The homepage links to the native build for comparison. Each gallery page links to its full-resolution capture and remains readable without JavaScript.
+The three iPhone views come from the mobile team’s native iOS build 4 simulator review, using the original `mobile-build-4-connect.png`, `mobile-build-4-sessions.png` and `mobile-build-4-conversation.png`. They depict sample data in a separate development build. Each gallery page links to its full-resolution capture and remains readable without JavaScript.
 
 ## GitHub Pages
 

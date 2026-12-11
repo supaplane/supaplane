@@ -105,8 +105,8 @@ function footer(prefix, id) {
       "Product",
       [
         ["home", "Overview"],
-        ["desktop", "Desktop app"],
-        ["ios", "Mobile app"],
+        ["home", "Desktop app", "#apps"],
+        ["home", "Mobile app", "#iphone"],
         ["downloads", "Downloads"],
         ["pricing", "Pricing"],
       ],
@@ -121,9 +121,14 @@ function footer(prefix, id) {
       ],
     ],
   ];
+  const renderLink = ([key, name, fragment = ""]) => {
+    const page = key.startsWith("https:") ? key : linkTo(prefix, key);
+    const target = fragment && key === id ? fragment : `${page}${fragment}`;
+    return `<li><a href="${target}"${fragment ? "" : currentPage(id, key)}>${name}</a></li>`;
+  };
   return `<footer class="site-footer"><div class="frame footer-inner">
     <div class="footer-map"><div class="footer-brand">${brandLink(prefix)}<p>Work across agent sessions, review their changes and pick up the same thread on your phone.</p></div>
-    ${groups.map(([group, entries]) => `<nav aria-label="Footer ${group}"><h2>${group}</h2><ul>${entries.map(([key, name]) => `<li><a href="${key.startsWith("https:") ? key : linkTo(prefix, key)}"${currentPage(id, key)}>${name}</a></li>`).join("")}</ul></nav>`).join("")}</div>
+    ${groups.map(([group, entries]) => `<nav aria-label="Footer ${group}"><h2>${group}</h2><ul>${entries.map(renderLink).join("")}</ul></nav>`).join("")}</div>
     <div class="footer-base"><a href="${repository}/blob/main/LICENSE">Open source · Apache 2.0</a></div>
     </div></footer>`;
 }
