@@ -153,6 +153,9 @@
 .h-carousel .h-sequence[aria-hidden] {
   display: none;
 }
+.h-carousel[data-playing="true"]:not(:has(.h-track :focus-visible)) .h-window {
+  mask-image: linear-gradient(to right, transparent, black 20%, black 80%, transparent);
+}
 .h-carousel[data-playing="true"]:not(:has(.h-track :focus-visible)) .h-track {
   width: max-content;
   animation: h-marquee 38s linear infinite paused;
