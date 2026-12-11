@@ -1,33 +1,41 @@
 // Resolve each cue against the rendered app after the previous interaction.
-type Cue = readonly [selector: string, click?: boolean];
+type Cue = readonly [selector: string, action?: "point" | "click" | "once", skipAfter?: string];
+const assignment = '[data-guide="assign"]';
+const buildHost = '[data-guide="build-host"]';
+const sendPatch = '[data-guide="send-patch"]';
+const sendPreview = '[data-guide="send-preview"]';
 const scenes: Record<string, readonly Cue[]> = {
   Orchestration: [
-    ['[data-guide="compose"]', true],
-    ['select[aria-label="Implementation"]'],
-    ['[data-guide="assign"]', true],
-    ['[data-guide="thread"]:last-child', true],
+    ['[data-guide="compose"]', "click", assignment],
+    ['select[aria-label="Implementation"]', "point", assignment],
+    [assignment, "once"],
+    ['[data-guide="thread"]:last-child', "click"],
     [".conversation-pane .transcript-row:last-child"],
   ],
-  Import: [['[data-guide="import-copy"]', true], [".conversation-pane .transcript-row:last-child"]],
+  Import: [
+    ['[data-guide="import-copy"]', "click"],
+    [".conversation-pane .transcript-row:last-child"],
+  ],
   Subagents: [
-    ['[data-guide="compose"]', true],
-    ['[data-guide="assign"]', true],
+    ['[data-guide="compose"]', "click", assignment],
+    [assignment, "once"],
+    ['[data-guide="thread"]:last-child', "click"],
     [".session-row.selected"],
   ],
-  Remote: [['[data-guide="hosts"]', true], ['[data-guide="build-host"]', true], [".host-readout"]],
+  Remote: [['[data-guide="hosts"]', "click", buildHost], [buildHost, "once"], [".host-readout"]],
   "Code review": [
-    ['[aria-label="Select line 2"]', true],
-    ['[aria-label="Select line 4"]', true],
-    ['[data-guide="example-patch"]', true],
-    ['[data-guide="send-patch"]', true],
+    ['[aria-label="Select line 2"]', "click", sendPatch],
+    ['[aria-label="Select line 4"]', "click", sendPatch],
+    ['[data-guide="example-patch"]', "click", sendPatch],
+    [sendPatch, "once"],
   ],
   "Web preview": [
-    ['[data-guide="preview-label"]', true],
+    ['[data-guide="preview-label"]', "click", sendPreview],
     [".mini-browser h3"],
-    ['[data-guide="send-preview"]', true],
+    [sendPreview, "once"],
   ],
-  "Pull requests": [['[data-guide="checks"]', true], [".check-list strong"]],
-  Plugins: [['[data-guide="audit"]', true], ['[role="status"]']],
+  "Pull requests": [['[data-guide="checks"]', "once"], [".check-list strong"]],
+  Plugins: [['[data-guide="audit"]', "once"], ['[role="status"]']],
 };
 const readingTime = 1550;
 const travelTime = 820;
@@ -115,7 +123,7 @@ interface Playback {
 function playback(cursor: HTMLElement): Playback {
   let timer = 0;
   let playing = false;
-  const demonstrated = new Set<string>();
+  const completed = new Set<string>();
   function stop(): void {
     clearTimeout(timer);
     playing = false;
@@ -129,7 +137,6 @@ function playback(cursor: HTMLElement): Playback {
       : scenes[panel?.dataset.chapter ?? ""]?.[index];
     if (!cue) {
       const next = tab.nextElementSibling ?? tab.parentElement?.firstElementChild;
-      demonstrated.add(tab.id);
       if (!(next instanceof HTMLButtonElement)) {
         stop();
         return;
@@ -142,19 +149,21 @@ function playback(cursor: HTMLElement): Playback {
       }, travelTime);
       return;
     }
-    const target =
-      panel?.querySelector<HTMLElement>(cue[0]) ?? document.querySelector<HTMLElement>(cue[0]);
+    const [selector, action = "point", skipAfter] = cue;
+    const key = `${tab.id}:${selector}`;
+    const skip = completed.has(key) || (skipAfter && completed.has(`${tab.id}:${skipAfter}`));
+    const target = skip
+      ? null
+      : (panel?.querySelector<HTMLElement>(selector) ??
+        document.querySelector<HTMLElement>(selector));
     if (!target?.getClientRects().length) {
       timer = window.setTimeout(() => visit(tab, index + 1), 0);
       return;
     }
     pointAt(cursor, target);
     timer = window.setTimeout(() => {
-      if (
-        cue[1] &&
-        !demonstrated.has(tab.id) &&
-        !target.matches('[disabled], .line-picker [aria-pressed="true"]')
-      ) {
+      if (action !== "point" && !target.matches('[disabled], .line-picker [aria-pressed="true"]')) {
+        if (action === "once") completed.add(key);
         cursor.classList.add("guide-click");
         target.click();
       }
