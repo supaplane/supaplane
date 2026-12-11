@@ -114,7 +114,7 @@ describe("WsDriver incoming envelopes", () => {
   ])("rejects %s and accepts a subsequent valid frame", (_name, data) => {
     socket.receive(data);
 
-    expect(onError).toHaveBeenCalledTimes(1);
+    expect(onError).toHaveBeenCalledOnce();
     expect(onError.mock.calls[0]?.[0]).toBeInstanceOf(Error);
     expect(onError.mock.calls[0]?.[0]).toMatchObject({
       code: "bad_request",
@@ -148,7 +148,7 @@ describe("WsDriver incoming envelopes", () => {
       JSON.stringify({ type: "error", code: "unauthorized", message: "Unauthorized" }),
     );
 
-    expect(onError).toHaveBeenCalledTimes(1);
+    expect(onError).toHaveBeenCalledOnce();
     expect(onError.mock.calls[0]?.[0]).toBeInstanceOf(SupaplaneError);
     expect(onError.mock.calls[0]?.[0]).toMatchObject({
       code: "unauthorized",
@@ -431,7 +431,7 @@ describe("WebSocket handshake retries", () => {
       [{ attempt: 1, delayMs: 100 }],
       [{ attempt: 2, delayMs: 200 }],
     ]);
-    expect(onExhausted).toHaveBeenCalledTimes(1);
+    expect(onExhausted).toHaveBeenCalledOnce();
     expect(scheduled).toEqual([]);
     expect(TestWebSocket.instances).toHaveLength(3);
   });
@@ -479,7 +479,7 @@ describe("WebSocket handshake retries", () => {
       [{ attempt: 1, delayMs: 100 }],
       [{ attempt: 2, delayMs: 200 }],
     ]);
-    expect(onExhausted).toHaveBeenCalledTimes(1);
+    expect(onExhausted).toHaveBeenCalledOnce();
     expect(scheduled).toEqual([]);
   });
 
@@ -517,7 +517,7 @@ describe("WebSocket handshake retries", () => {
           code: rejection.code,
           message: rejection.message,
         });
-        expect(onError).toHaveBeenCalledTimes(1);
+        expect(onError).toHaveBeenCalledOnce();
 
         socket().close(1008, rejection.message);
         expect(scheduled).toEqual([]);
@@ -537,7 +537,7 @@ describe("WebSocket handshake retries", () => {
     socket().receive(JSON.stringify(rejection));
     socket().close();
 
-    expect(onError).toHaveBeenCalledTimes(1);
+    expect(onError).toHaveBeenCalledOnce();
     expect(scheduled.map((task) => task.delayMs)).toEqual([100]);
 
     retry();
