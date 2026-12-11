@@ -150,7 +150,7 @@ function playback(play: HTMLButtonElement, cursor: HTMLElement): Playback {
   return { start, stop, isPlaying: (): boolean => playing };
 }
 
-export function mountGuidedTour(play: HTMLButtonElement): () => void {
+export function mountGuidedTour(play: HTMLButtonElement, openInspector: () => void): () => void {
   const cursor = createPointer();
   const tour = playback(play, cursor);
   const preference = matchMedia("(prefers-reduced-motion: reduce)");
@@ -183,22 +183,23 @@ export function mountGuidedTour(play: HTMLButtonElement): () => void {
       tour.start(openingTab());
     }
   }
-  function selectLinkedChapter(focus: boolean): void {
-    if (!outer) return;
+  function selectLinkedChapter(focus: boolean): boolean {
+    if (!outer) return false;
     const target = outer.getElementById(outer.location.hash.slice(1));
     const chapter = target?.dataset.atlasChapter;
-    if (!chapter) return;
+    if (!chapter) return false;
     const panel = [...document.querySelectorAll<HTMLElement>("[data-chapter]")].find(
       (candidate) => candidate.dataset.chapter === chapter,
     );
     const tab = document.getElementById(panel?.getAttribute("aria-labelledby") ?? "");
-    if (!tab) return;
+    if (!tab) return false;
     automatic = false;
     tour.stop();
     tab.click();
     if (focus) tab.focus({ preventScroll: true });
+    return true;
   }
-  selectLinkedChapter(false);
+  if (!selectLinkedChapter(false)) openInspector();
   outer?.defaultView?.addEventListener("hashchange", () => selectLinkedChapter(true), options);
   // Following the current fragment again does not fire hashchange.
   outer?.addEventListener(

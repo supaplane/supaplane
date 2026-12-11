@@ -32,11 +32,11 @@ export function Experiences(): ReactElement {
   const [active, setActive] = useState(0);
   const tabsRoot = document.getElementById("experience-tabs");
   useEffect(() => {
-    openInspector();
     // Reveal the embed after the renderer has positioned its initial session tab.
     queueMicrotask(() => document.getElementById("root")?.setAttribute("data-demo-ready", ""));
     const transport = document.querySelector<HTMLButtonElement>("#tour-play");
-    if (transport) return mountGuidedTour(transport);
+    if (transport) return mountGuidedTour(transport, openInspector);
+    openInspector();
     return undefined;
   }, []);
   function choose(index: number): void {
