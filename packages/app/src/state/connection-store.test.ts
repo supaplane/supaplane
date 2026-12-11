@@ -308,15 +308,16 @@ describe("connection store", () => {
       ...waitingSession.pendingPermission,
     });
 
-    await vi.waitFor(() => {
-      const state = useConnectionStore.getState();
-      expect(state.status).toBe("connected");
-      expect(state.reconnectAttempt).toBe(0);
-      expect(state.sessions.get(waitingSession.sessionId)?.pendingPermission).toEqual(
-        waitingSession.pendingPermission,
-      );
-      expect(state.events.get(waitingSession.sessionId)).toHaveLength(1);
-    });
+    // Let the mocked snapshot RPCs settle after delivering the live event.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    const state = useConnectionStore.getState();
+    expect(state.status).toBe("connected");
+    expect(state.reconnectAttempt).toBe(0);
+    expect(state.sessions.get(waitingSession.sessionId)?.pendingPermission).toEqual(
+      waitingSession.pendingPermission,
+    );
+    expect(state.events.get(waitingSession.sessionId)).toHaveLength(1);
   });
 
   it("ignores an in-flight reconnect snapshot after forgetting the host", async () => {
