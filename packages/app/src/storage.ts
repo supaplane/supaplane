@@ -4,6 +4,7 @@ const ENDPOINT_KEY = "@supaplane/saved-endpoint";
 const LABEL_KEY = "@supaplane/saved-label";
 const SERVER_ID_KEY = "@supaplane/trusted-server-id";
 const FINGERPRINT_KEY = "@supaplane/trusted-fingerprint";
+const DOCK_ICONS_ONLY_KEY = "@supaplane/dock-icons-only";
 
 export interface SavedConnection {
   endpoint: string;
@@ -13,6 +14,14 @@ export interface SavedConnection {
 export interface TrustedServer {
   serverId: string;
   fingerprint: string;
+}
+
+export async function loadDockIconsOnly(): Promise<boolean> {
+  return (await AsyncStorage.getItem(DOCK_ICONS_ONLY_KEY)) === "true";
+}
+
+export async function saveDockIconsOnly(iconsOnly: boolean): Promise<void> {
+  await AsyncStorage.setItem(DOCK_ICONS_ONLY_KEY, String(iconsOnly));
 }
 
 export async function loadSavedConnection(): Promise<SavedConnection | null> {

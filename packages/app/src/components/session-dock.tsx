@@ -23,6 +23,7 @@ interface Props {
   bottomInset: number;
   canStartChat: boolean;
   largeText: boolean;
+  iconsOnly: boolean;
   onSelect: (destination: DockDestination) => void;
   onSearch: () => void;
   onChangeQuery: (value: string) => void;
@@ -43,6 +44,7 @@ export function SessionDock({
   bottomInset,
   canStartChat,
   largeText,
+  iconsOnly,
   onSelect,
   onSearch,
   onChangeQuery,
@@ -53,6 +55,7 @@ export function SessionDock({
   const glass = useLiquidGlass();
   const { width } = useWindowDimensions();
   const iconSize = largeText ? 24 : DOCK_ICON_SIZE;
+  const tabIconSize = iconsOnly ? Math.max(iconSize, PRIMARY_ICON_SIZE) : iconSize;
   const labelScaleLimit = width < 360 ? 1.35 : 1.65;
   const searchInput = useRef<TextInput>(null);
 
@@ -121,7 +124,8 @@ export function SessionDock({
               <DockItem
                 label="Sessions"
                 icon="message-circle"
-                iconSize={iconSize}
+                iconSize={tabIconSize}
+                iconsOnly={iconsOnly}
                 labelScaleLimit={labelScaleLimit}
                 selected={destination === "sessions"}
                 onPress={() => onSelect("sessions")}
@@ -129,7 +133,8 @@ export function SessionDock({
               <DockItem
                 label="Hosts"
                 icon="monitor"
-                iconSize={iconSize}
+                iconSize={tabIconSize}
+                iconsOnly={iconsOnly}
                 labelScaleLimit={labelScaleLimit}
                 selected={destination === "hosts"}
                 onPress={() => onSelect("hosts")}
@@ -137,7 +142,8 @@ export function SessionDock({
               <DockItem
                 label="Search"
                 icon="search"
-                iconSize={iconSize}
+                iconSize={tabIconSize}
+                iconsOnly={iconsOnly}
                 labelScaleLimit={labelScaleLimit}
                 expanded={searchOpen}
                 onPress={onSearch}
@@ -176,6 +182,7 @@ function DockItem({
   label,
   icon,
   iconSize,
+  iconsOnly,
   labelScaleLimit,
   selected,
   expanded,
@@ -184,6 +191,7 @@ function DockItem({
   label: string;
   icon: React.ComponentProps<typeof Feather>["name"];
   iconSize: number;
+  iconsOnly: boolean;
   labelScaleLimit: number;
   selected?: boolean;
   expanded?: boolean;
@@ -208,13 +216,15 @@ function DockItem({
         size={iconSize}
         color={tint}
       />
-      <Text
-        style={[styles.label, { color: tint }]}
-        numberOfLines={1}
-        maxFontSizeMultiplier={labelScaleLimit}
-      >
-        {label}
-      </Text>
+      {iconsOnly ? null : (
+        <Text
+          style={[styles.label, { color: tint }]}
+          numberOfLines={1}
+          maxFontSizeMultiplier={labelScaleLimit}
+        >
+          {label}
+        </Text>
+      )}
     </Pressable>
   );
 }

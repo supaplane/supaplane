@@ -7,6 +7,7 @@ import {
   Platform,
   ScrollView,
   StyleSheet,
+  Switch,
   Text,
   useWindowDimensions,
   View,
@@ -23,6 +24,7 @@ import { sessionRows, type SessionRow } from "../src/session-search.js";
 import { reconnectsToSavedHost } from "../src/saved-host.js";
 import { navigationTarget } from "../src/startup-route.js";
 import { useConnectionStore } from "../src/state/connection-store.js";
+import { loadDockIconsOnly, saveDockIconsOnly } from "../src/storage.js";
 import { ACCESSIBILITY_FONT_SCALE, colors, spacing, typography } from "../src/theme.js";
 import { useReduceMotion } from "../src/use-reduce-motion.js";
 import { emptyWorkspaceNextStep } from "../src/workspace-list-copy.js";
@@ -47,12 +49,31 @@ export default function SessionsScreen() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [dockHeight, setDockHeight] = useState(56);
+  const [iconsOnly, setIconsOnly] = useState<boolean | null>(null);
+  const [savingDock, setSavingDock] = useState(false);
+  const dockWritePending = useRef(false);
   const [keyboardOpen, setKeyboardOpen] = useState(false);
   const list = useRef<FlatList<SessionRow>>(null);
   const bottomInset = keyboardOpen ? spacing.sm : Math.max(insets.bottom, spacing.lg);
   const listBottom = dockHeight + bottomInset + spacing.lg;
   const listStyle = [styles.fill, largeText && { marginBottom: listBottom }];
   const listPadding = largeText ? spacing.sm : listBottom;
+
+  useEffect(() => {
+    let active = true;
+    const readDock = async (): Promise<void> => {
+      try {
+        const savedIconsOnly = await loadDockIconsOnly();
+        if (active) setIconsOnly(savedIconsOnly);
+      } catch {
+        if (active) setIconsOnly(false);
+      }
+    };
+    void readDock();
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     const show = Keyboard.addListener(
@@ -117,6 +138,21 @@ export default function SessionsScreen() {
       { text: "Cancel", style: "cancel" },
       { text: "Forget host", style: "destructive", onPress: () => void forget() },
     ]);
+  };
+  const updateDock = async (value: boolean): Promise<void> => {
+    if (dockWritePending.current || iconsOnly === null || value === iconsOnly) return;
+    dockWritePending.current = true;
+    setSavingDock(true);
+    try {
+      await saveDockIconsOnly(value);
+      morphLayout(reduceMotion);
+      setIconsOnly(value);
+    } catch {
+      Alert.alert("Could not save dock appearance", "Try changing the setting again.");
+    } finally {
+      dockWritePending.current = false;
+      setSavingDock(false);
+    }
   };
 
   return (
@@ -187,37 +223,63 @@ export default function SessionsScreen() {
                   variant="secondary"
                 />
               )}
+              <View style={styles.card}>
+                <Text accessibilityRole="header" style={styles.hostTitle}>
+                  Dock
+                </Text>
+                <View style={styles.preferenceRow}>
+                  <Text
+                    accessibilityElementsHidden
+                    importantForAccessibility="no"
+                    style={styles.preferenceLabel}
+                  >
+                    Icons only
+                  </Text>
+                  <Switch
+                    accessibilityLabel="Icons only"
+                    accessibilityHint="Hides visible labels on the dock"
+                    disabled={iconsOnly === null || savingDock}
+                    hitSlop={spacing.sm}
+                    onValueChange={(value) => void updateDock(value)}
+                    trackColor={{ true: colors.accent }}
+                    value={iconsOnly === true}
+                  />
+                </View>
+              </View>
             </ScrollView>
           )}
-          <SessionDock
-            destination={destination}
-            searchOpen={searchOpen}
-            query={query}
-            bottomInset={bottomInset}
-            canStartChat={canStartChat}
-            largeText={largeText}
-            onSelect={(next) => {
-              if (!searchOpen && next !== destination) morphLayout(reduceMotion);
-              closeSearch();
-              setDestination(next);
-            }}
-            onSearch={() => {
-              if (searchOpen) {
+          {iconsOnly === null ? null : (
+            <SessionDock
+              destination={destination}
+              searchOpen={searchOpen}
+              query={query}
+              bottomInset={bottomInset}
+              canStartChat={canStartChat}
+              largeText={largeText}
+              iconsOnly={iconsOnly}
+              onSelect={(next) => {
+                if (!searchOpen && next !== destination) morphLayout(reduceMotion);
                 closeSearch();
-                return;
-              }
-              morphLayout(reduceMotion);
-              setDestination("sessions");
-              setSearchOpen(true);
-            }}
-            onChangeQuery={(text) => {
-              list.current?.scrollToOffset({ offset: 0, animated: false });
-              setQuery(text);
-            }}
-            onCloseSearch={closeSearch}
-            onNewChat={openNewChat}
-            onLayout={({ nativeEvent }) => setDockHeight(nativeEvent.layout.height)}
-          />
+                setDestination(next);
+              }}
+              onSearch={() => {
+                if (searchOpen) {
+                  closeSearch();
+                  return;
+                }
+                morphLayout(reduceMotion);
+                setDestination("sessions");
+                setSearchOpen(true);
+              }}
+              onChangeQuery={(text) => {
+                list.current?.scrollToOffset({ offset: 0, animated: false });
+                setQuery(text);
+              }}
+              onCloseSearch={closeSearch}
+              onNewChat={openNewChat}
+              onLayout={({ nativeEvent }) => setDockHeight(nativeEvent.layout.height)}
+            />
+          )}
         </View>
       </KeyboardAvoidingView>
     </SafeAreaView>
@@ -240,6 +302,14 @@ const styles = StyleSheet.create({
   empty: { textAlign: "center" },
   hostTitle: { ...typography.title, fontSize: 17 },
   hostAction: { marginTop: spacing.sm, alignSelf: "flex-start" },
+  preferenceRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: spacing.md,
+    minHeight: 44,
+  },
+  preferenceLabel: { ...typography.body, flexShrink: 1 },
   card: {
     backgroundColor: colors.surface,
     borderRadius: spacing.xl,
