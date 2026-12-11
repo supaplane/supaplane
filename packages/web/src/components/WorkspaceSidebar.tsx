@@ -1,6 +1,5 @@
 import { useState } from "react";
 import type { SessionState, WorkspaceState } from "@echohello/protocol";
-import plane from "../assets/fold/5e3ef.png";
 import { workspaceLabel } from "../state/workbench.js";
 import { FoldIcon } from "./fold-icon.js";
 
@@ -34,7 +33,7 @@ export function WorkspaceSidebar({
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const groups = new Map<string, WorkspaceState[]>();
   for (const workspace of workspaces) {
-    const name = workspace.repoName ?? workspaceLabel(workspace);
+    const name = workspace.repoName ?? "Local folders";
     groups.set(name, [...(groups.get(name) ?? []), workspace]);
   }
   return (
@@ -49,9 +48,10 @@ export function WorkspaceSidebar({
         Home
       </button>
       <div className="workspace-groups">
+        <h2 className="sidebar-heading">Workspaces</h2>
         {workspaces.length === 0 && (
           <p className="sidebar-empty">
-            {connected ? "No workspaces yet" : "Waiting for your daemon"}
+            {connected ? "Your workspaces will appear here." : "Waiting for the daemon"}
           </p>
         )}
         {[...groups.entries()].map(([name, entries]) => (
@@ -78,6 +78,8 @@ export function WorkspaceSidebar({
                   const workspaceSessions = sessions.filter(
                     (session) => session.workspaceId === workspace.workspaceId,
                   );
+                  const title = workspace.summary ?? workspace.branch ?? workspaceLabel(workspace);
+                  const showBranch = workspace.branch && title !== workspace.branch;
                   return (
                     <div key={workspace.workspaceId}>
                       <button
@@ -89,16 +91,14 @@ export function WorkspaceSidebar({
                           selectedWorkspaceId === workspace.workspaceId ? "location" : undefined
                         }
                       >
-                        <span className="plane-frame">
-                          <img src={plane} alt="" width="20" height="16" />
-                        </span>
+                        <FoldIcon name={workspace.branch ? "branch" : "work"} />
                         <span className="workspace-copy">
-                          <span className="workspace-title">
-                            {workspace.summary ?? workspace.branch ?? workspaceLabel(workspace)}
-                          </span>
+                          <span className="workspace-title">{title}</span>
                           <span className="workspace-meta">
-                            {workspace.branch ?? "Local directory"}
-                            <span>·</span>
+                            {showBranch && (
+                              <span className="sidebar-branch">{workspace.branch}</span>
+                            )}
+                            {showBranch && <span aria-hidden="true">·</span>}
                             {workspaceSessions.length}{" "}
                             {workspaceSessions.length === 1 ? "session" : "sessions"}
                           </span>
@@ -118,7 +118,15 @@ export function WorkspaceSidebar({
                           >
                             <span className={`status-dot tone-${session.status}`} />
                             <span>{session.title ?? session.providerId}</span>
-                            <small>{session.status}</small>
+                            <small
+                              className={
+                                session.status === "idle" || session.status === "done"
+                                  ? "sr-only"
+                                  : undefined
+                              }
+                            >
+                              {session.status}
+                            </small>
                           </button>
                         ))}
                     </div>

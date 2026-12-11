@@ -1,5 +1,4 @@
 import type { HelloAckMessage, SessionState, WorkspaceState } from "@echohello/protocol";
-import { FoldIcon } from "./fold-icon.js";
 
 export function InspectionPane({
   workspace,
@@ -14,29 +13,11 @@ export function InspectionPane({
 }) {
   return (
     <aside className="inspection-pane" aria-label="Workspace inspection">
-      <div className="inspection-summary">
-        <span className={`status-dot tone-${session?.status ?? "idle"}`} />
-        <span>{session ? session.status : "No active session"}</span>
-        <button
-          type="button"
-          disabled
-          title="Merge is not implemented by this daemon"
-          className="planned-merge"
-        >
-          Merge
-        </button>
-      </div>
-      <div className="inspection-tabs">
-        <span className="active-tab">Session</span>
-        <button type="button" disabled title="Git changes are not available from this daemon">
-          Changes
-        </button>
-        <button type="button" disabled title="File browsing is not available from this daemon">
-          All files
-        </button>
-      </div>
+      <header className="inspection-header">
+        <h2>Inspector</h2>
+      </header>
       <div className="inspection-details">
-        <h2>Workspace</h2>
+        <h3>Workspace</h3>
         {workspace ? (
           <dl>
             <dt>Directory</dt>
@@ -51,8 +32,10 @@ export function InspectionPane({
         )}
         {session && (
           <>
-            <h2>Agent session</h2>
+            <h3>Session</h3>
             <dl>
+              <dt>Status</dt>
+              <dd>{session.status}</dd>
               <dt>Provider</dt>
               <dd>{session.providerId}</dd>
               <dt>Model</dt>
@@ -64,24 +47,13 @@ export function InspectionPane({
             </dl>
           </>
         )}
-        <div className="planned-note">
-          <FoldIcon name="changes" />
-          <p>
-            Git review and merge are planned. This daemon does not report changed files or merge
-            readiness.
-          </p>
-        </div>
       </div>
       <div className="inspection-daemon">
-        <div className="inspection-tabs">
-          <span>Run</span>
-          <span className="active-tab">Daemon</span>
-        </div>
+        <h3>Daemon</h3>
         <div className="daemon-facts">
-          <span className={`status-dot ${connected ? "tone-idle" : "tone-paused"}`} />
+          <span className={`status-dot ${connected ? "tone-connected" : "tone-paused"}`} />
           <span>{connected ? "Connected" : "Offline"}</span>
           <p className="mono">{hello?.serverId ?? "Waiting for handshake"}</p>
-          <p className="muted">Terminal access is not available in this renderer.</p>
         </div>
       </div>
     </aside>
