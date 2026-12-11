@@ -93,7 +93,7 @@
         "packages/server/**",
         "packages/cli/**",
         "packages/desktop/src/main.ts",
-        "packages/desktop-gpui/**",
+        "packages/desktop-native/**",
         "scripts/**",
         "packages/cast/vite.config.ts",
         "packages/web/vite.config.ts",

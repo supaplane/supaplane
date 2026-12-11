@@ -31,7 +31,7 @@
       // Static HTML, the renderer build alias and the Rust desktop binary load these directly.
       "entry": [
         "docs/mascots/landing/pages/fleet.js",
-        "packages/desktop-gpui/bridge.ts",
+        "packages/desktop-native/bridge.ts",
         "site/assets/home.js",
         "site/assets/downloads.js",
         "site/assets/typography.js",
