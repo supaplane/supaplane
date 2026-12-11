@@ -25,8 +25,11 @@ export function createTranscriptMeasurements() {
         ));
 
     if (previous && compatible) {
-      for (let index = previous.keys.length; index < entries.length; index++)
-        previous.keys.push(`${sessionId}:${entries[index]!.id}`);
+      for (let index = previous.keys.length; index < entries.length; index++) {
+        const entry = entries[index];
+        if (!entry) continue;
+        previous.keys.push(`${sessionId}:${entry.id}`);
+      }
       previous.entries = entries;
       return previous.options;
     }

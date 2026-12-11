@@ -76,8 +76,12 @@ export class SupaplaneClient {
       ...(options.reconnectBackoffMs !== undefined
         ? { reconnectBackoffMs: options.reconnectBackoffMs }
         : {}),
-      onEnvelope: (envelope) => this.#onEnvelope(envelope),
-      onHandshakeRejected: (error) => this.#rejectConnected(error),
+      onEnvelope: (envelope: Envelope): void => {
+        this.#onEnvelope(envelope);
+      },
+      onHandshakeRejected: (error: SupaplaneError): void => {
+        this.#rejectConnected(error);
+      },
     });
     if (options.reconnect === false) {
       this.#driver.on("close", () => {

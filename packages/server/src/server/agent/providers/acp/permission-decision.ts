@@ -15,8 +15,19 @@ export type PermissionOutcome =
 
 type GateResult = PermissionOutcome | { outcome: "dropped" };
 
+export interface PendingPermissionSnapshot {
+  requestId: string;
+  reason: string;
+  payload: unknown;
+  ts: number;
+  options: readonly AcpPermissionChoice[];
+}
+
 interface PendingPermission {
   options: readonly AcpPermissionChoice[];
+  reason: string;
+  payload: unknown;
+  ts: number;
   resolve: (result: GateResult) => void;
 }
 
@@ -86,7 +97,22 @@ export class PermissionGate {
     return this.#pending.has(requestId);
   }
 
-  wait(requestId: string, options: readonly AcpPermissionChoice[]): Promise<GateResult> {
+  /** Still-open requests for late joiners and session.list hydration. */
+  list(): PendingPermissionSnapshot[] {
+    return [...this.#pending.entries()].map(([requestId, pending]) => ({
+      requestId,
+      reason: pending.reason,
+      payload: pending.payload,
+      ts: pending.ts,
+      options: pending.options,
+    }));
+  }
+
+  wait(
+    requestId: string,
+    options: readonly AcpPermissionChoice[],
+    details: { reason: string; payload: unknown; ts: number },
+  ): Promise<GateResult> {
     if (this.#pending.has(requestId)) {
       throw new AgentError({
         code: "conflict",
@@ -94,7 +120,13 @@ export class PermissionGate {
       });
     }
     return new Promise((resolve) => {
-      this.#pending.set(requestId, { options, resolve });
+      this.#pending.set(requestId, {
+        options,
+        reason: details.reason,
+        payload: details.payload,
+        ts: details.ts,
+        resolve,
+      });
     });
   }
 
@@ -151,7 +183,11 @@ export async function respondToAcpPermission(args: {
     return automaticPermissionOutcome(args.options);
   }
 
-  const pending = args.gate.wait(args.requestId, args.options);
+  const pending = args.gate.wait(args.requestId, args.options, {
+    reason: args.reason,
+    payload: args.payload,
+    ts: args.now,
+  });
   args.emit(request);
   args.emit({ type: "status", status: "waiting", ts: args.now });
   const result = await pending;

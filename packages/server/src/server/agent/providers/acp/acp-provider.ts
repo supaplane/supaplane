@@ -296,6 +296,20 @@ class AcpAgentSession implements AgentSession {
     return "resolved";
   }
 
+  listPendingPermissions(): readonly {
+    requestId: string;
+    reason: string;
+    payload: unknown;
+    ts: number;
+  }[] {
+    return this.#gate.list().map(({ requestId, reason, payload, ts }) => ({
+      requestId,
+      reason,
+      payload,
+      ts,
+    }));
+  }
+
   dispose(): Promise<void> {
     this.#gate.cancelAll();
     this.#active.dispose();

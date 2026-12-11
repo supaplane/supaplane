@@ -1,3 +1,5 @@
+import { SupaplaneClient } from "@echohello/client";
+import { SupaplaneError } from "@echohello/protocol";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { reconnectsToSavedHost } from "../saved-host.js";
@@ -13,6 +15,7 @@ interface StorageMocks {
 interface ClientHarness {
   listeners: Map<string, (payload: unknown) => void>;
   setConnect: (impl: () => Promise<unknown>) => void;
+  setRpc: (impl: (method: string) => Promise<unknown>) => void;
 }
 
 vi.mock("../storage.js", () => {
@@ -28,17 +31,26 @@ vi.mock("../storage.js", () => {
   return mocks;
 });
 
-vi.mock("@echohello/client", () => {
-  const clients: SupaplaneClient[] = [];
+// Mock the app factory, not @echohello/client. Bare Bun 1.4.5 keeps a module
+// mock for the rest of the process, and the daemon suites import the real client.
+vi.mock("./mobile-client.js", () => {
+  const clients: FakeClient[] = [];
   let connectImpl: () => Promise<unknown> = () => Promise.reject(new Error("unset"));
+  let rpcImpl: (method: string) => Promise<unknown>;
 
-  class SupaplaneClient {
+  class FakeClient {
     readonly listeners = new Map<string, (payload: unknown) => void>();
     readonly close = vi.fn<() => void>();
-    connect: () => Promise<unknown>;
     constructor() {
-      this.connect = () => connectImpl();
       clients.push(this);
+    }
+    async connect(): Promise<unknown> {
+      const hello = await connectImpl();
+      this.listeners.get("open")?.(hello);
+      return hello;
+    }
+    rpc(method: string): Promise<unknown> {
+      return rpcImpl(method);
     }
     on(event: string, listener: (payload: unknown) => void): () => void {
       this.listeners.set(event, listener);
@@ -51,10 +63,11 @@ vi.mock("@echohello/client", () => {
         this.listeners.delete("workspace");
       };
     }
-    onSessionState(): () => void {
-      return () => {
-        this.listeners.delete("session");
-      };
+    onSessionState(listener: (payload: unknown) => void): () => void {
+      return this.on("session", listener);
+    }
+    onAgentEvent(listener: (payload: unknown) => void): () => void {
+      return this.on("agent", listener);
     }
   }
 
@@ -65,9 +78,16 @@ vi.mock("@echohello/client", () => {
     setConnect(impl) {
       connectImpl = impl;
     },
+    setRpc(impl) {
+      rpcImpl = impl;
+    },
   };
   Reflect.set(globalThis, "__supaplaneClientHarness", harness);
-  return { SupaplaneClient };
+  return {
+    createMobileClient() {
+      return new FakeClient();
+    },
+  };
 });
 
 function storageMocks(): StorageMocks {
@@ -87,6 +107,21 @@ const ack = {
   serverId: "srv-1",
   serverVersion: "0.0.0",
   daemon: { label: "desk", startedAt: 0, platform: "darwin", arch: "arm64" },
+};
+
+const waitingSession = {
+  sessionId: "session-1",
+  workspaceId: "workspace-1",
+  providerId: "cursor",
+  status: "waiting",
+  startedAt: 0,
+  updatedAt: 0,
+  pendingPermission: {
+    requestId: "permission-1",
+    reason: "Edit file",
+    payload: {},
+    ts: 0,
+  },
 };
 
 function resetStore(): void {
@@ -110,7 +145,13 @@ function resetStore(): void {
   });
 }
 
-describe("connection store forget", () => {
+describe("connection store", () => {
+  it("leaves the shared client module available to other suites", () => {
+    expect(typeof SupaplaneClient.prototype.rpc).toBe("function");
+    expect(typeof SupaplaneClient.prototype.onServerEvent).toBe("function");
+    expect(typeof SupaplaneClient.prototype.sendCommand).toBe("function");
+  });
+
   beforeEach(() => {
     resetStore();
     storageMocks().clearConnection.mockClear();
@@ -119,6 +160,9 @@ describe("connection store forget", () => {
     storageMocks().saveTrustedServer.mockClear();
     clientHarness().listeners.clear();
     clientHarness().setConnect(() => Promise.reject(new Error("unset")));
+    clientHarness().setRpc(async (method) =>
+      method === "session.list" ? { sessions: [] } : { workspaces: [] },
+    );
   });
 
   it("clears the saved host and returns setup to idle", async () => {
@@ -197,6 +241,41 @@ describe("connection store forget", () => {
     expect(storageMocks().clearConnection).toHaveBeenCalled();
   });
 
+  it("keeps the typed endpoint when the host is unreachable", async () => {
+    clientHarness().setConnect(() =>
+      Promise.reject(new Error("WebSocket error connecting to ws://10.0.0.8:17687/ws")),
+    );
+    await useConnectionStore.getState().connect({
+      endpoint: "ws://10.0.0.8:17687/ws",
+      label: "Work Mac",
+    });
+
+    const state = useConnectionStore.getState();
+    expect(state.status).toBe("error");
+    expect(state.endpoint).toBe("ws://10.0.0.8:17687/ws");
+    expect(state.serverLabel).toBe("Work Mac");
+    expect(state.saved).toBeNull();
+    expect(state.error).toContain("supaplane daemon start --host 0.0.0.0");
+    expect(state.error).toContain("Connect again to retry");
+    expect(storageMocks().saveConnection).not.toHaveBeenCalled();
+  });
+
+  it("keeps the typed endpoint when the handshake is rejected", async () => {
+    clientHarness().setConnect(() =>
+      Promise.reject(new SupaplaneError({ code: "unauthorized", message: "pairing required" })),
+    );
+    await useConnectionStore.getState().connect({ endpoint: "ws://10.0.0.8:17687/ws" });
+
+    const state = useConnectionStore.getState();
+    expect(state.status).toBe("error");
+    expect(state.endpoint).toBe("ws://10.0.0.8:17687/ws");
+    expect(state.saved).toBeNull();
+    expect(state.error).toContain("did not complete the Supaplane handshake");
+    expect(state.error).toContain("/ws");
+    expect(state.error).not.toContain("pairing required");
+    expect(storageMocks().saveConnection).not.toHaveBeenCalled();
+  });
+
   it("saves a host when the handshake finishes first", async () => {
     clientHarness().setConnect(async () => ack);
     await useConnectionStore.getState().connect({ endpoint: "ws://10.0.0.2:17687/ws" });
@@ -210,5 +289,58 @@ describe("connection store forget", () => {
       endpoint: "ws://10.0.0.2:17687/ws",
       label: "",
     });
+  });
+
+  it("restores a pending request once when the same client reconnects", async () => {
+    const harness = clientHarness();
+    harness.setConnect(async () => ack);
+    await useConnectionStore.getState().connect({ endpoint: "ws://10.0.0.2:17687/ws" });
+
+    harness.listeners.get("close")?.({ code: 1006, reason: "" });
+    harness.listeners.get("reconnecting")?.({ attempt: 1 });
+    harness.setRpc(async (method) =>
+      method === "session.list" ? { sessions: [waitingSession] } : { workspaces: [] },
+    );
+    harness.listeners.get("open")?.(ack);
+    harness.listeners.get("agent")?.({
+      type: "permission_request",
+      sessionId: waitingSession.sessionId,
+      ...waitingSession.pendingPermission,
+    });
+
+    // Let the mocked snapshot RPCs settle after delivering the live event.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    const state = useConnectionStore.getState();
+    expect(state.status).toBe("connected");
+    expect(state.reconnectAttempt).toBe(0);
+    expect(state.sessions.get(waitingSession.sessionId)?.pendingPermission).toEqual(
+      waitingSession.pendingPermission,
+    );
+    expect(state.events.get(waitingSession.sessionId)).toHaveLength(1);
+  });
+
+  it("ignores an in-flight reconnect snapshot after forgetting the host", async () => {
+    const harness = clientHarness();
+    harness.setConnect(async () => ack);
+    await useConnectionStore.getState().connect({ endpoint: "ws://10.0.0.2:17687/ws" });
+
+    let finishSnapshot: (value: unknown) => void = () => undefined;
+    const snapshot = new Promise((resolve) => {
+      finishSnapshot = resolve;
+    });
+    harness.setRpc(async (method) =>
+      method === "session.list" ? await snapshot : { workspaces: [] },
+    );
+    harness.listeners.get("open")?.(ack);
+    await useConnectionStore.getState().forget();
+    finishSnapshot({ sessions: [waitingSession] });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    const state = useConnectionStore.getState();
+    expect(state.status).toBe("idle");
+    expect(state.saved).toBeNull();
+    expect(state.sessions.size).toBe(0);
+    expect(state.events.size).toBe(0);
   });
 });

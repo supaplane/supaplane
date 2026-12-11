@@ -32,6 +32,14 @@ export type AgentEventSink = (event: SessionScopedEvent) => void;
 /** A client answer to `permission.resolve`. */
 export type PermissionDecision = "allow" | "deny" | "always_allow";
 
+/** Still-open interactive permission exposed for session.list hydration. */
+export interface PendingPermissionInfo {
+  requestId: string;
+  reason: string;
+  payload: unknown;
+  ts: number;
+}
+
 /** A live agent session. Implementations wrap one upstream conversation. */
 export interface AgentSession {
   /** Send a user prompt into the session. Resolves once accepted, not when the turn ends. */
@@ -45,6 +53,8 @@ export interface AgentSession {
    * `absent` means the request id is not waiting here.
    */
   resolvePermission?(requestId: string, decision: PermissionDecision): "resolved" | "absent";
+  /** Interactive ACP requests still held by this session's PermissionGate. */
+  listPendingPermissions?(): readonly PendingPermissionInfo[];
 }
 
 export interface AgentSessionHandle {

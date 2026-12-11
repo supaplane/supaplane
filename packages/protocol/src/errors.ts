@@ -82,7 +82,9 @@ interface LayerErrorOptions {
   cause?: unknown;
 }
 
-function makeLayerError(layer: "DaemonError" | "AgentError" | "ProviderError") {
+function makeLayerError(
+  layer: "DaemonError" | "AgentError" | "ProviderError",
+): new (args: LayerErrorOptions) => SupaplaneError {
   return class extends SupaplaneError {
     constructor(args: LayerErrorOptions) {
       const code = args.code ?? LAYER_DEFAULT_CODE[layer] ?? "unknown";

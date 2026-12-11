@@ -1,7 +1,13 @@
 import { randomBytes } from "node:crypto";
 
 import type { Logger } from "pino";
-import { AgentError, type AgentEvent, type SessionState } from "@echohello/protocol";
+import {
+  AgentError,
+  type AgentEvent,
+  type ProviderMode,
+  type ProviderModel,
+  type SessionState,
+} from "@echohello/protocol";
 
 import type {
   AgentClient,
@@ -11,7 +17,7 @@ import type {
   PersistenceHandle,
   SessionScopedEvent,
 } from "./agent-sdk-types.js";
-import { HandleStore } from "./handle-store.js";
+import type { HandleStore } from "./handle-store.js";
 
 export interface AgentManagerOptions {
   handleStore: HandleStore;
@@ -89,11 +95,11 @@ export class AgentManager {
     return provider;
   }
 
-  listModels(providerId: string) {
+  listModels(providerId: string): Promise<ProviderModel[]> {
     return this.getProvider(providerId).listModels();
   }
 
-  listModes(providerId: string) {
+  listModes(providerId: string): Promise<ProviderMode[]> {
     return this.getProvider(providerId).listModes();
   }
 
@@ -133,14 +139,15 @@ export class AgentManager {
     };
     this.#sessions.set(sessionId, { state, session, handle });
     await this.#persistHandle(args.cwd, handle);
-    this.#emitSessionState(state);
+    const managed = this.#requireSession(sessionId);
+    this.#emitSessionState(managed);
 
     if (args.initialPrompt !== undefined && args.initialPrompt.length > 0) {
       void this.send(sessionId, args.initialPrompt).catch((err: unknown) => {
         this.#logger.warn({ err, sessionId }, "initial prompt failed");
       });
     }
-    return state;
+    return this.#publicState(managed);
   }
 
   async resumeSession(args: ResumeSessionArgs): Promise<SessionState> {
@@ -180,8 +187,9 @@ export class AgentManager {
     };
     this.#sessions.set(sessionId, { state, session, handle });
     await this.#persistHandle(args.cwd, handle);
-    this.#emitSessionState(state);
-    return state;
+    const managed = this.#requireSession(sessionId);
+    this.#emitSessionState(managed);
+    return this.#publicState(managed);
   }
 
   async send(sessionId: string, prompt: string, attachments?: unknown[]): Promise<void> {
@@ -232,11 +240,12 @@ export class AgentManager {
   }
 
   getSession(sessionId: string): SessionState | undefined {
-    return this.#sessions.get(sessionId)?.state;
+    const managed = this.#sessions.get(sessionId);
+    return managed === undefined ? undefined : this.#publicState(managed);
   }
 
   listSessions(workspaceId?: string): SessionState[] {
-    const all = [...this.#sessions.values()].map((s) => s.state);
+    const all = [...this.#sessions.values()].map((managed) => this.#publicState(managed));
     return workspaceId === undefined ? all : all.filter((s) => s.workspaceId === workspaceId);
   }
 
@@ -256,7 +265,7 @@ export class AgentManager {
     const managed = this.#sessions.get(sessionId);
     if (!managed || managed.state.status === status) return;
     managed.state = { ...managed.state, status, updatedAt: Date.now() };
-    this.#emitSessionState(managed.state);
+    this.#emitSessionState(managed);
   }
 
   #requireSession(sessionId: string): ManagedSession {
@@ -275,8 +284,22 @@ export class AgentManager {
     }
   }
 
-  #emitSessionState(state: SessionState): void {
-    this.onSessionState?.(state);
+  #publicState(managed: ManagedSession): SessionState {
+    const pending = managed.session.listPendingPermissions?.()[0];
+    if (pending === undefined) return managed.state;
+    return {
+      ...managed.state,
+      pendingPermission: {
+        requestId: pending.requestId,
+        reason: pending.reason,
+        payload: pending.payload,
+        ts: pending.ts,
+      },
+    };
+  }
+
+  #emitSessionState(managed: ManagedSession): void {
+    this.onSessionState?.(this.#publicState(managed));
   }
 }
 

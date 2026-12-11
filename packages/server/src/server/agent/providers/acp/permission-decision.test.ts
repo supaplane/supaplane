@@ -133,12 +133,24 @@ describe("ACP permission decisions", () => {
       now: 10,
     });
 
-    expect(() => gate.wait("perm_1", OPTIONS)).toThrow(/already pending/);
+    expect(() => gate.wait("perm_1", OPTIONS, { reason: "again", payload: {}, ts: 11 })).toThrow(
+      /already pending/,
+    );
+    expect(gate.list()).toEqual([
+      {
+        requestId: "perm_1",
+        reason: "edit file",
+        payload: { tool: "edit" },
+        ts: 10,
+        options: OPTIONS,
+      },
+    ]);
     gate.cancelAll();
     await expect(pending).resolves.toEqual({ outcome: "cancelled" });
     expect(events.filter((event) => event.type === "status")).toEqual([
       { type: "status", status: "waiting", ts: 10 },
     ]);
+    expect(gate.list()).toEqual([]);
     expect(() => gate.decide("perm_1", "allow")).toThrow(/Unknown permission request/);
   });
 });

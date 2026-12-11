@@ -3,7 +3,7 @@ import { startDaemon } from "./daemon.js";
 
 const handle = await startDaemon();
 
-const shutdown = async (signal: NodeJS.Signals) => {
+const shutdown = async (signal: NodeJS.Signals): Promise<void> => {
   handle.logger.info({ signal }, "received signal, shutting down");
   await handle.stop();
   process.exit(0);
