@@ -34,7 +34,8 @@ interface Props {
 }
 
 const CONTROL_SIZE = 48;
-const DOCK_ICON_SIZE = 19;
+const LABELLED_TAB_ICON_SIZE = 21;
+const SEARCH_ICON_SIZE = 19;
 const PRIMARY_ICON_SIZE = 24;
 const COMPOSE_SIZE = CONTROL_SIZE + spacing.sm;
 const DOCK_ITEM_COUNT = 3;
@@ -61,8 +62,8 @@ export function SessionDock({
   const glass = useLiquidGlass();
   const { width } = useWindowDimensions();
   const { left, right } = useSafeAreaInsets();
-  const iconSize = largeText ? 24 : DOCK_ICON_SIZE;
-  const tabIconSize = iconsOnly ? Math.max(iconSize, PRIMARY_ICON_SIZE) : iconSize;
+  const searchIconSize = largeText ? PRIMARY_ICON_SIZE : SEARCH_ICON_SIZE;
+  const tabIconSize = largeText || iconsOnly ? PRIMARY_ICON_SIZE : LABELLED_TAB_ICON_SIZE;
   const preferredItemWidth = iconsOnly
     ? ICON_ONLY_ITEM_WIDTH
     : largeText
@@ -100,7 +101,7 @@ export function SessionDock({
               accessibilityElementsHidden
               allowFontScaling={false}
               name="search"
-              size={iconSize}
+              size={searchIconSize}
               color={colors.textSecondary}
             />
             <TextInput
@@ -130,7 +131,7 @@ export function SessionDock({
                 accessible={false}
                 allowFontScaling={false}
                 name="x"
-                size={iconSize}
+                size={searchIconSize}
                 color={colors.text}
               />
             </Pressable>
