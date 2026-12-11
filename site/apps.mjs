@@ -61,7 +61,7 @@ function captureSrc(prefix, file) {
 
 export function desktopDemo(prefix) {
   return `<section class="desktop-demo" id="apps" aria-labelledby="apps-title">
-    <div class="demo-toolbar"><h2 id="apps-title">Try the desktop app</h2><a href="${prefix}workbench/index.html">Open full size <span aria-hidden="true">↗</span></a></div>
+    <div class="demo-toolbar"><h2 id="apps-title">Try the desktop app</h2></div>
     <div class="desktop-capture">
       <span class="greeter" aria-hidden="true"><img src="${prefix}assets/classic-wave.png" alt=""></span>
       <a class="desktop-still" href="${linkTo(prefix, "desktop")}"><img src="${captureSrc(prefix, "desktop-dark")}" width="2688" height="1676" alt="Explore the desktop app, showing a file read in the Atlas workspace"></a>

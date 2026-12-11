@@ -57,13 +57,6 @@
   font-weight: 600;
   letter-spacing: -0.035em;
 }
-.demo-toolbar a {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  gap: 0.4em;
-  font: 0.78rem var(--mono);
-}
 .desktop-capture {
   position: relative;
   isolation: isolate;

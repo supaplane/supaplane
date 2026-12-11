@@ -70,6 +70,17 @@ export function guideIndex(prefix) {
   </ol>`;
 }
 
+const navIcons = {
+  pricing: '<path d="M3 3h7l10 10-7 7L3 10Z"/><circle cx="7" cy="7" r="1"/>',
+  docs: '<path d="M12 5c-3-2-6-2-9-1v14c3-1 6-1 9 1 3-2 6-2 9-1V4c-3-1-6-1-9 1Zm0 0v14"/>',
+  source:
+    '<circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="6" r="2"/><path d="M6 7v10m0-4h5a7 7 0 0 0 7-5"/>',
+};
+
+function navIcon(name) {
+  return `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${navIcons[name]}</svg>`;
+}
+
 export function siteLayout({ id, title, description, prefix, favicon, content }) {
   const isDocs = id === "docs" || guides.some(([key]) => key === id);
   const product = ["downloads", "thanks", "pricing"].includes(id);
@@ -100,11 +111,11 @@ export function siteLayout({ id, title, description, prefix, favicon, content })
 <body class="${bodyClass}" data-theme="light">
   <a class="skip" href="#main">Skip to content</a>
   <header class="site-header frame">
-    <a class="brand" href="${linkTo(prefix, "home")}"><img src="${prefix}assets/mark-light.svg" width="28" height="28" alt="">Supaplane</a>
+    <a class="brand" href="${linkTo(prefix, "home")}"><span class="brand-tile"><img src="${prefix}assets/mark-dark.svg" width="26" height="26" alt=""></span>Supaplane</a>
     <nav aria-label="Main navigation">
-      <a href="${linkTo(prefix, "pricing")}"${currentPage(id, "pricing")}>Pricing</a>
-      <a href="${linkTo(prefix, "docs")}"${isDocs ? ' aria-current="location"' : ""}>Docs</a>
-      <a href="${repository}">GitHub <span aria-hidden="true">↗</span></a>
+      <a href="${linkTo(prefix, "pricing")}"${currentPage(id, "pricing")}>${navIcon("pricing")}Pricing</a>
+      <a href="${linkTo(prefix, "docs")}"${isDocs ? ' aria-current="location"' : ""}>${navIcon("docs")}Docs</a>
+      <a href="${repository}">${navIcon("source")}GitHub</a>
     </nav>
   </header>
     ${

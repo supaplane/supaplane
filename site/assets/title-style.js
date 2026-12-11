@@ -7,7 +7,7 @@ export function mountTitle() {
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
   let index = 0;
   let visible = false;
-  let playing = !reduced.matches;
+  let manual = false;
   let timer;
 
   function show(next) {
@@ -21,12 +21,22 @@ export function mountTitle() {
   }
   function sync() {
     clearInterval(timer);
-    if (visible && playing && !document.hidden && document.activeElement !== button) {
+    if (
+      visible &&
+      !manual &&
+      !reduced.matches &&
+      !document.hidden &&
+      document.activeElement !== button
+    ) {
       timer = setInterval(advance, delay);
     }
   }
   if (!reduced.matches) show(Math.floor(Math.random() * styles.length));
-  button.addEventListener("click", advance);
+  button.addEventListener("click", () => {
+    manual = true;
+    sync();
+    advance();
+  });
   button.addEventListener("focus", sync);
   button.addEventListener("blur", sync);
   document.addEventListener("visibilitychange", sync);
@@ -35,19 +45,5 @@ export function mountTitle() {
     sync();
   }).observe(title);
   button.hidden = false;
-  function setPlaying(enabled) {
-    if (playing !== enabled) {
-      playing = enabled;
-      sync();
-    }
-  }
-  const motion = title.querySelector(".title-motion");
-  motion.hidden = false;
-  function playback(enabled) {
-    setPlaying(enabled);
-    motion.textContent = enabled ? "Pause lettering" : "Play lettering";
-  }
-  motion.addEventListener("click", () => playback(!playing));
-  reduced.addEventListener("change", () => playback(!reduced.matches));
-  playback(playing);
+  reduced.addEventListener("change", sync);
 }
