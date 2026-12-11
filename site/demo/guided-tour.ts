@@ -93,16 +93,15 @@ interface Playback {
   stop(): void;
   isPlaying(): boolean;
 }
-function playback(play: HTMLButtonElement, cursor: HTMLElement): Playback {
+function playback(cursor: HTMLElement): Playback {
   let timer = 0;
   let playing = false;
-  let first: HTMLElement | null = null;
+  const demonstrated = new Set<string>();
   function stop(): void {
     clearTimeout(timer);
     playing = false;
     cursor.hidden = true;
     document.body.append(cursor);
-    play.textContent = "Play tour";
   }
   function visit(tab: HTMLElement, index: number): void {
     const panel = document.getElementById(tab.getAttribute("aria-controls") ?? "");
@@ -111,7 +110,8 @@ function playback(play: HTMLButtonElement, cursor: HTMLElement): Playback {
       : scenes[panel?.dataset.chapter ?? ""]?.[index];
     if (!cue) {
       const next = tab.nextElementSibling ?? tab.parentElement?.firstElementChild;
-      if (!(next instanceof HTMLButtonElement) || next === first) {
+      demonstrated.add(tab.id);
+      if (!(next instanceof HTMLButtonElement)) {
         stop();
         return;
       }
@@ -130,7 +130,11 @@ function playback(play: HTMLButtonElement, cursor: HTMLElement): Playback {
     }
     pointAt(cursor, target);
     timer = window.setTimeout(() => {
-      if (cue[1] && !target.matches('[disabled], .line-picker [aria-pressed="true"]')) {
+      if (
+        cue[1] &&
+        !demonstrated.has(tab.id) &&
+        !target.matches('[disabled], .line-picker [aria-pressed="true"]')
+      ) {
         cursor.classList.add("guide-click");
         target.click();
       }
@@ -143,47 +147,43 @@ function playback(play: HTMLButtonElement, cursor: HTMLElement): Playback {
     stop();
     if (!tab) return;
     document.querySelector<HTMLElement>("#experience-inspector :popover-open")?.hidePopover();
-    first = tab;
     tab.click();
     playing = true;
-    play.textContent = "Stop tour";
     pointAt(cursor, tab);
     timer = window.setTimeout(() => visit(tab, 0), readingTime);
   }
   return { start, stop, isPlaying: (): boolean => playing };
 }
 
-export function mountGuidedTour(play: HTMLButtonElement, openInspector: () => void): () => void {
+export function mountGuidedTour(openInspector: () => void): () => void {
   const cursor = createPointer();
-  const tour = playback(play, cursor);
+  const tour = playback(cursor);
   const preference = matchMedia("(prefers-reduced-motion: reduce)");
-  const wide = matchMedia("(min-width:800px)");
   const frame = window.frameElement;
   const outer = frame?.ownerDocument;
   const events = new AbortController();
   const options = { capture: true, passive: true, signal: events.signal };
   let automatic = true;
-  let handsOn = false;
+  let started = false;
   let visible = false;
 
   function takeover(event: Event): void {
-    if (!event.isTrusted || event.composedPath().includes(play)) return;
+    if (!event.isTrusted) return;
     automatic = false;
     const target = event.target;
-    if (!(target instanceof Element) || !target.closest("#experience-tabs")) handsOn = true;
     if (event.type === "input" && target instanceof Element) {
       target.closest<HTMLElement>('[role="tabpanel"]')?.setAttribute("data-manual-entry", "");
     }
     if (tour.isPlaying()) tour.stop();
   }
   function visibility(): void {
-    if (document.hidden || !visible) {
+    if (document.hidden || !visible || preference.matches) {
       tour.stop();
       return;
     }
-    if (automatic && !preference.matches) {
-      automatic = false;
-      tour.start(openingTab());
+    if (automatic && !tour.isPlaying()) {
+      tour.start(started ? undefined : openingTab());
+      started = true;
     }
   }
   function selectLinkedChapter(focus: boolean): boolean {
@@ -230,41 +230,8 @@ export function mountGuidedTour(play: HTMLButtonElement, openInspector: () => vo
     document.addEventListener(name, takeover, options);
     outer?.getElementById("iphone-app")?.addEventListener(name, takeover, options);
   }
-  play.addEventListener(
-    "click",
-    () => {
-      automatic = false;
-      if (tour.isPlaying()) tour.stop();
-      else tour.start();
-    },
-    { signal: events.signal },
-  );
-  document.getElementById("experience-tabs")?.addEventListener(
-    "click",
-    (event) => {
-      const tab =
-        event.target instanceof Element ? event.target.closest<HTMLElement>('[role="tab"]') : null;
-      if (
-        event.isTrusted &&
-        event.detail > 0 &&
-        tab &&
-        !handsOn &&
-        wide.matches &&
-        !preference.matches
-      ) {
-        tour.start(tab);
-      }
-    },
-    { signal: events.signal },
-  );
   document.addEventListener("visibilitychange", visibility, { signal: events.signal });
-  preference.addEventListener(
-    "change",
-    () => {
-      if (preference.matches) tour.stop();
-    },
-    { signal: events.signal },
-  );
+  preference.addEventListener("change", visibility, { signal: events.signal });
   return () => {
     tour.stop();
     events.abort();

@@ -34,10 +34,7 @@ export function Experiences(): ReactElement {
   useEffect(() => {
     // Reveal the embed after the renderer has positioned its initial session tab.
     queueMicrotask(() => document.getElementById("root")?.setAttribute("data-demo-ready", ""));
-    const transport = document.querySelector<HTMLButtonElement>("#tour-play");
-    if (transport) return mountGuidedTour(transport, openInspector);
-    openInspector();
-    return undefined;
+    return mountGuidedTour(openInspector);
   }, []);
   function choose(index: number): void {
     setActive(index);
@@ -77,9 +74,6 @@ export function Experiences(): ReactElement {
           </button>
         ))}
       </div>
-      <button type="button" id="tour-play">
-        Play tour
-      </button>
     </div>
   );
   return (

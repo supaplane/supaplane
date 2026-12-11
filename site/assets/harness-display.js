@@ -68,6 +68,22 @@ function motion(display) {
   const button = display.querySelector(".h-play");
   const carousel = display.classList.contains("h-carousel");
   if (carousel) {
+    const count = display.querySelector(".provider-count");
+    const total = Number(count.textContent);
+    const intervalMs = 95;
+    const observer = new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting) return;
+      observer.disconnect();
+      if (reduced.matches) return;
+      let value = 0;
+      count.textContent = String(value);
+      const timer = setInterval(() => {
+        value = reduced.matches ? total : value + 1;
+        count.textContent = String(value);
+        if (value >= total) clearInterval(timer);
+      }, intervalMs);
+    });
+    observer.observe(count);
     // A second sequence fills the viewport while the first scrolls out of view.
     const copy = rail.firstElementChild.cloneNode(true);
     copy.setAttribute("aria-hidden", "true");

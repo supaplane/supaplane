@@ -196,24 +196,6 @@
 .title-word {
   color: var(--fold-charcoal-900);
 }
-.letter-controls {
-  display: flex;
-  gap: 0.55rem;
-  align-items: center;
-}
-.letter-controls button {
-  margin: 0;
-  padding: 0;
-  min-height: 44px;
-  color: inherit;
-  background: none;
-  border: 0;
-  cursor: pointer;
-  font: 400 0.69rem var(--mono);
-}
-.letter-controls button:hover {
-  text-decoration: underline;
-}
 .study p {
   margin: 0;
 }
@@ -272,7 +254,6 @@
 .study-home .title-lead {
   display: inline;
 }
-.study-home .letter-controls,
 .study-home .hero-actions,
 .study-home .harness-directory {
   justify-content: center;

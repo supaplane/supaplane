@@ -46,7 +46,7 @@
   // The offline demo imports React through the renderer's explicit Vite aliases.
   "ignoreIssues": {
     "site/demo/experience/*.tsx": ["unlisted"],
-    "site/demo/{demo-inspector.tsx,experiences.tsx,phone-entry.tsx,phone.tsx,use-sample-workbench.ts}": [
+    "site/demo/{demo-inspector.tsx,experiences.tsx,phone-entry.tsx,phone-gallery.tsx,phone.tsx,use-sample-workbench.ts}": [
       "unlisted",
     ],
   },

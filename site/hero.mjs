@@ -16,8 +16,7 @@ function harnessLinks(prefix) {
 function signature(primary) {
   const tag = primary ? "h1" : "div";
   return `<div class="title-treatment" data-style="markdown"><${tag} class="signature" ${primary ? 'id="launch-title"' : ""}><span class="title-lead">Your</span>
-    <span class="title-word"><span>Supaplane</span><span aria-hidden="true">Supaplane</span><span aria-hidden="true">Supaplane</span></span></${tag}>
-    <div class="letter-controls"><button class="style-cycle" type="button" hidden>↻ <span class="style-name">Markdown</span></button></div></div>`;
+    <span class="title-word"><span>Supaplane</span><span aria-hidden="true">Supaplane</span><span aria-hidden="true">Supaplane</span></span></${tag}></div>`;
 }
 
 function actions(prefix) {
