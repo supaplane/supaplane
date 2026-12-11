@@ -5,21 +5,25 @@ import { reviewSessionId } from "./route-label-review.js";
 const devices = [
   {
     id: "iphone",
+    label: "iPhone · iOS",
     session: reviewSessionId,
     image: "ios-sessions",
   },
   {
     id: "android",
+    label: "Android",
     session: "routes",
     image: "ios-conversation",
   },
   {
     id: "duo",
+    label: "Surface Duo · Android",
     session: "interviews",
     image: "ios-connect",
   },
   {
     id: "samsung",
+    label: "Samsung · Android",
     session: "codes",
     image: "ios-conversation",
   },
@@ -184,7 +188,7 @@ export function PhoneGallery({ captures }: { captures: string }): ReactElement {
     );
   }
   const takeOver = (): void => setHandsOn(true);
-  return (
+  const handset = (
     <div
       ref={stage}
       className="phone-stage"
@@ -199,5 +203,11 @@ export function PhoneGallery({ captures }: { captures: string }): ReactElement {
       {renderHandset({ device, selectedId, onSelect: setManualId, phase, touring: !handsOn })}
       <span ref={tap} className="phone-tap" aria-hidden="true" hidden />
     </div>
+  );
+  return (
+    <>
+      {handset}
+      <figcaption className="phone-device-label">{device.label}</figcaption>
+    </>
   );
 }
