@@ -60,6 +60,9 @@ try {
   for (const file of ["package.json", "bun.lock", "tsconfig.base.json"]) {
     await cp(path.join(root, file), path.join(workspace, file));
   }
+  await cp(path.join(root, "brand", "mark"), path.join(workspace, "brand", "mark"), {
+    recursive: true,
+  });
   await cp(path.join(root, "docs"), path.join(workspace, "docs"), { recursive: true });
   const packageNames = [];
   for (const entry of await readdir(path.join(root, "packages"), { withFileTypes: true })) {

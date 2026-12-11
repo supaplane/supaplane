@@ -71,7 +71,7 @@ export const executableResources = [
   "Contents/Resources/app/node_modules/pino-pretty/bin.js",
   "Contents/Resources/app/node_modules/thread-stream/test/ts/transpile.sh",
   "Contents/Resources/app/node_modules/pino-abstract-transport/.husky/pre-commit",
-  "Contents/Resources/app/node_modules/which/bin/node-which",
+  "Contents/Resources/app/node_modules/cross-spawn/node_modules/which/bin/node-which",
   ...[
     "LICENSE",
     "index.js",
