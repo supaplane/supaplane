@@ -60,6 +60,15 @@ function createPointer(): HTMLSpanElement {
   document.body.append(cursor);
   return cursor;
 }
+function revealTourTab(target: HTMLElement): void {
+  const strip = target.closest<HTMLElement>('.tour-strip [role="tablist"]');
+  if (!strip) return;
+  const bounds = strip.getBoundingClientRect();
+  const tab = target.getBoundingClientRect();
+  if (tab.right > bounds.right) strip.scrollLeft += Math.ceil(tab.right - bounds.right);
+  else if (tab.left < bounds.left) strip.scrollLeft -= Math.ceil(bounds.left - tab.left);
+}
+
 function pointAt(cursor: HTMLElement, target: HTMLElement): void {
   const popover = target.closest<HTMLElement>(":popover-open");
   const layer = popover ?? document.body;
@@ -72,13 +81,7 @@ function pointAt(cursor: HTMLElement, target: HTMLElement): void {
       inspector.scrollTop += box.top - bounds.top - inspector.clientHeight / 2;
     }
   }
-  const strip = target.closest<HTMLElement>('.tour-strip [role="tablist"]');
-  if (strip) {
-    const bounds = strip.getBoundingClientRect();
-    const tab = target.getBoundingClientRect();
-    if (tab.right > bounds.right) strip.scrollLeft += tab.right - bounds.right;
-    if (tab.left < bounds.left) strip.scrollLeft -= bounds.left - tab.left;
-  }
+  revealTourTab(target);
   const box = target.getBoundingClientRect();
   cursor.hidden = false;
   cursor.classList.remove("guide-click");
@@ -196,7 +199,10 @@ export function mountGuidedTour(play: HTMLButtonElement, openInspector: () => vo
     automatic = false;
     tour.stop();
     tab.click();
-    if (focus) tab.focus({ preventScroll: true });
+    if (focus) {
+      revealTourTab(tab);
+      tab.focus({ preventScroll: true });
+    }
     return true;
   }
   if (!selectLinkedChapter(false)) openInspector();
