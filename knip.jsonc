@@ -36,6 +36,7 @@
         "site/assets/downloads.js",
         "site/assets/typography.js",
         "site/demo/phone-entry.tsx",
+        "site/demo/window-chrome.js",
         "site/demo/demo-inspector.tsx",
         "site/demo/use-sample-workbench.ts",
       ],
