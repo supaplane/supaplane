@@ -8,25 +8,39 @@ const devices = [
     name: "iPhone",
     session: reviewSessionId,
     image: "ios-sessions",
-    task: "Review route labels",
   },
   {
     id: "android",
     name: "Android",
     session: "routes",
     image: "ios-conversation",
-    task: "Inspect the route list",
   },
   {
     id: "duo",
     name: "Duo",
     session: "interviews",
     image: "ios-connect",
-    task: "Read interview notes",
+  },
+  {
+    id: "samsung",
+    name: "Samsung",
+    session: "codes",
+    image: "ios-conversation",
   },
 ] as const;
 const stepMs = 3200;
+const minimumVisibility = 0.35;
 const stepsPerDevice = 3;
+
+function openingStep(): number {
+  const agent = navigator.userAgent;
+  let id = "iphone";
+  if (/Surface Duo/i.test(agent)) id = "duo";
+  else if (/SamsungBrowser|SM-[A-Z0-9]/i.test(agent)) id = "samsung";
+  else if (/Android|Linux/i.test(agent)) id = "android";
+  else if (/Windows/i.test(agent)) id = "duo";
+  return devices.findIndex((device) => device.id === id) * stepsPerDevice;
+}
 
 interface HandsetProps {
   device: (typeof devices)[number];
@@ -86,7 +100,7 @@ function renderHandset({
 
 export function PhoneGallery({ captures }: { captures: string }): ReactElement {
   const stage = useRef<HTMLDivElement>(null);
-  const [step, setStep] = useState(0);
+  const [step, setStep] = useState(openingStep);
   const [handsOn, setHandsOn] = useState(false);
   const [manualId, setManualId] = useState<string | null | undefined>();
   const index = Math.floor(step / stepsPerDevice);
@@ -114,10 +128,10 @@ export function PhoneGallery({ captures }: { captures: string }): ReactElement {
     }
     const observer = new host.IntersectionObserver(
       ([entry]) => {
-        visible = Boolean(entry?.isIntersecting);
+        visible = (entry?.intersectionRatio ?? 0) >= minimumVisibility;
         sync();
       },
-      { threshold: 0.35 },
+      { threshold: minimumVisibility },
     );
     observer.observe(element);
     motion.addEventListener("change", sync);
@@ -166,7 +180,6 @@ export function PhoneGallery({ captures }: { captures: string }): ReactElement {
       >
         {buttons}
       </div>
-      <span>{handsOn ? device.name : device.task} · Sample device layout</span>
     </figcaption>
   );
   return (

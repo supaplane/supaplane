@@ -52,7 +52,7 @@ export function harnessDisplay(prefix, variant) {
   let buttons = "";
   let patterns = "";
   if (variant === "carousel") {
-    return `<section class="h-display h-carousel" id="h-title" aria-label="Harnesses"><div class="h-carousel-row"><div class="h-window"><div class="h-track"><div class="h-sequence">${links.join("")}</div></div></div><div class="h-controls" hidden><button type="button" class="h-play" aria-label="Pause harness carousel">Ⅱ</button></div></div><a id="more-harnesses" class="more-providers" href="${more.target}" aria-label="${items.length} featured harnesses. Explore more providers"><span class="provider-count" aria-hidden="true">${items.length}</span> featured harnesses · More providers <span aria-hidden="true">→</span></a></section>`;
+    return `<section class="h-display h-carousel" id="h-title" aria-label="Harnesses"><div class="h-carousel-row"><div class="h-window"><div class="h-track"><div class="h-sequence">${links.join("")}</div></div></div><div class="h-controls" hidden><button type="button" class="h-play" aria-label="Pause harness carousel">Ⅱ</button></div></div><a id="more-harnesses" class="more-providers" href="${more.target}" aria-label="${builtInHarnesses.length} supported providers. Connect more via ACP"><span class="provider-count" aria-hidden="true">${builtInHarnesses.length}</span> supported providers · More via ACP <span aria-hidden="true">→</span></a></section>`;
   }
   if (variant === "orbit") {
     view = `<div class="h-sky"><div class="h-track">${links.join("")}</div><span class="h-hub" hidden aria-hidden="true"><span>Atlas</span><br><small>workspace</small></span></div>`;

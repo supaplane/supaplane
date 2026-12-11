@@ -68,11 +68,10 @@ export const chapterAnchors = {
 };
 
 export function desktopDemo(prefix) {
-  return `<section class="desktop-demo" id="apps" aria-labelledby="apps-title">
+  return `<section class="desktop-demo" id="apps" aria-label="Atlas desktop demo">
     ${Object.entries(chapterAnchors)
       .map(([name, id]) => `<div id="${id}" data-atlas-chapter="${name}"></div>`)
       .join("")}
-    <div class="demo-toolbar"><h2 id="apps-title">Try the desktop app</h2></div>
     <div class="desktop-capture">
       <span class="greeter" aria-hidden="true"><img src="${prefix}assets/classic-wave.png" alt=""></span>
       <a class="desktop-still" href="${linkTo(prefix, "desktop")}"><img src="${captureSrc(prefix, "desktop-dark")}" width="2688" height="1676" alt="Explore the desktop app, showing a file read in the Atlas workspace"></a>

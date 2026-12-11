@@ -70,7 +70,7 @@ function motion(display) {
   if (carousel) {
     const count = display.querySelector(".provider-count");
     const total = Number(count.textContent);
-    const intervalMs = 95;
+    const intervalMs = 220;
     const observer = new IntersectionObserver(([entry]) => {
       if (!entry.isIntersecting) return;
       observer.disconnect();

@@ -213,6 +213,7 @@
   margin: 0;
 }
 .hero-actions > a {
+  gap: 0.45rem;
   display: inline-flex;
   align-items: center;
   min-height: 44px;

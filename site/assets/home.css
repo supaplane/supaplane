@@ -21,7 +21,7 @@
 }
 .start-link {
   display: inline-flex;
-  gap: 0.9rem;
+  gap: 0.55rem;
   align-items: center;
   min-height: 44px;
   margin-top: 0.9rem;
@@ -43,19 +43,6 @@
   width: min(calc(100% - 2 * clamp(0.75rem, 2.4vw, 2.7rem)), 94rem);
   margin: 0 auto;
   padding-bottom: clamp(2rem, 4.5vw, 4.5rem);
-}
-.demo-toolbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  min-height: 48px;
-  gap: 1rem;
-  border-top: 1px solid var(--line);
-}
-.demo-toolbar h2 {
-  font-size: 0.94rem;
-  font-weight: 600;
-  letter-spacing: -0.035em;
 }
 .desktop-capture {
   position: relative;
@@ -195,6 +182,35 @@
   z-index: 1;
   width: min(76%, 18.5rem);
 }
+.phone-stage::before {
+  content: "";
+  grid-area: 1 / 1;
+  width: min(76%, 25.125rem);
+  aspect-ratio: 1206 / 2622;
+}
+.phone-stage .phone-frame.shell-iphone {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  width: min(76%, 25.125rem);
+  aspect-ratio: 1206 / 2622;
+}
+.shell-iphone .phone-screen {
+  height: auto;
+  min-height: 0;
+}
+.phone-stage .shell-samsung {
+  border-radius: 1.15rem;
+}
+.phone-stage .phone-frame.shell-samsung {
+  width: min(79%, 20.25rem);
+  aspect-ratio: 9/19.5;
+  display: grid;
+  grid-template-rows: 1.65rem minmax(0, 1fr);
+}
+.shell-samsung .phone-screen {
+  height: auto;
+  min-height: 0;
+}
 .phone-screen {
   height: clamp(25rem, 57vh, 32rem);
   min-width: 0;
@@ -232,13 +248,15 @@
   width: min(72%, 17.5rem);
 }
 .shell-android .phone-system-bar,
+.shell-samsung .phone-system-bar,
 .shell-duo .phone-system-bar {
   height: 1.65rem;
   background: var(--fold-bg-app);
   display: grid;
   place-items: center;
 }
-.shell-android .phone-system-bar::after {
+.shell-android .phone-system-bar::after,
+.shell-samsung .phone-system-bar::after {
   content: "";
   width: 0.55rem;
   height: 0.55rem;
@@ -294,6 +312,7 @@
 }
 .phone-devices {
   display: flex;
+  flex-wrap: wrap;
   justify-content: center;
   gap: 0.3rem;
 }
@@ -302,7 +321,7 @@
   color: var(--ink);
   border: 1px solid transparent;
   border-radius: 2rem;
-  padding: 0.3rem 0.85rem;
+  padding: 0.3rem 0.6rem;
   min-height: 44px;
   cursor: pointer;
   font: 600 0.85rem var(--sans);

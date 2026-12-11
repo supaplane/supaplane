@@ -18,12 +18,12 @@ const detected = detectPlatform();
 const best = document.querySelector("[data-recommended]");
 if (detected) {
   for (const link of document.querySelectorAll("[data-download-home]")) {
-    link.textContent = `Download for ${platforms[detected].name} ↓`;
+    link.querySelector("span").textContent = `Download for ${platforms[detected].name}`;
   }
 }
 if (best && detected) {
   const choice = document.querySelector(`a[data-download="${detected}"]`);
-  best.textContent = `Download ${platforms[detected].name} source ↓`;
+  best.querySelector("span").textContent = `Download ${platforms[detected].name} source`;
   best.href = choice.href;
   best.dataset.download = detected;
 }

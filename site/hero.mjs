@@ -1,7 +1,7 @@
 import { chapterAnchors } from "./apps.mjs";
 import { builtInHarnesses } from "./assets/harnesses.js";
 import { harnessDisplay } from "./harness-display.mjs";
-import { linkTo, workbenchLayouts } from "./layout.mjs";
+import { downloadAction, linkTo, navIcon, workbenchLayouts } from "./layout.mjs";
 
 function harnessLinks(prefix) {
   return `<nav class="harness-directory" aria-label="Harness setup guides">${builtInHarnesses
@@ -20,7 +20,7 @@ function signature(primary) {
 }
 
 function actions(prefix) {
-  return `<div class="hero-actions"><a class="start-link" data-download-home href="${linkTo(prefix, "downloads")}">Download Supaplane ↓</a><a href="${linkTo(prefix, "pricing")}">Pricing →</a></div>`;
+  return `<div class="hero-actions">${downloadAction(prefix)}<a href="${linkTo(prefix, "pricing")}">${navIcon("pricing")}Pricing</a></div>`;
 }
 
 function sessionIndex() {
