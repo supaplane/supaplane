@@ -253,14 +253,24 @@ class ClaudeAgentSession implements AgentSession {
 
   send(prompt: string, attachments?: unknown[]): Promise<void> {
     void attachments;
+    this.#enqueue(prompt);
+    return Promise.resolve();
+  }
+
+  steer(prompt: string): Promise<void> {
+    this.#enqueue(prompt, "now");
+    return Promise.resolve();
+  }
+
+  #enqueue(prompt: string, priority?: SDKUserMessage["priority"]): void {
     const message: SDKUserMessage = {
       type: "user",
       session_id: this.#sessionId(),
       parent_tool_use_id: null,
       message: { role: "user", content: prompt },
+      ...(priority ? { priority, origin: { kind: "human" } } : {}),
     };
     this.#queue.push(message);
-    return Promise.resolve();
   }
 
   async abort(): Promise<void> {

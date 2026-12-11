@@ -1,9 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import {
-  AccessibilityInfo,
   type GestureResponderEvent,
-  LayoutAnimation,
-  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -11,101 +8,74 @@ import {
   View,
   useWindowDimensions,
 } from "react-native";
+import Feather from "@expo/vector-icons/Feather";
 
 import type { chatModel } from "../chat-model.js";
-import { colors, radius, spacing, typography } from "../theme.js";
+import { morphLayout } from "../morph-layout.js";
+import { ACCESSIBILITY_FONT_SCALE, colors, radius, spacing, typography } from "../theme.js";
+import { useReduceMotion } from "../use-reduce-motion.js";
 import { GlassSurface, useLiquidGlass } from "./glass-surface.js";
 import { ModelIcon } from "./model-mark.js";
 
 interface Props {
   draft: string;
   connected: boolean;
-  editable: boolean;
+  canSend: boolean;
+  canSteer: boolean;
+  model: ReturnType<typeof chatModel>;
+  queueMode: boolean;
   onChangeDraft: (draft: string) => void;
   onSend: () => void;
-  model: ReturnType<typeof chatModel>;
+  onSteer: () => void;
   onOptions: () => void;
   onAttachments: () => void;
 }
 
 const TOUCH_TARGET = 44;
-const MAX_PROMPT_HEIGHT = 160;
-const MAX_EXPANDED_HEIGHT = 240;
-const EXPANDED_PROMPT_HEIGHT = 112;
-const PROMPT_SCREEN_HEIGHT_DIVISOR = 3;
+const LINE_HEIGHT = 22;
 const PROMPT_PADDING = 10;
-const PROMPT_LINE_HEIGHT = 24;
-const MORPH_DURATION = 150;
-const EXPAND_SWIPE_DISTANCE = 32;
+const EXPAND_SWIPE_DISTANCE = 28;
 
 export function ChatComposer({
   draft,
   connected,
-  editable,
+  canSend,
+  canSteer,
+  model,
+  queueMode,
   onChangeDraft,
   onSend,
-  model,
+  onSteer,
   onOptions,
   onAttachments,
 }: Props) {
   const { fontScale, height } = useWindowDimensions();
+  const largeText = fontScale >= ACCESSIBILITY_FONT_SCALE;
   const [expanded, setExpanded] = useState(false);
-  const lineHeight = Math.max(
-    TOUCH_TARGET,
-    Math.ceil(PROMPT_LINE_HEIGHT * fontScale) + PROMPT_PADDING * 2,
-  );
+  const [focused, setFocused] = useState(false);
+  const [showDictationHint, setShowDictationHint] = useState(false);
+  const input = useRef<TextInput>(null);
+  const handleTouch = useRef<{ pageX: number; pageY: number } | null>(null);
+  const reduceMotion = useReduceMotion();
+  const glass = useLiquidGlass();
+  const scaledLine = Math.ceil(LINE_HEIGHT * fontScale);
+  const lineHeight = Math.max(TOUCH_TARGET, scaledLine + PROMPT_PADDING * 2);
+  const compactLimit = largeText ? Math.max(140, scaledLine * 2 + PROMPT_PADDING * 2) : 140;
   const maxHeight = Math.max(
     lineHeight,
-    Math.min(
-      expanded ? MAX_EXPANDED_HEIGHT : MAX_PROMPT_HEIGHT,
-      Math.floor(height / PROMPT_SCREEN_HEIGHT_DIVISOR),
-    ),
+    Math.min(expanded ? 220 : compactLimit, Math.floor(height / 3)),
   );
-  const minHeight = expanded
-    ? Math.min(maxHeight, Math.max(lineHeight, EXPANDED_PROMPT_HEIGHT))
-    : lineHeight;
-  const [measuredHeight, setMeasuredHeight] = useState(0);
-  const handleTouch = useRef<{ pageX: number; pageY: number } | null>(null);
-  const reduceMotion = useRef(true);
-  const glass = useLiquidGlass();
-  const promptHeight = Math.min(maxHeight, Math.max(minHeight, measuredHeight));
-  const sendDisabled = !editable || !draft.trim();
+  const minHeight = Math.min(maxHeight, Math.max(lineHeight, expanded ? 108 : focused ? 54 : 44));
+  const canSubmit = canSend && !!draft.trim();
+  const canSteerDraft = connected && canSteer && !!draft.trim();
+  const sendDisabled = !canSubmit && !canSteerDraft;
 
-  useEffect(() => {
-    if (Platform.OS !== "ios") return;
-    let readInitial = true;
-    const subscription = AccessibilityInfo.addEventListener("reduceMotionChanged", (enabled) => {
-      readInitial = false;
-      reduceMotion.current = enabled;
-    });
-    const readPreference = async (): Promise<void> => {
-      try {
-        const enabled = await AccessibilityInfo.isReduceMotionEnabled();
-        if (readInitial) reduceMotion.current = enabled;
-      } catch {
-        // Keep motion disabled when the system preference is unavailable.
-      }
-    };
-    void readPreference();
-    return () => {
-      readInitial = false;
-      subscription.remove();
-    };
-  }, []);
-
-  const morph = (): void => {
-    if (Platform.OS === "ios" && !reduceMotion.current) {
-      LayoutAnimation.configureNext({
-        duration: MORPH_DURATION,
-        update: { type: LayoutAnimation.Types.easeInEaseOut },
-      });
-    }
-  };
   const resize = (next: boolean): void => {
     if (next === expanded) return;
-    morph();
+    morphLayout(reduceMotion);
     setExpanded(next);
   };
+
   const finishSwipe = ({ nativeEvent }: GestureResponderEvent): void => {
     const start = handleTouch.current;
     handleTouch.current = null;
@@ -120,121 +90,141 @@ export function ChatComposer({
   };
 
   return (
-    <GlassSurface glass={glass} style={styles.surface}>
-      {/* The input measures its content independently of the animated glass frame. */}
-      <View style={[styles.promptSlot, { height: promptHeight }]}>
+    <GlassSurface glass={glass} cornerRadius={32} style={styles.surface}>
+      <View style={styles.promptSlot}>
         <TextInput
+          ref={input}
           accessibilityLabel="Message the agent"
-          accessibilityHint={
-            connected ? "Enter a prompt for this session" : "Sending is paused while offline"
-          }
-          editable={editable}
+          accessibilityHint={connected ? undefined : "Sending is paused while offline"}
           value={draft}
           onChangeText={onChangeDraft}
-          onLayout={({ nativeEvent }) => {
-            const nextHeight = Math.ceil(nativeEvent.layout.height);
-            if (nextHeight === measuredHeight) return;
-            if (nextHeight !== promptHeight) morph();
-            setMeasuredHeight(nextHeight);
+          onFocus={() => {
+            morphLayout(reduceMotion);
+            setFocused(true);
+          }}
+          onBlur={() => {
+            morphLayout(reduceMotion);
+            setFocused(false);
+            setShowDictationHint(false);
           }}
           multiline
+          keyboardAppearance="dark"
           style={[styles.prompt, { minHeight, maxHeight }]}
-          placeholder="Message the agent"
+          placeholder={largeText ? "Message" : "Message the agent"}
           placeholderTextColor={colors.textMuted}
           selectionColor={colors.accent}
         />
-      </View>
-      <View style={styles.controls}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Attachment options"
-          onPress={onAttachments}
-          style={({ pressed }) => [
-            styles.control,
-            styles.secondary,
-            glass && styles.glassControl,
-            pressed && styles.pressed,
-          ]}
-        >
-          <Text accessible={false} allowFontScaling={false} style={styles.glyph}>
-            +
-          </Text>
-        </Pressable>
         <View
+          style={styles.expander}
           onTouchStart={({ nativeEvent }) => {
-            const { pageX, pageY } = nativeEvent;
-            handleTouch.current = { pageX, pageY };
+            handleTouch.current = { pageX: nativeEvent.pageX, pageY: nativeEvent.pageY };
           }}
           onTouchEnd={finishSwipe}
           onTouchCancel={() => {
             handleTouch.current = null;
           }}
         >
+          <ComposerButton
+            label={expanded ? "Collapse draft" : "Expand draft"}
+            icon={expanded ? "minimize-2" : "maximize-2"}
+            onPress={() => resize(!expanded)}
+          />
+        </View>
+      </View>
+      {showDictationHint ? (
+        <Text accessibilityLiveRegion="polite" style={styles.dictationHint}>
+          Tap the microphone on the keyboard to dictate.
+        </Text>
+      ) : null}
+      <View style={styles.controls}>
+        <ComposerButton label="Attachments" icon="plus" onPress={onAttachments} />
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`${model.label}, model options`}
+          onPress={onOptions}
+          style={({ pressed }) => [styles.model, pressed && styles.pressed]}
+        >
+          <ModelIcon mark={model.mark} />
+          <Text style={styles.modelLabel} numberOfLines={1} maxFontSizeMultiplier={1.75}>
+            {model.label}
+          </Text>
+          <Feather accessible={false} name="chevron-down" size={13} color={colors.textSecondary} />
+        </Pressable>
+        <View style={styles.trailing}>
+          <ComposerButton
+            label="Keyboard dictation"
+            icon="mic"
+            onPress={() => {
+              input.current?.focus();
+              setShowDictationHint(true);
+            }}
+          />
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={expanded ? "Collapse draft" : "Expand draft"}
-            accessibilityState={{ expanded }}
-            onPress={() => resize(!expanded)}
+            accessibilityLabel={
+              queueMode
+                ? canSteerDraft && !canSubmit
+                  ? "Steer agent"
+                  : "Queue message"
+                : "Send message"
+            }
+            accessibilityHint={canSteer ? "Hold to steer the running agent" : undefined}
+            accessibilityActions={canSteer ? [{ name: "steer", label: "Steer agent" }] : []}
+            onAccessibilityAction={({ nativeEvent }) => {
+              if (nativeEvent.actionName === "steer") onSteer();
+            }}
+            accessibilityState={{ disabled: sendDisabled }}
+            disabled={sendDisabled}
+            onPress={canSubmit ? onSend : null}
+            onLongPress={canSteerDraft ? onSteer : null}
             style={({ pressed }) => [
               styles.control,
-              styles.secondary,
-              glass && styles.glassControl,
+              sendDisabled ? styles.sendDisabled : styles.send,
               pressed && styles.pressed,
             ]}
           >
-            <View accessible={false} style={[styles.chevron, expanded && styles.chevronDown]} />
+            <Feather
+              accessible={false}
+              name={queueMode ? "layers" : "arrow-up"}
+              size={20}
+              color={sendDisabled ? colors.textMuted : colors.textOnAccent}
+            />
           </Pressable>
         </View>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={`${model.label}, chat options`}
-          onPress={onOptions}
-          style={({ pressed }) => [
-            styles.model,
-            styles.secondary,
-            glass && styles.glassControl,
-            pressed && styles.pressed,
-          ]}
-        >
-          <ModelIcon mark={model.mark} />
-          <Text style={styles.modelLabel} numberOfLines={1}>
-            {model.label}
-          </Text>
-          <View accessible={false} style={[styles.chevron, styles.chevronDown]} />
-        </Pressable>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Send message"
-          accessibilityState={{ disabled: sendDisabled }}
-          disabled={sendDisabled}
-          onPress={onSend}
-          style={({ pressed }) => [
-            styles.control,
-            sendDisabled ? styles.sendDisabled : styles.send,
-            pressed && styles.pressed,
-          ]}
-        >
-          <Text
-            accessible={false}
-            allowFontScaling={false}
-            style={[styles.sendGlyph, sendDisabled && styles.disabledGlyph]}
-          >
-            ↑
-          </Text>
-        </Pressable>
       </View>
     </GlassSurface>
   );
 }
 
+function ComposerButton({
+  label,
+  icon,
+  onPress,
+}: {
+  label: string;
+  icon: React.ComponentProps<typeof Feather>["name"];
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      onPress={onPress}
+      style={({ pressed }) => [styles.control, styles.secondary, pressed && styles.pressed]}
+    >
+      <Feather accessible={false} name={icon} size={19} color={colors.text} />
+    </Pressable>
+  );
+}
+
 const styles = StyleSheet.create({
-  surface: {
-    padding: spacing.sm,
-  },
-  controls: {
+  surface: { padding: spacing.sm },
+  controls: { flexDirection: "row", alignItems: "center", gap: spacing.xs },
+  trailing: {
+    marginLeft: "auto",
     flexDirection: "row",
     alignItems: "center",
-    gap: spacing.sm,
+    gap: spacing.xs,
   },
   control: {
     width: TOUCH_TARGET,
@@ -246,45 +236,32 @@ const styles = StyleSheet.create({
   model: {
     flexDirection: "row",
     flexShrink: 1,
+    minWidth: TOUCH_TARGET,
     alignItems: "center",
     minHeight: TOUCH_TARGET,
-    marginLeft: "auto",
     borderRadius: radius.pill,
     paddingHorizontal: spacing.md,
-    gap: spacing.sm,
+    gap: spacing.xs,
+    backgroundColor: "rgba(255, 255, 255, 0.06)",
   },
   modelLabel: { ...typography.caption, color: colors.text, fontWeight: "600", flexShrink: 1 },
   secondary: {
-    backgroundColor: colors.surfaceRaised,
+    backgroundColor: "rgba(255, 255, 255, 0.06)",
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.border,
   },
-  glassControl: { backgroundColor: "#ffffff12", borderColor: "#ffffff1f" },
-  glyph: { color: colors.text, fontSize: 24 },
-  chevron: {
-    width: 7,
-    height: 7,
-    borderTopWidth: 1.5,
-    borderLeftWidth: 1.5,
-    borderColor: colors.textSecondary,
-    marginTop: 4,
-    transform: [{ rotate: "45deg" }],
-  },
-  chevronDown: { transform: [{ rotate: "225deg" }], marginTop: -4 },
   send: { backgroundColor: colors.accent },
   sendDisabled: { backgroundColor: colors.surfaceRaised },
-  sendGlyph: { color: colors.textOnAccent, fontSize: 24, fontWeight: "600" },
-  disabledGlyph: { color: colors.textMuted },
-  pressed: { opacity: 0.75 },
-  promptSlot: { marginHorizontal: spacing.sm },
+  pressed: { opacity: 0.72 },
+  promptSlot: { marginHorizontal: spacing.xs },
+  expander: { position: "absolute", right: 0, top: 0 },
   prompt: {
     ...typography.body,
-    lineHeight: PROMPT_LINE_HEIGHT,
-    position: "absolute",
-    top: 0,
-    left: 0,
-    right: 0,
+    lineHeight: LINE_HEIGHT,
+    paddingStart: spacing.sm,
+    paddingEnd: TOUCH_TARGET + spacing.xs,
     paddingVertical: PROMPT_PADDING,
     textAlignVertical: "top",
   },
+  dictationHint: { ...typography.caption, marginHorizontal: spacing.md, paddingBottom: spacing.xs },
 });

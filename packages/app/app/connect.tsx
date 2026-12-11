@@ -103,7 +103,7 @@ export default function ConnectScreen() {
               value={label}
               onChangeText={setLabel}
               placeholder="Work Mac"
-              hint="Shown in the connection banner"
+              hint="Shown in Hosts"
             />
           </View>
 

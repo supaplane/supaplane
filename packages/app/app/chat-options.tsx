@@ -1,5 +1,14 @@
 import { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import Feather from "@expo/vector-icons/Feather";
+import {
+  ActivityIndicator,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
+} from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import {
   ProviderModelSchema,
@@ -10,11 +19,16 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { chatModel } from "../src/chat-model.js";
+import { Button } from "../src/components/Button.js";
+import { GlassButton } from "../src/components/glass-button.js";
 import { GlassSurface, useLiquidGlass } from "../src/components/glass-surface.js";
 import { ModelIcon } from "../src/components/model-mark.js";
+import { morphLayout } from "../src/morph-layout.js";
+import { sessionNeedsAttention } from "../src/permission-prompt.js";
 import { useConnectionStore } from "../src/state/connection-store.js";
+import { useReduceMotion } from "../src/use-reduce-motion.js";
 import { useStartupRedirect } from "../src/use-startup-redirect.js";
-import { colors, radius, spacing, typography } from "../src/theme.js";
+import { ACCESSIBILITY_FONT_SCALE, colors, radius, spacing, typography } from "../src/theme.js";
 
 type Catalog<T> = { status: "loading" | "error" | "managed" } | { status: "ready"; items: T[] };
 
@@ -23,12 +37,21 @@ type Section = "new" | "chats" | "attachments";
 export default function ChatOptions() {
   useStartupRedirect();
   const router = useRouter();
-  const { workspaceId, sessionId, section } = useLocalSearchParams<{
-    workspaceId: string;
-    sessionId: string;
+  const {
+    workspaceId: initialWorkspaceId,
+    sessionId,
+    section,
+    source,
+  } = useLocalSearchParams<{
+    workspaceId?: string;
+    sessionId?: string;
     section: Section;
+    source?: "dock";
   }>();
-  const [page, setPage] = useState<Section>(section === "attachments" ? "attachments" : "new");
+  const [pickedWorkspaceId, setPickedWorkspaceId] = useState("");
+  const workspaceId = pickedWorkspaceId || (initialWorkspaceId ?? "");
+  const fromDock = source === "dock";
+  const [page, setPage] = useState<Section>(section ?? "new");
   const [picker, setPicker] = useState<"model" | "mode" | null>(null);
   const [modelId, setModelId] = useState("");
   const [modeId, setModeId] = useState("");
@@ -37,15 +60,22 @@ export default function ChatOptions() {
   const [requested, setRequested] = useState(false);
   const requestedRef = useRef(false);
   const glass = useLiquidGlass();
+  const reduceMotion = useReduceMotion();
+  const { fontScale } = useWindowDimensions();
+  const largeText = fontScale >= ACCESSIBILITY_FONT_SCALE;
   const client = useConnectionStore((state) => state.client);
   const connected = useConnectionStore((state) => state.status === "connected");
-  const workspace = useConnectionStore((state) => state.workspaces.get(workspaceId));
+  const workspaces = useConnectionStore((state) => state.workspaces);
+  const workspace = workspaces.get(workspaceId);
   const sessions = useConnectionStore((state) => state.sessions);
   const selectSession = useConnectionStore((state) => state.selectSession);
   const clearEvents = useConnectionStore((state) => state.clearEvents);
-  const requestedSession = sessions.get(sessionId);
+  const pauseQueuedPrompt = useConnectionStore((state) => state.pauseQueuedPrompt);
+  const requestedSession = sessions.get(sessionId ?? "");
   const session = requestedSession?.workspaceId === workspaceId ? requestedSession : undefined;
-  const providerId = session?.providerId ?? "claude";
+  const activeSession = fromDock ? sessions.get(workspace?.activeSessionId ?? "") : undefined;
+  const hostProvider = fromDock ? client?.helloAck?.capabilities.providers[0] : undefined;
+  const providerId = session?.providerId ?? activeSession?.providerId ?? hostProvider ?? "claude";
   const provider = chatModel({ providerId });
   // OpenCode advertises modes but its adapter does not apply the mode when starting a session.
   const canSelectMode = providerId === "claude";
@@ -57,8 +87,9 @@ export default function ChatOptions() {
       : undefined;
   const visibleSessions = Array.from(sessions.values())
     .filter((item) => item.workspaceId === workspaceId)
-    .sort((left, right) => right.startedAt - left.startedAt);
-  const loadCatalog = page === "new" && connected;
+    .sort((left, right) => right.updatedAt - left.updatedAt);
+  const chooseWorkspace = fromDock && !workspace;
+  const loadCatalog = page === "new" && connected && !chooseWorkspace;
 
   useEffect(() => {
     if (!client || !loadCatalog) return;
@@ -108,54 +139,98 @@ export default function ChatOptions() {
     setPage("chats");
   };
 
+  const showPicker = (next: typeof picker): void => {
+    morphLayout(reduceMotion);
+    setPicker(next === picker ? null : next);
+  };
+
   return (
     <SafeAreaView style={styles.sheet} edges={["left", "right", "bottom"]}>
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <View style={styles.header}>
-          <Text accessibilityRole="header" style={typography.title}>
-            {page === "attachments" ? "Attachments" : "Chat options"}
+          <Text accessibilityRole="header" maxFontSizeMultiplier={2} style={styles.title}>
+            {page === "attachments"
+              ? "Attachments"
+              : page === "chats"
+                ? "Chat history"
+                : fromDock
+                  ? "New chat"
+                  : "Chat options"}
           </Text>
-          <GlassSurface glass={glass}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Close chat options"
-              onPress={() => router.back()}
-              style={({ pressed }) => [styles.close, pressed && styles.pressed]}
-            >
-              <Text accessible={false} style={styles.closeGlyph}>
-                ×
-              </Text>
-            </Pressable>
-          </GlassSurface>
+          <GlassButton
+            glass={glass}
+            accessibilityLabel="Close chat options"
+            onPress={() => router.back()}
+            contentStyle={styles.close}
+          >
+            <Feather
+              accessible={false}
+              allowFontScaling={false}
+              name="x"
+              size={largeText ? 26 : 20}
+              color={colors.text}
+            />
+          </GlassButton>
         </View>
-        {page === "attachments" ? (
+        {chooseWorkspace ? (
+          <View style={styles.group}>
+            <Text style={styles.note}>Choose a workspace</Text>
+            {[...workspaces.values()]
+              .sort((left, right) => left.cwd.localeCompare(right.cwd))
+              .map((option) => (
+                <Pressable
+                  key={option.workspaceId}
+                  accessibilityRole="button"
+                  onPress={() => setPickedWorkspaceId(option.workspaceId)}
+                  style={({ pressed }) => [styles.row, pressed && styles.selected]}
+                >
+                  <View style={styles.chatTitle}>
+                    <Text style={styles.rowTitle}>{option.repoName ?? option.cwd}</Text>
+                    <Text style={typography.caption} numberOfLines={largeText ? 0 : 1}>
+                      {option.branch ?? option.cwd}
+                    </Text>
+                  </View>
+                </Pressable>
+              ))}
+            {workspaces.size === 0 ? (
+              <Text style={styles.note}>No workspaces are available.</Text>
+            ) : null}
+          </View>
+        ) : page === "attachments" ? (
           <View style={styles.group}>
             <Text style={styles.rowTitle}>Photos and files</Text>
             <Text style={typography.bodyMuted}>
-              The connected daemon does not support sending attachments.
+              File and photo sending is unavailable. You can paste text into your draft.
             </Text>
           </View>
         ) : (
           <>
-            <View style={styles.tabs}>
+            <GlassSurface glass={glass} cornerRadius={radius.pill} style={styles.tabs}>
               {(["new", "chats"] as const).map((tab) => (
                 <Pressable
                   key={tab}
-                  accessibilityRole="tab"
+                  accessibilityRole="button"
+                  accessibilityShowsLargeContentViewer
+                  accessibilityLargeContentTitle={tab === "new" ? "New chat" : "History"}
                   accessibilityState={{ selected: page === tab }}
                   onPress={() => setPage(tab)}
                   style={[styles.tab, page === tab && styles.selected]}
                 >
-                  <Text style={styles.rowTitle}>{tab === "new" ? "New chat" : "Chats"}</Text>
+                  <Text style={styles.tabLabel} maxFontSizeMultiplier={1.65}>
+                    {tab === "new" ? "New chat" : "History"}
+                  </Text>
                 </Pressable>
               ))}
-            </View>
+            </GlassSurface>
             {page === "new" ? (
               <>
                 <View style={styles.provider}>
-                  <ModelIcon mark={provider.mark} />
+                  <ModelIcon mark={provider.mark} size={largeText ? 26 : 18} />
                   <Text style={styles.rowTitle}>{provider.label}</Text>
                 </View>
+                {fromDock && workspace ? (
+                  <Text style={typography.caption}>{workspace.repoName ?? workspace.cwd}</Text>
+                ) : null}
                 {session ? (
                   <Text style={typography.bodyMuted}>
                     Model and mode apply to a new chat. This chat keeps its settings.
@@ -170,44 +245,39 @@ export default function ChatOptions() {
                     selection={modelId}
                     open={connected && picker === "model"}
                     catalog={models}
-                    onToggle={() => setPicker(picker === "model" ? null : "model")}
+                    onToggle={() => showPicker("model")}
                     onSelect={(id) => {
                       setModelId(id);
-                      setPicker(null);
+                      showPicker(null);
                     }}
                     connected={connected}
+                    largeText={largeText}
                   />
                   <OptionPicker
                     title="Mode"
                     selection={modeId}
                     open={connected && picker === "mode"}
                     catalog={canSelectMode ? modes : { status: "managed" }}
-                    onToggle={() => setPicker(picker === "mode" ? null : "mode")}
+                    onToggle={() => showPicker("mode")}
                     onSelect={(id) => {
                       setModeId(id);
-                      setPicker(null);
+                      showPicker(null);
                     }}
                     connected={connected}
+                    largeText={largeText}
                   />
-                  <View style={styles.row}>
+                  <View style={[styles.row, largeText && styles.stackedRow]}>
                     <Text style={styles.rowTitle}>Thinking</Text>
-                    <Text style={styles.rowValue}>
+                    <Text style={[styles.rowValue, largeText && styles.stackedValue]}>
                       {model?.reasoning === false ? "Unavailable" : "Provider managed"}
                     </Text>
                   </View>
                 </View>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityState={{ disabled: requested || !workspace || !connected }}
+                <Button
+                  label="Start chat"
                   disabled={requested || !workspace || !connected}
                   onPress={start}
-                  style={({ pressed }) => [
-                    styles.start,
-                    (requested || !workspace || !connected || pressed) && styles.pressed,
-                  ]}
-                >
-                  <Text style={styles.startText}>Start chat</Text>
-                </Pressable>
+                />
               </>
             ) : (
               <View style={styles.group}>
@@ -228,26 +298,46 @@ export default function ChatOptions() {
                       accessibilityState={{ selected: sessionId === item.sessionId }}
                       onPress={() => {
                         selectSession(workspaceId, item.sessionId);
-                        router.back();
+                        if (fromDock) {
+                          router.replace({
+                            pathname: "/session/[id]",
+                            params: { id: workspaceId },
+                          });
+                        } else {
+                          router.back();
+                        }
                       }}
                       style={({ pressed }) => [styles.row, pressed && styles.selected]}
                     >
-                      <ModelIcon mark={identity.mark} />
+                      <ModelIcon mark={identity.mark} size={largeText ? 26 : 18} />
                       <View style={styles.chatTitle}>
-                        <Text style={styles.rowTitle}>{item.title ?? identity.label}</Text>
-                        <Text style={typography.caption}>
-                          {item.title
-                            ? identity.label
-                            : new Date(item.startedAt).toLocaleTimeString([], {
-                                hour: "numeric",
-                                minute: "2-digit",
-                              })}
+                        <Text style={styles.rowTitle} numberOfLines={largeText ? 0 : 1}>
+                          {item.title ?? identity.label}
+                        </Text>
+                        <Text style={typography.caption} numberOfLines={largeText ? 0 : 1}>
+                          {sessionNeedsAttention(item.status)
+                            ? "Needs approval"
+                            : item.status === "running"
+                              ? "Working"
+                              : identity.label}
+                          {" · "}
+                          {new Date(item.updatedAt).toLocaleDateString([], {
+                            month: "short",
+                            day: "numeric",
+                          })}
                         </Text>
                       </View>
                       {sessionId === item.sessionId ? <Text style={styles.check}>✓</Text> : null}
                     </Pressable>
                   );
                 })}
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => router.dismissTo("/sessions")}
+                  style={styles.row}
+                >
+                  <Text style={styles.rowTitle}>All sessions</Text>
+                </Pressable>
                 {session ? (
                   <>
                     <Pressable
@@ -256,6 +346,7 @@ export default function ChatOptions() {
                       disabled={!connected}
                       onPress={() => {
                         if (!client || !connected) return;
+                        pauseQueuedPrompt(session.sessionId);
                         client.sendCommand({ type: "session.abort", sessionId: session.sessionId });
                         router.back();
                       }}
@@ -294,6 +385,7 @@ function OptionPicker({
   onSelect,
   catalog,
   connected,
+  largeText,
 }: {
   title: string;
   selection: string;
@@ -302,6 +394,7 @@ function OptionPicker({
   onSelect: (id: string) => void;
   catalog: Catalog<{ id: string; label: string; description?: string | undefined }>;
   connected: boolean;
+  largeText: boolean;
 }) {
   const items = catalog.status === "ready" ? catalog.items : [];
   const defaultLabel = catalog.status === "managed" ? "Provider managed" : "Provider default";
@@ -314,7 +407,11 @@ function OptionPicker({
         accessibilityState={{ expanded: open, disabled: !available }}
         disabled={!available}
         onPress={onToggle}
-        style={({ pressed }) => [styles.row, pressed && styles.selected]}
+        style={({ pressed }) => [
+          styles.row,
+          largeText && styles.stackedRow,
+          (open || pressed) && styles.selected,
+        ]}
       >
         <Text style={styles.rowTitle}>{title}</Text>
         {connected && catalog.status === "loading" ? (
@@ -323,7 +420,7 @@ function OptionPicker({
             color={colors.textMuted}
           />
         ) : (
-          <Text style={styles.rowValue}>
+          <Text style={[styles.rowValue, largeText && styles.stackedValue]}>
             {connected && catalog.status === "error" ? "Could not load choices" : label}
           </Text>
         )}
@@ -360,13 +457,11 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     gap: spacing.sm,
   },
+  title: { ...typography.title, flexShrink: 1 },
   provider: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
-  close: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
-  closeGlyph: { color: colors.text, fontSize: 24 },
+  close: { width: 44, height: 44 },
   tabs: {
     flexDirection: "row",
-    backgroundColor: colors.surface,
-    borderRadius: radius.pill,
     padding: spacing.xs,
     gap: spacing.xs,
   },
@@ -378,10 +473,11 @@ const styles = StyleSheet.create({
     borderRadius: radius.pill,
     padding: spacing.sm,
   },
+  tabLabel: { ...typography.body, fontWeight: "600", textAlign: "center" },
   selected: { backgroundColor: colors.surfaceRaised },
   group: {
     backgroundColor: colors.surface,
-    borderRadius: radius.lg,
+    borderRadius: spacing.xl,
     padding: spacing.sm,
     gap: spacing.xs,
   },
@@ -393,23 +489,15 @@ const styles = StyleSheet.create({
     gap: spacing.md,
     paddingHorizontal: spacing.sm,
     paddingVertical: spacing.xs,
-    borderRadius: radius.md,
+    borderRadius: spacing.lg,
   },
   rowTitle: { ...typography.body, fontWeight: "600", flexShrink: 1 },
   rowValue: { ...typography.bodyMuted, flexShrink: 1, textAlign: "right" },
+  stackedRow: { flexDirection: "column", alignItems: "flex-start", gap: spacing.xs },
+  stackedValue: { textAlign: "left" },
   chatTitle: { flex: 1, gap: spacing.xs },
   check: { color: colors.accent },
   note: { ...typography.bodyMuted, padding: spacing.sm },
   choice: { marginLeft: spacing.md },
-  start: {
-    minHeight: 44,
-    alignItems: "center",
-    justifyContent: "center",
-    borderRadius: radius.pill,
-    backgroundColor: colors.accent,
-    padding: spacing.sm,
-  },
-  startText: { ...typography.body, color: colors.textOnAccent, fontWeight: "600" },
-  pressed: { opacity: 0.6 },
   stop: { ...typography.body, color: colors.dangerText },
 });

@@ -1,12 +1,16 @@
 import { useEffect } from "react";
 import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
+import { useWindowDimensions } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { useConnectionStore } from "../src/state/connection-store.js";
+import { ACCESSIBILITY_FONT_SCALE } from "../src/theme.js";
 
 export default function RootLayout(): React.JSX.Element {
   const hydrate = useConnectionStore((s) => s.hydrate);
+  const { fontScale } = useWindowDimensions();
+  const largeText = fontScale >= ACCESSIBILITY_FONT_SCALE;
 
   useEffect(() => {
     void hydrate();
@@ -29,6 +33,16 @@ export default function RootLayout(): React.JSX.Element {
         <Stack.Screen name="session/[id]" options={{ headerShown: true }} />
         <Stack.Screen
           name="chat-options"
+          options={{
+            headerShown: false,
+            presentation: "formSheet",
+            sheetAllowedDetents: largeText ? [1] : [0.55, 1],
+            sheetGrabberVisible: true,
+            sheetCornerRadius: 28,
+          }}
+        />
+        <Stack.Screen
+          name="chat-activity"
           options={{
             headerShown: false,
             presentation: "formSheet",

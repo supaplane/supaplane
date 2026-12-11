@@ -1,23 +1,31 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
+  Alert,
   Keyboard,
   KeyboardAvoidingView,
   Platform,
+  Pressable,
   ScrollView,
   StyleSheet,
   Text,
+  useWindowDimensions,
   View,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
-import { useHeaderHeight } from "@react-navigation/elements";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
-import type { AgentEvent } from "@echohello/protocol";
+import Feather from "@expo/vector-icons/Feather";
+import type { AgentEvent, SessionStatus } from "@echohello/protocol";
 
 import { ConnectionBanner } from "../../src/components/ConnectionBanner.js";
 import { Button } from "../../src/components/Button.js";
 import { ChatComposer } from "../../src/components/chat-composer.js";
+import { ChatThread } from "../../src/components/chat-thread.js";
+import { GlassSurface, useLiquidGlass } from "../../src/components/glass-surface.js";
+import { GlassButton } from "../../src/components/glass-button.js";
 import { PermissionPrompt } from "../../src/components/PermissionPrompt.js";
+import { canSendFollowUp, turnInProgress } from "../../src/chat-follow-up.js";
 import { chatModel } from "../../src/chat-model.js";
+import { chatTranscript, toolDiff, type LocalPrompt } from "../../src/chat-transcript.js";
 import {
   pendingPermission,
   permissionResolveCommand,
@@ -25,12 +33,55 @@ import {
 } from "../../src/permission-prompt.js";
 import { useConnectionStore } from "../../src/state/connection-store.js";
 import { useStartupRedirect } from "../../src/use-startup-redirect.js";
-import { colors, spacing, typography } from "../../src/theme.js";
+import { ACCESSIBILITY_FONT_SCALE, colors, radius, spacing, typography } from "../../src/theme.js";
+
+const EMPTY_EVENTS: readonly AgentEvent[] = [];
+const EMPTY_PROMPTS: readonly LocalPrompt[] = [];
+const suggestions = [
+  { label: "Continue", icon: "play", prompt: "Continue from where you left off." },
+  {
+    label: "Review changes",
+    icon: "git-pull-request",
+    prompt: "Review the current changes and flag anything that needs attention.",
+  },
+  {
+    label: "Resolve conflicts",
+    icon: "git-merge",
+    prompt: "Check for merge conflicts and resolve any you find.",
+  },
+] as const;
+
+const statusLabels: Record<SessionStatus, string> = {
+  idle: "Ready",
+  running: "Working",
+  waiting: "Waiting",
+  paused: "Paused",
+  error: "Error",
+  done: "Done",
+};
 
 export default function SessionScreen() {
   useStartupRedirect();
   const router = useRouter();
-  const headerHeight = useHeaderHeight();
+  const insets = useSafeAreaInsets();
+  const glass = useLiquidGlass();
+  const { fontScale } = useWindowDimensions();
+  const largeText = fontScale >= ACCESSIBILITY_FONT_SCALE;
+  const [keyboardOpen, setKeyboardOpen] = useState(false);
+  useEffect(() => {
+    const show = Keyboard.addListener(
+      Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow",
+      () => setKeyboardOpen(true),
+    );
+    const hide = Keyboard.addListener(
+      Platform.OS === "ios" ? "keyboardWillHide" : "keyboardDidHide",
+      () => setKeyboardOpen(false),
+    );
+    return () => {
+      show.remove();
+      hide.remove();
+    };
+  }, []);
   const params = useLocalSearchParams<{ id: string }>();
   const workspaceId =
     typeof params.id === "string"
@@ -44,6 +95,11 @@ export default function SessionScreen() {
   );
   const sessions = useConnectionStore((s) => s.sessions);
   const client = useConnectionStore((s) => s.client);
+  const submitPrompt = useConnectionStore((s) => s.submitPrompt);
+  const steerPrompt = useConnectionStore((s) => s.steerPrompt);
+  const updateDraft = useConnectionStore((s) => s.updateDraft);
+  const sendQueuedPrompt = useConnectionStore((s) => s.sendQueuedPrompt);
+  const cancelQueuedPrompt = useConnectionStore((s) => s.cancelQueuedPrompt);
   const status = useConnectionStore((s) => s.status);
 
   const selectedSessionId = useConnectionStore(
@@ -55,17 +111,27 @@ export default function SessionScreen() {
     null;
   const activeSessionId = activeSession?.sessionId ?? null;
   const connected = status === "connected";
+  const model = activeSession ? chatModel(activeSession) : null;
+  const sessionStatus = activeSession?.status ?? "idle";
+  const events = useConnectionStore(
+    (s) => (activeSessionId ? s.events.get(activeSessionId) : undefined) ?? EMPTY_EVENTS,
+  );
+  const prompts = useConnectionStore(
+    (s) => (activeSessionId ? s.localPrompts.get(activeSessionId) : undefined) ?? EMPTY_PROMPTS,
+  );
+  const queued = useConnectionStore((s) =>
+    activeSessionId ? s.queuedFollowUps.get(activeSessionId) : undefined,
+  );
+  const sending = useConnectionStore((s) => !!activeSessionId && s.sending.has(activeSessionId));
+  const hasDiff = useMemo(
+    () => chatTranscript(events).some((item) => item.kind === "tool" && !!toolDiff(item)),
+    [events],
+  );
 
-  const allEvents = useConnectionStore((s) => s.events);
-  const events = useMemo(() => {
-    if (!activeSessionId) return [] as AgentEvent[];
-    return allEvents.get(activeSessionId) ?? [];
-  }, [allEvents, activeSessionId]);
-
-  const [drafts, setDrafts] = useState<Map<string, string>>(() => new Map());
   const [sentRequestIds, setSentRequestIds] = useState<Set<string>>(() => new Set());
-  const draft = activeSessionId ? (drafts.get(activeSessionId) ?? "") : "";
-  const scrollRef = useRef<ScrollView>(null);
+  const draft = useConnectionStore((s) =>
+    activeSessionId ? (s.drafts.get(activeSessionId) ?? "") : "",
+  );
   const pending = useMemo(
     () => pendingPermission(events, activeSession?.status ?? null),
     [events, activeSession?.status],
@@ -73,35 +139,21 @@ export default function SessionScreen() {
   const hasDecided = pending !== null && sentRequestIds.has(pending.requestId);
 
   const setDraft = (value: string): void => {
-    if (!activeSessionId) return;
-    setDrafts((previous) => {
-      const next = new Map(previous);
-      if (value) next.set(activeSessionId, value);
-      else next.delete(activeSessionId);
-      return next;
-    });
+    if (activeSessionId) updateDraft(activeSessionId, value);
   };
-
-  useEffect(() => {
-    if (events.length === 0) return;
-    const id = setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 50);
-    return () => clearTimeout(id);
-  }, [events.length]);
 
   const send = (): void => {
-    if (!client || !connected) return;
     const prompt = draft.trim();
     if (!activeSessionId || !prompt) return;
-    client.sendCommand({
-      type: "session.send",
-      sessionId: activeSessionId,
-      prompt,
-      attachments: [],
-    });
-    setDraft("");
+    if (submitPrompt(activeSessionId, prompt)) setDraft("");
   };
 
-  const openOptions = (section: "new" | "attachments"): void => {
+  const steer = (): void => {
+    if (activeSessionId && steerPrompt(activeSessionId, draft.trim())) return;
+    Alert.alert("Steering unavailable", "You can queue this draft for after the current turn.");
+  };
+
+  const openOptions = (section: "new" | "attachments" | "chats"): void => {
     Keyboard.dismiss();
     router.push({
       pathname: "/chat-options",
@@ -109,75 +161,188 @@ export default function SessionScreen() {
     });
   };
 
+  const openActivity = (itemKey: string): void => {
+    if (!activeSessionId) return;
+    Keyboard.dismiss();
+    router.push({
+      pathname: "/chat-activity",
+      params: { workspaceId, sessionId: activeSessionId, itemKey },
+    });
+  };
+
   const decide = (decision: PermissionDecisionName): void => {
     if (!client || !connected || pending === null || hasDecided) return;
     const { requestId } = pending;
-    client.sendCommand(permissionResolveCommand(requestId, decision));
+    try {
+      client.sendCommand(permissionResolveCommand(requestId, decision));
+    } catch {
+      return;
+    }
     setSentRequestIds((previous) => new Set(previous).add(requestId));
   };
 
-  return (
-    <SafeAreaView style={styles.root} edges={["top", "left", "right", "bottom"]}>
-      <Stack.Screen
-        options={{
-          title: workspace?.repoName ?? workspace?.cwd ?? "Session",
-        }}
-      />
-      <ConnectionBanner />
+  const approval = pending ? (
+    <PermissionPrompt
+      pending={pending}
+      disabled={!client || !connected || hasDecided}
+      onDecide={decide}
+      inline={largeText}
+    />
+  ) : null;
 
-      <View style={styles.metaRow}>
-        <Text style={styles.meta} numberOfLines={1}>
-          {workspace?.branch ?? "no branch"} · {workspace?.cwd ?? "unknown cwd"}
-        </Text>
-        <Text style={styles.metaDim}>
-          {activeSession
-            ? `${activeSession.providerId} · ${activeSession.status}`
-            : "no active session"}
-        </Text>
+  return (
+    <SafeAreaView style={styles.root} edges={["top", "left", "right"]}>
+      <Stack.Screen options={{ headerShown: false }} />
+      {connected ? null : <ConnectionBanner />}
+      <View style={styles.header}>
+        <GlassButton
+          glass={glass}
+          accessibilityLabel="Chat history"
+          onPress={() => openOptions("chats")}
+          contentStyle={styles.navButton}
+        >
+          <Feather accessible={false} name="menu" size={19} color={colors.text} />
+        </GlassButton>
+        <View style={styles.contextCopy}>
+          <Text
+            accessibilityRole="header"
+            style={styles.chatTitle}
+            numberOfLines={largeText ? 2 : 1}
+            maxFontSizeMultiplier={2}
+          >
+            {activeSession?.title ?? workspace?.repoName ?? "Chat"}
+          </Text>
+          <View style={styles.metadata}>
+            {workspace?.branch ? (
+              <View style={styles.branch}>
+                <Feather accessible={false} name="git-branch" size={12} color={colors.textMuted} />
+                <Text style={styles.branchLabel} numberOfLines={1} maxFontSizeMultiplier={2}>
+                  {workspace.branch}
+                </Text>
+              </View>
+            ) : null}
+            <View
+              style={[
+                styles.statusDot,
+                (sessionStatus === "running" || sessionStatus === "waiting") && styles.liveDot,
+                sessionStatus === "error" && styles.errorDot,
+              ]}
+            />
+            <Text style={typography.caption} maxFontSizeMultiplier={2}>
+              {statusLabels[sessionStatus]}
+            </Text>
+          </View>
+        </View>
+        <GlassSurface glass={glass} cornerRadius={radius.pill} style={styles.headerActions}>
+          {hasDiff ? (
+            <NavButton
+              label="View file diffs"
+              icon="git-pull-request"
+              onPress={() => openActivity("changes")}
+            />
+          ) : null}
+          <NavButton label="New chat" icon="edit" onPress={() => openOptions("new")} />
+        </GlassSurface>
       </View>
+      {activeSession && !keyboardOpen ? (
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          style={styles.suggestions}
+          contentContainerStyle={styles.suggestionsContent}
+          keyboardShouldPersistTaps="handled"
+        >
+          {suggestions.map((suggestion) => (
+            <GlassButton
+              key={suggestion.label}
+              glass={glass}
+              accessibilityHint="Adds a suggested prompt to the draft"
+              onPress={() =>
+                setDraft(
+                  draft.trim() ? `${draft.trimEnd()}\n\n${suggestion.prompt}` : suggestion.prompt,
+                )
+              }
+              contentStyle={styles.suggestion}
+            >
+              <Feather
+                accessible={false}
+                name={suggestion.icon}
+                size={14}
+                color={colors.textMuted}
+              />
+              <Text style={styles.suggestionLabel} maxFontSizeMultiplier={2}>
+                {suggestion.label}
+              </Text>
+            </GlassButton>
+          ))}
+        </ScrollView>
+      ) : null}
 
       <KeyboardAvoidingView
         behavior={Platform.OS === "ios" ? "padding" : undefined}
         style={styles.flex}
-        keyboardVerticalOffset={Platform.OS === "ios" ? headerHeight : 0}
       >
-        <ScrollView
-          ref={scrollRef}
-          style={styles.transcript}
-          contentContainerStyle={styles.transcriptContent}
-          keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"}
-          keyboardShouldPersistTaps="handled"
-        >
-          {events.length === 0 ? (
-            <Text style={styles.empty}>
-              {activeSession
-                ? "Waiting for the agent. Send a prompt below to get started."
-                : "No active session. Start one to begin streaming events."}
-            </Text>
-          ) : (
-            events.map((event, index) => (
-              <TranscriptLine key={`${event.type}-${index}-${event.ts}`} event={event} />
-            ))
-          )}
-        </ScrollView>
+        <ChatThread
+          key={activeSessionId ?? workspaceId}
+          events={events}
+          prompts={prompts}
+          model={model}
+          status={sessionStatus}
+          pendingRequestId={pending?.requestId}
+          footer={largeText ? approval : null}
+          onInspect={openActivity}
+        />
 
-        {pending !== null ? (
-          <PermissionPrompt
-            pending={pending}
-            disabled={!client || !connected || hasDecided}
-            onDecide={decide}
-          />
+        {largeText ? null : approval}
+
+        {activeSessionId && queued ? (
+          <View style={styles.queue}>
+            <Feather accessible={false} name="layers" size={16} color={colors.accent} />
+            <View style={styles.queueCopy}>
+              <Text style={styles.suggestionLabel}>
+                {queued.automatic && turnInProgress(sessionStatus)
+                  ? "Queued for next turn"
+                  : "Queued message"}
+              </Text>
+              <Text style={typography.caption} numberOfLines={1}>
+                {queued.text}
+              </Text>
+            </View>
+            {connected && canSendFollowUp(sessionStatus) && !sending ? (
+              <NavButton
+                label="Send queued message"
+                icon="arrow-up"
+                onPress={() => sendQueuedPrompt(activeSessionId)}
+              />
+            ) : null}
+            <NavButton
+              label="Cancel queued message"
+              icon="x"
+              onPress={() => {
+                if (!draft.trim()) setDraft(queued.text);
+                cancelQueuedPrompt(activeSessionId);
+              }}
+            />
+          </View>
         ) : null}
 
-        <View style={styles.composer}>
-          {activeSession ? (
+        <View
+          style={[
+            styles.composer,
+            { paddingBottom: keyboardOpen ? spacing.sm : Math.max(insets.bottom, spacing.md) },
+          ]}
+        >
+          {model ? (
             <ChatComposer
               draft={draft}
               connected={connected}
-              editable={!!client && connected}
-              model={chatModel(activeSession)}
+              canSend={connected && !queued && !sending && sessionStatus !== "paused"}
+              queueMode={turnInProgress(sessionStatus)}
+              canSteer={activeSession?.canSteer === true && sessionStatus === "running"}
+              model={model}
               onChangeDraft={setDraft}
               onSend={send}
+              onSteer={steer}
               onOptions={() => openOptions("new")}
               onAttachments={() => openOptions("attachments")}
             />
@@ -190,93 +355,80 @@ export default function SessionScreen() {
   );
 }
 
-function TranscriptLine({ event }: { event: AgentEvent }) {
-  switch (event.type) {
-    case "message.delta":
-    case "message.final":
-      return (
-        <View style={styles.line}>
-          <Text style={styles.lineKind}>msg</Text>
-          <Text style={styles.lineText}>{event.text}</Text>
-        </View>
-      );
-    case "tool.start":
-      return (
-        <View style={styles.line}>
-          <Text style={[styles.lineKind, styles.toolKind]}>tool</Text>
-          <Text style={styles.lineText}>▶ {event.name}</Text>
-        </View>
-      );
-    case "tool.result":
-      return (
-        <View style={styles.line}>
-          <Text style={[styles.lineKind, styles.toolKind]}>tool</Text>
-          <Text style={styles.lineText}>
-            ✓ {event.toolCallId} · {event.durationMs}ms
-          </Text>
-        </View>
-      );
-    case "status":
-      return (
-        <View style={styles.line}>
-          <Text style={[styles.lineKind, styles.statusKind]}>status</Text>
-          <Text style={styles.lineText}>{event.status}</Text>
-        </View>
-      );
-    case "error":
-      return (
-        <View style={styles.line}>
-          <Text style={[styles.lineKind, styles.errorKind]}>error</Text>
-          <Text style={styles.lineText}>
-            {event.code}: {event.message}
-          </Text>
-        </View>
-      );
-    case "permission_request":
-      return (
-        <View style={styles.line}>
-          <Text style={[styles.lineKind, styles.warnKind]}>perm</Text>
-          <Text style={styles.lineText}>{event.reason}</Text>
-        </View>
-      );
-    case "tool.progress":
-      return null;
-    default: {
-      const _exhaustive: never = event;
-      return _exhaustive ? null : null;
-    }
-  }
+function NavButton({
+  label,
+  icon,
+  onPress,
+}: {
+  label: string;
+  icon: React.ComponentProps<typeof Feather>["name"];
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      onPress={onPress}
+      style={({ pressed }) => [styles.navButton, pressed && styles.pressed]}
+    >
+      <Feather accessible={false} name={icon} size={19} color={colors.text} />
+    </Pressable>
+  );
 }
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
   flex: { flex: 1 },
-  metaRow: {
+  header: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.md,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.xs,
+  },
+  headerActions: { flexDirection: "row", paddingHorizontal: spacing.xs },
+  navButton: {
+    width: 44,
+    height: 44,
+    borderRadius: radius.pill,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  pressed: { opacity: 0.72 },
+  contextCopy: { flex: 1, minWidth: 0, gap: 2 },
+  chatTitle: { ...typography.body, fontSize: 16, fontWeight: "700" },
+  branch: { flexDirection: "row", alignItems: "center", gap: spacing.xs, flexShrink: 1 },
+  branchLabel: { ...typography.caption, flexShrink: 1 },
+  metadata: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.xs,
+  },
+  statusDot: { width: 6, height: 6, borderRadius: radius.pill, backgroundColor: colors.textMuted },
+  liveDot: { backgroundColor: colors.accent },
+  errorDot: { backgroundColor: colors.dangerText },
+  suggestions: { flexGrow: 0 },
+  suggestionsContent: {
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.sm,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.border,
+    gap: spacing.xs,
+  },
+  suggestion: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.sm,
+    paddingHorizontal: spacing.md,
+  },
+  suggestionLabel: { ...typography.caption, color: colors.textSecondary, fontWeight: "600" },
+  queue: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.sm,
     backgroundColor: colors.surface,
-    gap: 2,
+    borderRadius: spacing.xl,
+    marginHorizontal: spacing.lg,
+    paddingLeft: spacing.md,
   },
-  meta: { ...typography.caption, color: colors.text },
-  metaDim: { ...typography.caption, color: colors.textDim },
-  transcript: { flex: 1 },
-  transcriptContent: { padding: spacing.lg, gap: spacing.sm, paddingBottom: spacing.xxl },
-  empty: { ...typography.bodyMuted, textAlign: "center", marginTop: spacing.xl },
-  line: { flexDirection: "row", gap: spacing.sm, alignItems: "flex-start" },
-  lineKind: {
-    ...typography.monoDim,
-    width: 56,
-    textTransform: "uppercase",
-    paddingTop: 2,
-  },
-  lineText: { ...typography.mono, flex: 1, lineHeight: 20 },
-  toolKind: { color: colors.info },
-  statusKind: { color: colors.warning },
-  errorKind: { color: colors.danger },
-  warnKind: { color: colors.warning },
-  composer: {
-    padding: spacing.lg,
-  },
+  queueCopy: { flex: 1, minWidth: 0, gap: 2 },
+  composer: { paddingHorizontal: spacing.lg, paddingTop: spacing.sm },
 });

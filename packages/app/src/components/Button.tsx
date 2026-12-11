@@ -1,6 +1,8 @@
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, StyleSheet, Text } from "react-native";
 
-import { colors, radius, spacing, typography } from "../theme.js";
+import { colors, spacing, typography } from "../theme.js";
+import { GlassButton } from "./glass-button.js";
+import { useLiquidGlass } from "./glass-surface.js";
 
 interface Props {
   label: string;
@@ -11,58 +13,39 @@ interface Props {
 }
 
 export function Button({ label, onPress, disabled, loading, variant = "primary" }: Props) {
-  const isDisabled = disabled || loading;
+  const glass = useLiquidGlass();
+  const isDisabled = !!(disabled || loading);
+  const tone = variant === "primary" ? "accent" : variant === "danger" ? "danger" : "neutral";
+  const color =
+    variant === "primary"
+      ? colors.accentSoft
+      : variant === "danger"
+        ? colors.dangerText
+        : colors.text;
   return (
-    <Pressable
-      onPress={isDisabled ? undefined : onPress}
-      style={({ pressed }) => [
-        styles.base,
-        variant === "primary" && styles.primary,
-        variant === "secondary" && styles.secondary,
-        variant === "danger" && styles.danger,
-        isDisabled && styles.disabled,
-        pressed && !isDisabled && styles.pressed,
-      ]}
+    <GlassButton
+      glass={glass}
+      tone={tone}
+      accessibilityLabel={label}
+      accessibilityState={{ disabled: isDisabled, busy: !!loading }}
+      disabled={isDisabled}
+      onPress={onPress}
+      contentStyle={styles.button}
     >
       {loading ? (
-        <ActivityIndicator color={variant === "primary" ? colors.textOnAccent : colors.text} />
+        <ActivityIndicator color={color} />
       ) : (
-        <Text
-          style={[
-            styles.label,
-            variant === "primary" && styles.labelPrimary,
-            variant === "secondary" && styles.labelSecondary,
-            variant === "danger" && styles.labelDanger,
-          ]}
-        >
-          {label}
-        </Text>
+        <Text style={[styles.label, { color }]}>{label}</Text>
       )}
-      <View />
-    </Pressable>
+    </GlassButton>
   );
 }
 
 const styles = StyleSheet.create({
-  base: {
-    minHeight: 44,
+  button: {
+    minHeight: 48,
     paddingHorizontal: spacing.lg,
-    borderRadius: radius.md,
-    alignItems: "center",
-    justifyContent: "center",
-    flexDirection: "row",
+    paddingVertical: spacing.sm,
   },
-  primary: { backgroundColor: colors.accent },
-  secondary: {
-    backgroundColor: colors.surfaceRaised,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.borderControl,
-  },
-  danger: { backgroundColor: colors.danger },
-  disabled: { opacity: 0.4 },
-  pressed: { opacity: 0.8 },
-  label: { ...typography.body, fontWeight: "600" },
-  labelPrimary: { color: colors.textOnAccent },
-  labelSecondary: { color: colors.text },
-  labelDanger: { color: colors.textOnAccent },
+  label: { ...typography.body, fontWeight: "600", textAlign: "center" },
 });

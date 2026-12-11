@@ -7,23 +7,17 @@ import { colors, spacing, typography } from "../theme.js";
 export function ConnectionBanner() {
   const status = useConnectionStore((s) => s.status);
   const error = useConnectionStore((s) => s.error);
-  const serverId = useConnectionStore((s) => s.serverId);
-  const serverLabel = useConnectionStore((s) => s.serverLabel);
   const reconnectAttempt = useConnectionStore((s) => s.reconnectAttempt);
 
+  if (status === "connected" || status === "idle") return null;
+
   const tone =
-    status === "connected"
-      ? { bg: colors.surfaceSuccess, fg: colors.success }
-      : status === "error" || status === "exhausted"
-        ? { bg: colors.surfaceDanger, fg: colors.dangerText }
-        : status === "reconnecting" || status === "connecting"
-          ? { bg: colors.surfaceWarning, fg: colors.warning }
-          : { bg: colors.surface, fg: colors.textMuted };
+    status === "error" || status === "exhausted"
+      ? { bg: colors.surfaceDanger, fg: colors.dangerText }
+      : { bg: colors.surfaceWarning, fg: colors.warning };
 
   let label: string;
-  if (status === "connected") {
-    label = `Connected · ${serverLabel ?? serverId ?? "unknown"}`;
-  } else if (status === "connecting") {
+  if (status === "connecting") {
     label = "Connecting…";
   } else if (status === "reconnecting") {
     label = `Reconnecting (attempt ${reconnectAttempt})…`;
@@ -32,16 +26,14 @@ export function ConnectionBanner() {
   } else if (status === "error") {
     label =
       error && !isSetupFailureCopy(error) ? `Could not connect. ${error}` : "Could not connect";
-  } else if (status === "disconnected") {
-    label = "Disconnected";
   } else {
-    label = "Not connected";
+    label = "Disconnected";
   }
 
   return (
     <View style={[styles.bar, { backgroundColor: tone.bg }]}>
       <View style={[styles.dot, { backgroundColor: tone.fg }]} />
-      <Text style={[styles.label, { color: tone.fg }]} numberOfLines={1}>
+      <Text accessibilityLiveRegion="polite" style={[styles.label, { color: tone.fg }]}>
         {label}
       </Text>
     </View>
@@ -52,10 +44,12 @@ const styles = StyleSheet.create({
   bar: {
     flexDirection: "row",
     alignItems: "center",
-    paddingHorizontal: spacing.lg,
+    marginHorizontal: spacing.lg,
+    borderRadius: spacing.xl,
+    paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm,
     gap: spacing.sm,
   },
   dot: { width: 8, height: 8, borderRadius: 4 },
-  label: { ...typography.caption, flex: 1, fontFamily: "Menlo" },
+  label: { ...typography.caption, flex: 1 },
 });

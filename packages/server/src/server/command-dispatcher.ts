@@ -112,6 +112,12 @@ export class CommandDispatcher {
         });
         return;
       }
+      case "session.steer": {
+        void this.#guard(ctx, async () => {
+          await this.#agents.steer(cmd.sessionId, cmd.prompt);
+        });
+        return;
+      }
       case "git.checkout": {
         void this.#guard(ctx, async () => {
           const target =

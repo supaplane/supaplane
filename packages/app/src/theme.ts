@@ -1,3 +1,5 @@
+export const ACCESSIBILITY_FONT_SCALE = 1.6;
+
 export const colors = {
   bg: "#121212",
   surface: "#1a1a1a",

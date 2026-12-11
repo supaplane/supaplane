@@ -19,17 +19,25 @@ const marks: Record<ModelMark, ImageSourcePropType> = {
   opencode,
 };
 
-export function ModelIcon({ mark }: { mark: ModelMark | undefined }) {
+export function ModelIcon({ mark, size = 18 }: { mark: ModelMark | undefined; size?: number }) {
   return mark ? (
-    <Image accessible={false} source={marks[mark]} style={styles.logo} resizeMode="contain" />
+    <Image
+      accessible={false}
+      source={marks[mark]}
+      style={{ width: size, height: size }}
+      resizeMode="contain"
+    />
   ) : (
-    <Text accessible={false} allowFontScaling={false} style={styles.fallback}>
+    <Text
+      accessible={false}
+      allowFontScaling={false}
+      style={[styles.fallback, { width: size, fontSize: size - 1 }]}
+    >
       ◇
     </Text>
   );
 }
 
 const styles = StyleSheet.create({
-  logo: { width: 18, height: 18 },
-  fallback: { width: 18, textAlign: "center", fontSize: 17, color: colors.textSecondary },
+  fallback: { textAlign: "center", color: colors.textSecondary },
 });
