@@ -8,8 +8,7 @@
   display: none !important;
 }
 .h-heading,
-.h-foot,
-.h-controls {
+.h-foot {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -23,8 +22,7 @@
   font: 550 0.83rem/1.3 var(--sans);
   letter-spacing: -0.03em;
 }
-.h-foot,
-.h-controls {
+.h-foot {
   font: 400 0.72rem/1.4 var(--mono);
   color: var(--soft);
 }
@@ -34,30 +32,10 @@
   border-top: 1px solid var(--line);
   padding-block: 0.24rem;
 }
-.h-foot a,
-.h-controls button {
+.h-foot a {
   display: inline-flex;
   min-height: 44px;
   align-items: center;
-}
-.h-controls {
-  justify-content: end;
-  gap: 0;
-}
-.h-controls button {
-  background: transparent;
-  color: inherit;
-  border: 0;
-  font: inherit;
-  cursor: pointer;
-  justify-content: center;
-  min-width: 44px;
-}
-.h-controls button:hover {
-  background: var(--fold-paper-200);
-}
-.h-play {
-  margin-left: 0.5rem;
 }
 .h-track,
 .h-panels {
@@ -145,10 +123,6 @@
 }
 .h-carousel .h-label strong {
   font-size: clamp(0.88rem, 1.6vw, 1.12rem);
-}
-.h-carousel .h-play {
-  margin: 0;
-  font: 600 1rem var(--mono);
 }
 .h-carousel .h-sequence[aria-hidden] {
   display: none;
@@ -333,9 +307,6 @@
   height: 1.7rem;
 }
 @media (max-width: 40rem) {
-  .layout-review a {
-    font-size: 0.68rem;
-  }
   .h-display {
     margin-top: 1.1rem;
   }
@@ -490,16 +461,14 @@ button.tile {
   outline: 3px dashed var(--ink);
   outline-offset: -7px;
 }
-.cube-turn,
-.orbit-patterns {
+.cube-turn {
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 0.45rem;
   font: 500 0.75rem var(--mono);
 }
-.cube-turn button,
-.orbit-patterns button {
+.cube-turn button {
   min-width: 44px;
   min-height: 44px;
   font: inherit;
@@ -509,8 +478,7 @@ button.tile {
   border: 0;
   border-radius: 4px;
 }
-.cube-turn button:hover,
-.orbit-patterns button:hover {
+.cube-turn button:hover {
   background: var(--fold-paper-white);
 }
 .cube-profiles {
@@ -566,62 +534,6 @@ button.tile {
   align-items: center;
   min-height: 44px;
 }
-.orbit-patterns {
-  justify-content: start;
-  margin-bottom: 0.5rem;
-}
-.orbit-patterns button {
-  padding: 0 0.8rem;
-}
-.orbit-patterns [aria-pressed="true"] {
-  background: var(--fold-charcoal-900);
-  color: var(--fold-paper-white);
-}
-.h-orbit[data-path="halo"] .h-track::after,
-.h-orbit[data-path="binary"] .h-track::after {
-  content: "";
-  position: absolute;
-  inset: 34% 31%;
-  border: 1px dashed var(--fold-control-border-dark);
-  border-radius: 50%;
-  pointer-events: none;
-}
-.h-orbit[data-path="binary"] .h-track::before {
-  inset: 14% 58% 14% 8%;
-}
-.h-orbit[data-path="binary"] .h-track::after {
-  inset: 14% 8% 14% 58%;
-}
-.h-orbit:is([data-path="halo"], [data-path="binary"]) .h-hub {
-  position: static;
-  transform: none;
-  padding: 0 0 0.7rem;
-  font-size: 1rem;
-}
-.h-orbit:is([data-path="halo"], [data-path="binary"]) .h-hub br {
-  display: none;
-}
-.h-orbit:is([data-path="halo"], [data-path="binary"]) .h-hub small {
-  margin-left: 0.5rem;
-}
-.h-orbit.enhanced[data-path="halo"] .h-item {
-  animation-delay: calc(-58s * (var(--origin) + var(--slot) / 6));
-}
-.h-orbit.enhanced[data-path="halo"] .h-item:nth-child(n + 7) {
-  left: calc(50% + 19% * cos(var(--h-angle)));
-  top: calc(50% + 16% * sin(var(--h-angle)));
-  animation-delay: calc(-58s * (var(--origin) + var(--slot) / 3));
-  animation-direction: reverse;
-}
-.h-orbit.enhanced[data-path="binary"] .h-item {
-  left: calc(25% + 17% * cos(var(--h-angle)));
-  animation-delay: calc(-58s * (var(--origin) + var(--slot) / 5));
-}
-.h-orbit.enhanced[data-path="binary"] .h-item:nth-child(n + 6) {
-  left: calc(75% + 17% * cos(var(--h-angle)));
-  animation-delay: calc(-58s * (var(--origin) + var(--slot) / 4));
-  animation-direction: reverse;
-}
 @media (max-width: 40rem) {
   .enhanced .cube-spread {
     grid-template-columns: 1fr;
@@ -633,8 +545,5 @@ button.tile {
   }
   .cube-profile {
     padding: 0.5rem 0;
-  }
-  .h-orbit.enhanced[data-path="halo"] .h-track {
-    height: 16rem;
   }
 }

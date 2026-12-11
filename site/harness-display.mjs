@@ -49,20 +49,15 @@ export function harnessDisplay(prefix, variant) {
     itemLink(prefix, item, { index, minimal: variant === "carousel" }),
   );
   let view = `<div class="h-track">${links.join("")}</div>`;
-  let buttons = "";
-  let patterns = "";
   if (variant === "carousel") {
-    return `<section class="h-display h-carousel" id="h-title" aria-label="Harnesses"><div class="h-carousel-row"><div class="h-window"><div class="h-track"><div class="h-sequence">${links.join("")}</div></div></div><div class="h-controls" hidden><button type="button" class="h-play" aria-label="Pause harness carousel">Ⅱ</button></div></div><a id="more-harnesses" class="more-providers" href="${more.target}" aria-label="${builtInHarnesses.length} supported providers. Connect more via ACP"><span class="provider-count" aria-hidden="true">${builtInHarnesses.length}</span> supported providers · More via ACP <span aria-hidden="true">→</span></a></section>`;
+    return `<section class="h-display h-carousel" id="h-title" aria-label="Harnesses"><div class="h-carousel-row"><div class="h-window"><div class="h-track"><div class="h-sequence">${links.join("")}</div></div></div></div><a id="more-harnesses" class="more-providers" href="${more.target}" aria-label="${builtInHarnesses.length} supported providers. Connect more via ACP"><span class="provider-count" aria-hidden="true">${builtInHarnesses.length}</span> supported providers · More via ACP <span aria-hidden="true">→</span></a></section>`;
   }
   if (variant === "orbit") {
     view = `<div class="h-sky"><div class="h-track">${links.join("")}</div><span class="h-hub" hidden aria-hidden="true"><span>Atlas</span><br><small>workspace</small></span></div>`;
-    buttons =
-      '<div class="h-controls" hidden><button type="button" class="h-play">Pause</button></div>';
-    patterns = `<div class="orbit-patterns" role="group" aria-label="Orbit pattern" hidden>${["Ellipse", "Halo", "Binary"].map((label, index) => `<button type="button" data-path="${label.toLowerCase()}" aria-pressed="${index === 0}">${label}</button>`).join("")}</div>`;
   }
   if (variant === "spotlight") {
     view = spotlightCube(prefix, items);
   }
-  return `<section class="h-display h-${variant}" aria-labelledby="h-title"><div class="h-heading"><h2 id="h-title">Explore the harnesses</h2>${buttons}</div>${patterns}${view}
+  return `<section class="h-display h-${variant}" aria-labelledby="h-title"><div class="h-heading"><h2 id="h-title">Explore the harnesses</h2></div>${view}
     <div class="h-foot"><span>3 setup guides · 5 additional harnesses in the Atlas demo</span><a href="${linkTo(prefix, "harnesses")}#acp">Connect an ACP harness ↗</a></div></section>`;
 }

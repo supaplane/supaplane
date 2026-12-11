@@ -144,12 +144,6 @@
   min-width: 0;
   margin-inline: auto;
 }
-.phone-figure figcaption {
-  margin-top: 0.8rem;
-  color: var(--fold-text-muted);
-  text-align: center;
-  font: 0.73rem/1.5 var(--mono);
-}
 .phone-frame {
   background: var(--fold-bg-app);
   color: var(--fold-text-primary);
@@ -337,30 +331,6 @@
 }
 .shell-duo .phone-screen {
   height: clamp(23rem, 49vh, 27rem);
-}
-.phone-devices {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 0.3rem;
-}
-.phone-devices button {
-  background: transparent;
-  color: var(--ink);
-  border: 1px solid transparent;
-  border-radius: 2rem;
-  padding: 0.3rem 0.6rem;
-  min-height: 44px;
-  cursor: pointer;
-  font: 600 0.85rem var(--sans);
-}
-.phone-devices [aria-pressed="true"] {
-  border-color: var(--line);
-  background: var(--fold-paper-100);
-}
-.phone-devices button:focus-visible {
-  outline: 2px solid currentColor;
-  outline-offset: 1px;
 }
 @media (prefers-reduced-motion: no-preference) {
   .phone-stage .phone-frame {

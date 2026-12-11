@@ -5,25 +5,21 @@ import { reviewSessionId } from "./route-label-review.js";
 const devices = [
   {
     id: "iphone",
-    name: "iPhone",
     session: reviewSessionId,
     image: "ios-sessions",
   },
   {
     id: "android",
-    name: "Android",
     session: "routes",
     image: "ios-conversation",
   },
   {
     id: "duo",
-    name: "Duo",
     session: "interviews",
     image: "ios-connect",
   },
   {
     id: "samsung",
-    name: "Samsung",
     session: "codes",
     image: "ios-conversation",
   },
@@ -188,48 +184,20 @@ export function PhoneGallery({ captures }: { captures: string }): ReactElement {
     );
   }
   const takeOver = (): void => setHandsOn(true);
-  const buttons = devices.map((item, position) => (
-    <button
-      key={item.id}
-      type="button"
-      aria-pressed={position === index}
-      onClick={() => {
-        takeOver();
-        setStep(position * stepsPerDevice + 1);
-      }}
-    >
-      {item.name}
-    </button>
-  ));
-  const caption = (
-    <figcaption>
-      <div
-        className="phone-devices"
-        onFocusCapture={takeOver}
-        role="group"
-        aria-label="Device layout"
-      >
-        {buttons}
-      </div>
-    </figcaption>
-  );
   return (
-    <>
-      <div
-        ref={stage}
-        className="phone-stage"
-        data-device={device.id}
-        onFocusCapture={takeOver}
-        onPointerDownCapture={takeOver}
-        onWheelCapture={takeOver}
-        onKeyDownCapture={takeOver}
-      >
-        {neighbour(-1)}
-        {neighbour(1)}
-        {renderHandset({ device, selectedId, onSelect: setManualId, phase, touring: !handsOn })}
-        <span ref={tap} className="phone-tap" aria-hidden="true" hidden />
-      </div>
-      {caption}
-    </>
+    <div
+      ref={stage}
+      className="phone-stage"
+      data-device={device.id}
+      onFocusCapture={takeOver}
+      onPointerDownCapture={takeOver}
+      onWheelCapture={takeOver}
+      onKeyDownCapture={takeOver}
+    >
+      {neighbour(-1)}
+      {neighbour(1)}
+      {renderHandset({ device, selectedId, onSelect: setManualId, phase, touring: !handsOn })}
+      <span ref={tap} className="phone-tap" aria-hidden="true" hidden />
+    </div>
   );
 }

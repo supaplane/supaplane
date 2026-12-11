@@ -114,8 +114,6 @@ export function mountPocketCast(host) {
   const logo = badge.querySelector("image");
   const rays = svg.querySelector(".badge-rays");
   const pocket = svg.querySelector(".pocket");
-  const control = host.parentElement.querySelector("button");
-  let playing = !reduced.matches;
   let shown;
   let visible = false;
   let elapsed = reduced.matches ? heldPoseMs : 0;
@@ -187,8 +185,7 @@ export function mountPocketCast(host) {
   function sync() {
     cancelAnimationFrame(frame);
     lastFrame = undefined;
-    control.textContent = playing ? "Pause animation" : "Play animation";
-    if (visible && !document.hidden && playing) frame = requestAnimationFrame(tick);
+    if (visible && !document.hidden && !reduced.matches) frame = requestAnimationFrame(tick);
   }
   draw(warmupMs);
   new IntersectionObserver(([entry]) => {
@@ -196,13 +193,7 @@ export function mountPocketCast(host) {
     sync();
   }).observe(host);
   document.addEventListener("visibilitychange", sync);
-  control.hidden = false;
-  control.addEventListener("click", () => {
-    playing = !playing;
-    sync();
-  });
   reduced.addEventListener("change", () => {
-    playing = !reduced.matches;
     if (reduced.matches) {
       elapsed = heldPoseMs;
       draw(warmupMs);

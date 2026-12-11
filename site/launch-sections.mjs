@@ -61,6 +61,6 @@ export function downloadClosing(prefix) {
   return `<section class="download-closing" aria-labelledby="closing-title"><div class="frame closing-spread">
     <div><h2 id="closing-title">Bring your<br><em>harness aboard.</em></h2><p>Get the source and open your first session.</p>
     ${downloadAction(prefix)}</div>
-    <div class="cast-spot"><div class="pocket-cast" aria-hidden="true"><img src="${prefix}assets/classic-wave.png" alt="" width="156" height="200"></div><button hidden class="badge-control" type="button">Pause animation</button></div>
+    <div class="cast-spot"><div class="pocket-cast" aria-hidden="true"><img src="${prefix}assets/classic-wave.png" alt="" width="156" height="200"></div></div>
   </div></section>`;
 }

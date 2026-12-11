@@ -50,22 +50,11 @@ function orbit(display, rail) {
   for (const event of ["pointerover", "pointerout", "focusin", "focusout"]) {
     rail.addEventListener(event, () => queueMicrotask(caption));
   }
-  const picker = display.querySelector(".orbit-patterns");
-  for (const button of picker.querySelectorAll("button")) {
-    button.addEventListener("click", () => {
-      display.dataset.path = button.dataset.path;
-      for (const option of picker.querySelectorAll("button")) {
-        option.setAttribute("aria-pressed", String(option === button));
-      }
-    });
-  }
-  picker.hidden = false;
   hub.hidden = false;
 }
 
 function motion(display) {
   const rail = display.querySelector(".h-track");
-  const button = display.querySelector(".h-play");
   const carousel = display.classList.contains("h-carousel");
   if (carousel) {
     const count = display.querySelector(".provider-count");
@@ -94,23 +83,15 @@ function motion(display) {
   } else {
     orbit(display, rail);
   }
-  let playing = !reduced.matches;
   let visible = false;
   let hovering = false;
   function sync() {
+    const playing = !reduced.matches;
     const running =
       visible && playing && !document.hidden && !hovering && !rail.matches(":focus-within");
     display.dataset.running = String(running);
     display.dataset.playing = String(playing);
-    const action = playing ? "Pause" : "Play";
-    const symbol = playing ? "Ⅱ" : "▷";
-    button.textContent = carousel ? symbol : action;
-    button.setAttribute("aria-label", `${action} harness ${carousel ? "carousel" : "orbit"}`);
   }
-  button.addEventListener("click", () => {
-    playing = !playing;
-    sync();
-  });
   rail.addEventListener("pointerenter", (event) => {
     hovering = event.pointerType === "mouse";
     sync();
@@ -121,22 +102,18 @@ function motion(display) {
   });
   rail.addEventListener("focusin", sync);
   rail.addEventListener("focusout", () => queueMicrotask(sync));
-  reduced.addEventListener("change", () => {
-    playing = !reduced.matches;
-    sync();
-  });
+  reduced.addEventListener("change", sync);
   document.addEventListener("visibilitychange", sync);
   new IntersectionObserver(([entry]) => {
     visible = entry.isIntersecting;
     sync();
   }).observe(display);
   sync();
-  display.querySelector(".h-controls").hidden = false;
 }
 
 export function mountHarnessDisplay(display) {
   if (!display) return;
   display.classList.add("enhanced");
   if (display.classList.contains("h-spotlight")) spotlight(display);
-  if (display.querySelector(".h-play")) motion(display);
+  if (display.matches(".h-carousel, .h-orbit")) motion(display);
 }

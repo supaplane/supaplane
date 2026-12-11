@@ -238,29 +238,10 @@ pre {
   text-decoration: underline;
 }
 .footer-base {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
   margin-top: clamp(2rem, 4vw, 4rem);
   padding-top: 1rem;
   border-top: 1px solid var(--line);
 }
-.type-choice {
-  font-size: 0.85rem;
-}
-
-.type-choice select {
-  min-height: 44px;
-  margin-inline-start: 0.35rem;
-  padding-inline: 0.5rem;
-  color: inherit;
-  background: var(--white);
-  border: 1px solid var(--fold-border-control);
-  border-radius: var(--fold-radius-sm);
-  font: inherit;
-}
-
 .guide-index {
   margin: 0;
   padding: 0;
@@ -465,9 +446,6 @@ pre {
   }
   .footer-map nav a {
     min-height: 44px;
-  }
-  .footer-base {
-    flex-wrap: wrap;
   }
   .docs-grid {
     grid-template-columns: minmax(0, 1fr);

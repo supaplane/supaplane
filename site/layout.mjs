@@ -124,8 +124,7 @@ function footer(prefix, id) {
   return `<footer class="site-footer"><div class="frame footer-inner">
     <div class="footer-map"><div class="footer-brand">${brandLink(prefix)}<p>Work across agent sessions, review their changes and pick up the same thread on your phone.</p></div>
     ${groups.map(([group, entries]) => `<nav aria-label="Footer ${group}"><h2>${group}</h2><ul>${entries.map(([key, name]) => `<li><a href="${key.startsWith("https:") ? key : linkTo(prefix, key)}"${currentPage(id, key)}>${name}</a></li>`).join("")}</ul></nav>`).join("")}</div>
-    <div class="footer-base"><a href="${repository}/blob/main/LICENSE">Open source · Apache 2.0</a><label class="type-choice" hidden>Interface font
-    <select id="interface-font"><option value="system">System (default)</option><option value="mona">Mona Sans</option></select></label></div>
+    <div class="footer-base"><a href="${repository}/blob/main/LICENSE">Open source · Apache 2.0</a></div>
     </div></footer>`;
 }
 
@@ -169,18 +168,6 @@ export function siteLayout({ id, title, description, prefix, favicon, stars, con
       <a href="${repository}">${navIcon("source")}<span>GitHub</span>${starBadge(stars)}</a>
     </nav>
   </header>
-    ${
-      isLaunch && id !== "home"
-        ? `<nav class="frame layout-review" aria-label="Workbench layouts"><span>Workbench layouts</span>${Object.entries(
-            workbenchLayouts,
-          )
-            .map(
-              ([key, name]) =>
-                `<a href="${linkTo(prefix, key)}"${currentPage(id, key)}>${name}</a>`,
-            )
-            .join("")}</nav>`
-        : ""
-    }
   <main id="main" tabindex="-1">${content}</main>
   ${footer(prefix, id)}
 </body>
