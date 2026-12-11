@@ -18,10 +18,9 @@ import {
   randomParams,
   rng,
   withMetrics,
+  type RuntimeParams,
 } from "./params.js";
-import { ACTIONS, ACTION_NAMES, handTarget, restHands } from "./actions.js";
-import type { ActionHost } from "./actions.js";
-import type { RuntimeParams } from "./params.js";
+import { ACTIONS, ACTION_NAMES, handTarget, restHands, type ActionHost } from "./actions.js";
 
 const params = (over: Partial<typeof BASE> = {}): RuntimeParams =>
   withMetrics({ ...BASE, ...over });
