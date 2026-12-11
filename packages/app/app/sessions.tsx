@@ -11,6 +11,7 @@ import { reconnectsToSavedHost } from "../src/saved-host.js";
 import { navigationTarget } from "../src/startup-route.js";
 import { useConnectionStore } from "../src/state/connection-store.js";
 import { colors, radius, spacing, typography } from "../src/theme.js";
+import { emptyWorkspaceNextStep } from "../src/workspace-list-copy.js";
 
 interface Row {
   workspace: WorkspaceState;
@@ -78,8 +79,7 @@ export default function SessionsScreen() {
         }
         ListEmptyComponent={
           <View style={styles.empty}>
-            <Text style={typography.bodyMuted}>No workspaces yet. Start one from the CLI:</Text>
-            <Text style={[typography.mono, styles.code]}>supaplane agent start</Text>
+            <Text style={[typography.bodyMuted, styles.emptyCopy]}>{emptyWorkspaceNextStep()}</Text>
           </View>
         }
         renderItem={({ item }) => (
@@ -150,12 +150,7 @@ const styles = StyleSheet.create({
   list: { padding: spacing.xl, gap: spacing.md, paddingTop: 0 },
   emptyWrap: { flexGrow: 1, justifyContent: "center", padding: spacing.xl },
   empty: { alignItems: "center", gap: spacing.md },
-  code: {
-    backgroundColor: colors.surface,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    borderRadius: radius.md,
-  },
+  emptyCopy: { textAlign: "center" },
   card: {
     backgroundColor: colors.surface,
     borderRadius: radius.lg,
