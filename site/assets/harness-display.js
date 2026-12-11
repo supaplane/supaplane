@@ -56,6 +56,7 @@ function orbit(display, rail) {
 function motion(display) {
   const rail = display.querySelector(".h-track");
   const carousel = display.classList.contains("h-carousel");
+  const touch = carousel ? matchMedia("(pointer: coarse)") : null;
   if (carousel) {
     const count = display.querySelector(".provider-count");
     const total = Number(count.textContent);
@@ -86,7 +87,7 @@ function motion(display) {
   let visible = false;
   let hovering = false;
   function sync() {
-    const playing = !reduced.matches;
+    const playing = !reduced.matches && !touch?.matches;
     const running =
       visible && playing && !document.hidden && !hovering && !rail.matches(":focus-within");
     display.dataset.running = String(running);
@@ -103,6 +104,7 @@ function motion(display) {
   rail.addEventListener("focusin", sync);
   rail.addEventListener("focusout", () => queueMicrotask(sync));
   reduced.addEventListener("change", sync);
+  touch?.addEventListener("change", sync);
   document.addEventListener("visibilitychange", sync);
   new IntersectionObserver(([entry]) => {
     visible = entry.isIntersecting;
