@@ -33,6 +33,23 @@ const readingTime = 1550;
 const travelTime = 820;
 const minimumVisibility = 0.48;
 
+function openingTab(): HTMLElement | undefined {
+  const tabs = [...document.querySelectorAll<HTMLElement>('#experience-tabs [role="tab"]')];
+  let choices = tabs;
+  const key = "supaplane-tour-opening";
+  try {
+    const previous = sessionStorage.getItem(key);
+    const others = tabs.filter((tab) => tab.id !== previous);
+    if (others.length) choices = others;
+    const tab = choices[Math.floor(Math.random() * choices.length)];
+    if (tab) sessionStorage.setItem(key, tab.id);
+    return tab;
+  } catch {
+    // Embedded previews can disallow storage. Random selection still works.
+    return tabs[Math.floor(Math.random() * tabs.length)];
+  }
+}
+
 function createPointer(): HTMLSpanElement {
   const cursor = document.createElement("span");
   cursor.className = "guide-pointer";
@@ -76,6 +93,7 @@ interface Playback {
 function playback(play: HTMLButtonElement, cursor: HTMLElement): Playback {
   let timer = 0;
   let playing = false;
+  let first: HTMLElement | null = null;
   function stop(): void {
     clearTimeout(timer);
     playing = false;
@@ -89,8 +107,8 @@ function playback(play: HTMLButtonElement, cursor: HTMLElement): Playback {
       ? undefined
       : scenes[panel?.dataset.chapter ?? ""]?.[index];
     if (!cue) {
-      const next = tab.nextElementSibling;
-      if (!(next instanceof HTMLButtonElement)) {
+      const next = tab.nextElementSibling ?? tab.parentElement?.firstElementChild;
+      if (!(next instanceof HTMLButtonElement) || next === first) {
         stop();
         return;
       }
@@ -122,11 +140,11 @@ function playback(play: HTMLButtonElement, cursor: HTMLElement): Playback {
     stop();
     if (!tab) return;
     document.querySelector<HTMLElement>("#experience-inspector :popover-open")?.hidePopover();
+    first = tab;
     tab.click();
     playing = true;
     play.textContent = "Stop tour";
-    const origin = document.querySelector<HTMLElement>(".conversation-pane");
-    if (origin) pointAt(cursor, origin);
+    pointAt(cursor, tab);
     timer = window.setTimeout(() => visit(tab, 0), readingTime);
   }
   return { start, stop, isPlaying: (): boolean => playing };
@@ -160,9 +178,9 @@ export function mountGuidedTour(play: HTMLButtonElement): () => void {
       tour.stop();
       return;
     }
-    if (automatic && !preference.matches && wide.matches) {
+    if (automatic && !preference.matches) {
       automatic = false;
-      tour.start();
+      tour.start(openingTab());
     }
   }
   const Observer = outer?.defaultView?.IntersectionObserver ?? IntersectionObserver;
@@ -177,6 +195,9 @@ export function mountGuidedTour(play: HTMLButtonElement): () => void {
   for (const name of ["pointerdown", "keydown", "wheel", "input"]) {
     document.addEventListener(name, takeover, options);
     outer?.getElementById("iphone-app")?.addEventListener(name, takeover, options);
+  }
+  for (const link of outer?.querySelectorAll("[data-chapter-link]") ?? []) {
+    link.addEventListener("click", takeover, options);
   }
   play.addEventListener(
     "click",
