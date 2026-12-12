@@ -247,6 +247,10 @@ function appendEvent(state: WorkbenchState, event: AgentEvent): WorkbenchState {
           })
         : next;
     }
+    default: {
+      const unexpected: never = event;
+      return unexpected;
+    }
   }
   return { ...next, transcripts: { ...next.transcripts, [event.sessionId]: entries } };
 }
@@ -435,6 +439,10 @@ export function reduceWorkbench(state: WorkbenchState, action: WorkbenchAction):
       return { ...state, error: action.message };
     case "sync-failed":
       return { ...state, error: action.message, loading: false, synchronised: false };
+    default: {
+      const unexpected: never = action;
+      return unexpected;
+    }
   }
 }
 

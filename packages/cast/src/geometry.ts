@@ -336,6 +336,12 @@ export function eyePath(
     case "wide":
       r *= 1.4;
       break;
+    case "dot":
+      break;
+    default: {
+      const unexpected: never = type;
+      return unexpected;
+    }
   }
   const ry = Math.max(0.35, r * open * (type === "wide" ? 1.1 : 1));
   return {
