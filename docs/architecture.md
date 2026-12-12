@@ -5,7 +5,7 @@ Supaplane is a local-first, multi-surface coding-agent workbench. This document 
 ## Goals
 
 - **Local-first.** All agent CLIs run on the user's machine. The daemon is supervised; the user's shell environment is inherited. No telemetry.
-- **Multi-surface.** Desktop (Electron), PWA (browser), mobile (Expo / React Native), CLI. All surfaces consume the same daemon over WebSocket.
+- **Multi-surface.** Desktop, PWA (browser), mobile (Expo / React Native), CLI. All surfaces consume the same daemon over WebSocket.
 - **Multi-provider.** OpenCode, Claude Code, Cursor (via ACP) at MVP. Codex, Copilot, Pi/OMP, plus any user-defined ACP agent, post-MVP.
 - **Seamless onboarding.** New client connects to a daemon via QR + TOFU-pinned public-key fingerprint. Zero inbound ports on the host (relay dials outbound).
 - **MIT-licensed.** The Paseo daemon is AGPL-3.0 — we mirror its architecture clean-room rather than fork its code.
@@ -17,15 +17,15 @@ Supaplane is a local-first, multi-surface coding-agent workbench. This document 
                     No deps on other packages.
 @echohello/client     WS driver + SupaplaneClient facade.
                     Depends on @echohello/protocol.
-@echohello/server     Standalone supervised daemon (Express 5 + ws + Pino).
+@echohello/server     Standalone supervised daemon (Express + ws + Pino).
                     Depends on @echohello/protocol + @echohello/client.
 @echohello/cli        Commander CLI over the daemon's WS API.
                     Depends on @echohello/protocol + @echohello/client.
-@echohello/web        Vite 8 + React 19 + Tailwind 4 + Pretext renderer.
+@echohello/web        Vite + React + Tailwind + Pretext renderer.
                     Also serves as the PWA. Depends on @echohello/protocol + @echohello/client.
-@echohello/desktop    Electron 41 shell that spawns and supervises the daemon.
+@echohello/desktop    Desktop shell that spawns and supervises the daemon.
                     Depends on @echohello/server + @echohello/web.
-@echohello/app        Expo 54 + RN 0.81 mobile renderer.
+@echohello/app        Expo + React Native mobile renderer.
                     Depends on @echohello/protocol + @echohello/client.
 @echohello/relay      (post-MVP) tweetnacl-box E2E relay.
                     Depends on @echohello/protocol.
@@ -43,7 +43,7 @@ The dependency direction is strictly downward. Never import backwards — if you
 │                                                                       │
 │  ┌────────────────────────────┐    ┌────────────────────────────────┐ │
 │  │  @echohello/desktop          │    │  @echohello/app (mobile)         │ │
-│  │  Electron 41 shell         │    │  Expo 54 / RN 0.81            │ │
+│  │  Desktop shell             │    │  Expo / React Native         │ │
 │  │  spawns + supervises       │    │  connects via relay          │ │
 │  │  the daemon                │    │                                │ │
 │  │  hosts @echohello/web        │    │                                │ │
@@ -53,7 +53,7 @@ The dependency direction is strictly downward. Never import backwards — if you
 │               ▼                                       ▼                │
 │  ┌────────────────────────────────────────────────────────────────┐   │
 │  │                  @echohello/server (daemon)                       │   │
-│  │  Express 5 + ws 8 + Pino                                         │   │
+│  │  Express + ws + Pino                                             │   │
 │  │  agent-manager {opencode, claude, cursor-acp, ...}              │   │
 │  │  worktree-service, project-registry, chat                       │   │
 │  └─────────────────────────────────────┬──────────────────────────┘   │
@@ -64,7 +64,7 @@ The dependency direction is strictly downward. Never import backwards — if you
 │                                                                       │
 │  ┌────────────────────────────────────────────────────────────────┐  │
 │  │                  @echohello/web (browser)                         │  │
-│  │  Vite 8 + React 19 + Tailwind 4 + Pretext                       │  │
+│  │  Vite + React + Tailwind + Pretext                              │  │
 │  │  PWA installable, also reachable via relay                     │  │
 │  └────────────────────────────────────────────────────────────────┘  │
 └─────────────────────────────────────────────────────────────────────┘
@@ -87,11 +87,15 @@ The renderers have separate commands. The root build does not bundle web or emit
 | Command                                | Result                                                                                            |
 | -------------------------------------- | ------------------------------------------------------------------------------------------------- |
 | `bun run build:web`                    | Builds protocol and client, then type-checks and bundles web with Vite.                           |
-| `bun run build:desktop`                | Builds server and web, then type-checks the Electron shell.                                       |
-| `bun run --cwd packages/desktop build` | Emits the Electron shell and type-checks it. Run after `build:desktop` to prepare server and web. |
+| `bun run build:desktop`                | Builds server and web, then type-checks the desktop shell.                                        |
+| `bun run --cwd packages/desktop build` | Emits the desktop shell and type-checks it. Run after `build:desktop` to prepare server and web.  |
 | `bun run build:app`                    | Builds protocol and client, then type-checks the mobile app. It does not produce a native bundle. |
 
 The intended dependency direction is unchanged. Web and app consume client and protocol. Desktop supervises server and hosts web. Cast can build independently of every daemon and renderer package.
+
+## Native desktop direction
+
+The opt-in GPUI workbench lives in `packages/desktop` and connects to the shared daemon through the Bun sidecar and Supaplane client. The [native desktop ADR](adr/0001-native-desktop-workbench-with-gpui.md) records the proposed renderer and release gates.
 
 ## Reference
 

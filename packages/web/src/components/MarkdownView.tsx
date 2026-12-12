@@ -23,7 +23,7 @@ const md = new MarkdownIt({
  * swap this for a token-streaming renderer backed by Pretext.
  */
 export function MarkdownView({ source, className }: Props) {
-  const html = useMemo(() => renderSafe(source), [source]);
+  const html = useMemo(() => ({ __html: renderSafe(source) }), [source]);
   return (
     <div
       className={
@@ -34,7 +34,7 @@ export function MarkdownView({ source, className }: Props) {
       // elements that can appear are the CommonMark tag set plus linkify
       // auto-links. We then strip on*/src/style and any href with an unsafe
       // protocol.
-      dangerouslySetInnerHTML={{ __html: html }}
+      dangerouslySetInnerHTML={html}
     />
   );
 }

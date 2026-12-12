@@ -18,7 +18,8 @@
       "ignoreDependencies": ["@chenglou/pretext", "@tanstack/react-query"],
     },
     "packages/desktop": {
-      "entry": ["src/main.ts", "src/preload.mts"],
+      // Rust loads the GPUI sidecar directly.
+      "entry": ["src/main.ts", "src/preload.mts", "bridge.ts"],
     },
     "packages/app": {
       // Metro discovers this config without a source import.
@@ -28,10 +29,9 @@
       "ignoreDependencies": ["expo-updates"],
     },
     ".": {
-      // Static HTML, the renderer build alias and the Rust desktop binary load these directly.
+      // Static HTML and the renderer build alias load these directly.
       "entry": [
         "docs/mascots/landing/pages/fleet.js",
-        "packages/desktop-gpui/bridge.ts",
         "site/assets/home.js",
         "site/assets/downloads.js",
         "site/assets/typography.js",

@@ -1,7 +1,7 @@
-use super::{FocusComposer, Workbench};
+use super::{DismissSidePanel, FocusComposer, Workbench};
 use crate::{
     ReviewPane, SessionItem, WorkspaceItem,
-    fold::{self, Fold, dot, icon},
+    fold::{self, Fold, dot, icon, panel_toggle},
     gpui,
 };
 use gpui::{
@@ -110,112 +110,51 @@ impl Workbench {
             .is_some_and(|view| view.read(cx).diff.is_some())
     }
 
-    fn titlebar(&self, f: &Fold, cx: &mut Context<Self>) -> TitleBar {
+    fn close_panels(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.navigation_open = false;
+        self.inspection_open = false;
+        self.show_session_details(cx);
+        self.focus.focus(window, cx);
+        cx.notify();
+    }
+
+    fn titlebar(&self, f: &Fold, docked: bool, cx: &mut Context<Self>) -> TitleBar {
         let local = if self.provider.is_some() {
             "Connected"
         } else {
             "Offline"
         };
-        let mode_switch = div()
-            .flex()
-            .items_center()
-            .gap_1()
-            .rounded_full()
-            .p_0p5()
-            .border_1()
-            .border_color(f.border)
-            .bg(f.inset)
-            .text_size(px(12.))
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap_1()
-                    .justify_center()
-                    .w(px(76.))
-                    .h(px(36.))
-                    .text_color(f.muted)
-                    .child(icon("chat", f.muted))
-                    .child("Chat"),
-            )
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap_1()
-                    .justify_center()
-                    .w(px(76.))
-                    .h(px(36.))
-                    .rounded_full()
-                    .bg(f.accent)
-                    .text_color(f.on_accent)
-                    .child(icon("work", f.on_accent))
-                    .child("Work"),
-            );
+        let navigation_visible = self.navigation_open && (docked || !self.inspection_open);
         TitleBar::new()
             .h(px(52.))
             .pl(px(78.))
-            .pr_2()
-            .bg(f.panel)
-            .border_color(f.panel)
+            .pr_3()
+            .bg(f.app)
+            .border_color(f.app)
             .child(
                 div()
                     .flex()
                     .items_center()
-                    .w_full()
                     .gap_2()
+                    .w_full()
                     .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap_1()
-                            .child(
-                                plain("toggle-navigation")
-                                    .icon(symbol("panel"))
-                                    .tooltip("Toggle navigation")
-                                    .on_click(cx.listener(|view, _, _, cx| {
-                                        view.navigation_open = !view.navigation_open;
-                                        cx.notify();
-                                    })),
-                            )
-                            .child(
-                                plain("toggle-inspection")
-                                    .icon(symbol("inspection"))
-                                    .tooltip("Toggle inspection")
-                                    .on_click(cx.listener(|view, _, _, cx| {
-                                        view.inspection_open = !view.inspection_open;
-                                        if !view.inspection_open {
-                                            view.show_session_details(cx);
-                                        }
-                                        cx.notify();
-                                    })),
-                            ),
+                        panel_toggle(
+                            "toggle-navigation",
+                            "panel",
+                            navigation_visible,
+                            "navigation",
+                        )
+                        .on_click(cx.listener(move |view, _, _, cx| {
+                            view.navigation_open = !navigation_visible;
+                            if !docked {
+                                view.inspection_open = false;
+                                view.show_session_details(cx);
+                            }
+                            cx.notify();
+                        })),
                     )
-                    .child(
-                        div()
-                            .flex()
-                            .flex_1()
-                            .items_center()
-                            .justify_center()
-                            .gap_3()
-                            .min_w_0()
-                            .child(
-                                div()
-                                    .flex()
-                                    .gap_1()
-                                    .items_center()
-                                    .text_size(px(13.))
-                                    .font_weight(FontWeight::MEDIUM)
-                                    .child(
-                                        img("fold/mark.png")
-                                            .w(px(15.))
-                                            .h(px(12.))
-                                            .object_fit(ObjectFit::Contain),
-                                    )
-                                    .child("Supaplane"),
-                            )
-                            .child(mode_switch),
-                    )
+                    .child(fold::wordmark(cx))
+                    .child(div().flex_1())
                     .child(
                         div()
                             .flex()
@@ -224,153 +163,82 @@ impl Workbench {
                             .gap_2()
                             .h(px(44.))
                             .px_2()
-                            .text_size(px(11.))
+                            .text_size(px(12.))
                             .text_color(f.muted)
                             .child(dot(f.status(local)))
-                            .child("Local")
-                            .child(local),
+                            .child(format!("Local · {local}")),
+                    )
+                    .child(
+                        panel_toggle(
+                            "toggle-inspection",
+                            "inspection",
+                            self.inspection_open,
+                            "inspector",
+                        )
+                        .on_click(cx.listener(move |view, _, _, cx| {
+                            view.inspection_open = !view.inspection_open;
+                            if !docked {
+                                view.navigation_open = false;
+                            }
+                            if !view.inspection_open {
+                                view.show_session_details(cx);
+                            }
+                            cx.notify();
+                        })),
                     ),
             )
     }
 
-    fn sidebar(&self, f: &Fold, cx: &mut Context<Self>) -> Div {
+    fn sidebar(&self, f: &Fold, width: Pixels, cx: &mut Context<Self>) -> Div {
         let mut list = div()
             .id("workspaces")
             .flex_1()
             .min_h_0()
             .overflow_y_scroll()
             .flex()
-            .flex_col();
-        for workspace in &self.workspaces {
-            let id = workspace.id.clone();
-            let selected = self.workspace_id.as_ref() == Some(&id);
-            let count = self
-                .sessions
-                .iter()
-                .filter(|(session, _)| session.workspace_id == id)
-                .count();
-            let branch = workspace.branch.as_deref().unwrap_or("Local directory");
-            let detail = format!(
-                "{branch} · {count} {}",
-                if count == 1 { "session" } else { "sessions" }
+            .flex_col()
+            .px_2()
+            .py_4()
+            .child(
+                div()
+                    .px_2()
+                    .pb_1()
+                    .text_size(px(11.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(f.muted)
+                    .child("Workspaces"),
             );
-            let heading = workspace
+        let mut groups = Vec::<(&str, Vec<&WorkspaceItem>)>::new();
+        for workspace in &self.workspaces {
+            let group = workspace
                 .repository
-                .as_ref()
-                .unwrap_or(&workspace.label)
-                .clone();
-            let row = plain(SharedString::from(format!("workspace-{id}")))
-                .w_full()
-                .h(px(60.))
-                .justify_start()
-                .px(px(14.))
-                .child(
-                    div()
-                        .flex()
-                        .gap_2()
-                        .items_start()
-                        .w_full()
-                        .min_w_0()
-                        .child(
-                            img("fold/plane.png")
-                                .w(px(20.))
-                                .h(px(20.))
-                                .object_fit(ObjectFit::Contain),
-                        )
-                        .child(
-                            div()
-                                .flex()
-                                .flex_col()
-                                .gap_1()
-                                .min_w_0()
-                                .items_start()
-                                .child(
-                                    div()
-                                        .w_full()
-                                        .truncate()
-                                        .text_size(px(13.))
-                                        .child(workspace.label.clone()),
-                                )
-                                .child(
-                                    div()
-                                        .w_full()
-                                        .truncate()
-                                        .text_size(px(11.))
-                                        .text_color(f.muted)
-                                        .child(detail),
-                                ),
-                        ),
-                )
-                .on_click(cx.listener(move |view, _, window, cx| {
-                    view.select_workspace(id.clone(), window, cx)
-                }));
-            list = list
-                .child(
-                    div()
-                        .px(px(14.))
-                        .h(px(44.))
-                        .flex()
-                        .items_center()
-                        .text_size(px(13.))
-                        .truncate()
-                        .child(heading),
-                )
-                .child(
-                    div()
-                        .border_l_2()
-                        .border_color(if selected { f.accent } else { f.panel })
-                        .bg(if selected { f.selected } else { f.panel })
-                        .child(row),
-                );
-            if selected {
-                for (session, _) in self
-                    .sessions
-                    .iter()
-                    .filter(|(session, _)| session.workspace_id == workspace.id)
-                {
-                    let id = session.id.clone();
-                    let selected = self.session_id.as_ref() == Some(&id);
-                    let label = session.title.clone();
-                    let status = session.status.clone();
-                    list = list.child(
-                        div().bg(if selected { f.selected } else { f.panel }).child(
-                            plain(SharedString::from(format!("sidebar-session-{id}")))
-                                .w_full()
-                                .justify_start()
-                                .pl(px(43.))
-                                .pr(px(14.))
-                                .child(
-                                    div()
-                                        .flex()
-                                        .items_center()
-                                        .gap_2()
-                                        .w_full()
-                                        .min_w_0()
-                                        .child(dot(f.status(&status)))
-                                        .child(
-                                            div()
-                                                .flex_1()
-                                                .min_w_0()
-                                                .truncate()
-                                                .text_size(px(12.))
-                                                .child(label),
-                                        )
-                                        .child(
-                                            div()
-                                                .text_size(px(10.))
-                                                .text_color(f.muted)
-                                                .child(status),
-                                        ),
-                                )
-                                .on_click(cx.listener(move |view, _, window, cx| {
-                                    view.select_session(Some(id.clone()), window, cx)
-                                })),
-                        ),
-                    );
-                }
+                .as_deref()
+                .unwrap_or("Local directories");
+            if let Some((_, members)) = groups.iter_mut().find(|(name, _)| *name == group) {
+                members.push(workspace);
+            } else {
+                groups.push((group, vec![workspace]));
             }
-            list = list.child(div().h(px(1.)).bg(f.border));
         }
+        for (group, workspaces) in groups {
+            list = list.child(
+                div()
+                    .px_2()
+                    .h(px(36.))
+                    .flex_shrink_0()
+                    .flex()
+                    .items_center()
+                    .text_size(px(12.))
+                    .text_color(f.secondary)
+                    .font_weight(FontWeight::MEDIUM)
+                    .truncate()
+                    .child(group.to_owned()),
+            );
+            for workspace in workspaces {
+                list = list.child(self.workspace_rows(workspace, f, cx));
+            }
+        }
+
         let next_theme = if matches!(cx.theme().mode, ThemeMode::Dark) {
             ThemeMode::Light
         } else {
@@ -380,13 +248,16 @@ impl Workbench {
             .flex()
             .flex_col()
             .flex_shrink_0()
-            .w(px(288.))
+            .w(width)
+            .border_r_1()
+            .border_color(f.border)
+            .pt_2()
             .h_full()
             .bg(f.panel)
             .child(
                 div()
-                    .border_b_1()
-                    .border_color(f.border)
+                    .mx_2()
+                    .rounded(px(8.))
                     .bg(if self.workspace_id.is_none() {
                         f.selected
                     } else {
@@ -395,6 +266,7 @@ impl Workbench {
                     .child(
                         plain("home")
                             .label("Home")
+                            .rounded(px(8.))
                             .icon(symbol("home"))
                             .w_full()
                             .justify_start()
@@ -402,6 +274,9 @@ impl Workbench {
                             .on_click(cx.listener(|view, _, window, cx| {
                                 view.workspace_id = None;
                                 view.select_session(None, window, cx);
+                                if window.viewport_size().width < px(fold::DOCKED_PANELS_WIDTH) {
+                                    view.navigation_open = false;
+                                }
                                 cx.notify();
                             })),
                     ),
@@ -438,53 +313,270 @@ impl Workbench {
             )
     }
 
-    fn session_tabs(&self, f: &Fold, cx: &mut Context<Self>) -> impl IntoElement {
+    fn workspace_rows(&self, workspace: &WorkspaceItem, f: &Fold, cx: &mut Context<Self>) -> Div {
+        let id = workspace.id.clone();
+        let selected = self.workspace_id.as_ref() == Some(&id);
+        let count = self
+            .sessions
+            .iter()
+            .filter(|(session, _)| session.workspace_id == id)
+            .count();
+        let branch = workspace.branch.as_deref().unwrap_or("Local directory");
+        let detail = format!(
+            "{branch} · {count} {}",
+            if count == 1 { "session" } else { "sessions" }
+        );
+        let row = plain(SharedString::from(format!("workspace-{id}")))
+            .w_full()
+            .h(px(48.))
+            .rounded(px(8.))
+            .justify_start()
+            .px_2()
+            .child(
+                div()
+                    .flex()
+                    .gap_2()
+                    .items_start()
+                    .w_full()
+                    .min_w_0()
+                    .child(
+                        img("fold/plane.png")
+                            .w(px(20.))
+                            .h(px(20.))
+                            .object_fit(ObjectFit::Contain),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .gap_1()
+                            .min_w_0()
+                            .items_start()
+                            .child(
+                                div()
+                                    .w_full()
+                                    .truncate()
+                                    .text_size(px(13.))
+                                    .child(workspace.label.clone()),
+                            )
+                            .child(
+                                div()
+                                    .w_full()
+                                    .truncate()
+                                    .text_size(px(11.))
+                                    .text_color(f.muted)
+                                    .child(detail),
+                            ),
+                    ),
+            )
+            .on_click(cx.listener(move |view, _, window, cx| {
+                view.select_workspace(id.clone(), window, cx)
+            }));
+        let mut list = div().flex().flex_col().flex_shrink_0().gap_0p5().child(
+            div()
+                .rounded(px(8.))
+                .overflow_hidden()
+                .border_l_2()
+                .border_color(if selected { f.accent } else { f.panel })
+                .bg(if selected { f.selected } else { f.panel })
+                .child(row),
+        );
+        if selected {
+            for (session, _) in self
+                .sessions
+                .iter()
+                .filter(|(session, _)| session.workspace_id == workspace.id)
+            {
+                let id = session.id.clone();
+                let selected = self.session_id.as_ref() == Some(&id);
+                let label = session.title.clone();
+                let status = session.status.clone();
+                list = list.child(
+                    div()
+                        .ml_5()
+                        .rounded(px(8.))
+                        .bg(if selected { f.selected } else { f.panel })
+                        .child(
+                            plain(SharedString::from(format!("sidebar-session-{id}")))
+                                .w_full()
+                                .justify_start()
+                                .rounded(px(8.))
+                                .px_2()
+                                .child(
+                                    div()
+                                        .flex()
+                                        .items_center()
+                                        .gap_2()
+                                        .w_full()
+                                        .min_w_0()
+                                        .child(dot(f.status(&status)))
+                                        .child(
+                                            div()
+                                                .flex_1()
+                                                .min_w_0()
+                                                .truncate()
+                                                .text_size(px(12.))
+                                                .child(label),
+                                        )
+                                        .child(
+                                            div()
+                                                .text_size(px(10.))
+                                                .text_color(f.muted)
+                                                .child(status),
+                                        ),
+                                )
+                                .on_click(cx.listener(move |view, _, window, cx| {
+                                    view.select_session(Some(id.clone()), window, cx)
+                                })),
+                        ),
+                );
+            }
+        }
+        list
+    }
+
+    fn conversation_header(&self, f: &Fold, width: Pixels, cx: &mut Context<Self>) -> Div {
+        let workspace = self.current_workspace();
+        let name = workspace.map_or("Workspaces", |workspace| &workspace.label);
+        let session = self.current_session();
+        let title = session.map_or(name, |session| session.title.as_str());
+        let compact = width < px(460.);
+        div()
+            .flex()
+            .items_center()
+            .gap_3()
+            .min_h(px(64.))
+            .px(px(fold::CONVERSATION_GUTTER))
+            .flex_shrink_0()
+            .bg(f.panel)
+            .border_b_1()
+            .border_color(f.border)
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .when(session.is_some(), |context| {
+                        context.child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap_1()
+                                .text_size(px(11.))
+                                .text_color(f.muted)
+                                .child(icon("work", f.muted).size(px(12.)))
+                                .child(div().min_w_0().truncate().child(name.to_owned())),
+                        )
+                    })
+                    .child(
+                        div()
+                            .truncate()
+                            .text_size(px(17.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child(title.to_owned()),
+                    ),
+            )
+            .when_some(
+                workspace
+                    .and_then(|workspace| workspace.branch.clone())
+                    .filter(|_| !compact),
+                |header, branch| {
+                    header.child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap_1()
+                            .min_w_0()
+                            .max_w(width * 0.24)
+                            .text_size(px(11.))
+                            .text_color(f.muted)
+                            .font_family(cx.theme().mono_font_family.clone())
+                            .child(icon("branch", f.muted).size(px(12.)))
+                            .child(div().min_w_0().truncate().child(branch)),
+                    )
+                },
+            )
+            .when_some(session, |header, session| {
+                header.child(
+                    div()
+                        .flex()
+                        .flex_shrink_0()
+                        .items_center()
+                        .gap_1()
+                        .text_size(px(11.))
+                        .text_color(f.muted)
+                        .child(dot(f.status(&session.status)))
+                        .child(session.status.clone()),
+                )
+            })
+            .when(workspace.is_some(), |header| {
+                header.child(
+                    Button::new("new-session")
+                        .secondary()
+                        .outline()
+                        .h(px(44.))
+                        .min_w(px(44.))
+                        .icon(symbol("plus"))
+                        .when(!compact, |button| button.label("New session"))
+                        .accessibility_label("Start a new session")
+                        .tooltip("Start a new session")
+                        .disabled(self.provider.is_none() || self.starting)
+                        .on_click(cx.listener(|view, _, _, cx| view.start_session(cx))),
+                )
+            })
+    }
+
+    fn session_tabs(&self, f: &Fold, cx: &mut Context<Self>) -> Option<Stateful<Div>> {
+        let workspace_id = self.workspace_id.as_ref()?;
+        let mut sessions = self
+            .sessions
+            .iter()
+            .filter(|(session, _)| &session.workspace_id == workspace_id)
+            .peekable();
+        sessions.peek()?;
         let mut tabs = div()
             .id("session-tabs")
             .h(px(45.))
             .flex_shrink_0()
             .flex()
             .items_center()
-            .px_2()
+            .px_3()
             .overflow_x_scroll()
             .border_b_1()
             .border_color(f.border)
-            .bg(f.panel)
-            .child(
-                plain("all-changes")
-                    .label("All changes")
-                    .icon(symbol("changes"))
-                    .disabled(!self.can_review(cx))
-                    .on_click(cx.listener(|view, _, _, cx| view.show_review(cx))),
-            );
-        for (session, _) in &self.sessions {
-            if self.workspace_id.as_ref() != Some(&session.workspace_id) {
-                continue;
-            }
+            .bg(f.panel);
+        for (session, _) in sessions {
             let id = session.id.clone();
             let selected = self.session_id.as_ref() == Some(&id);
+            let colour = if selected { f.text } else { f.muted };
             tabs = tabs.child(
                 div()
                     .flex_shrink_0()
+                    .max_w(px(240.))
                     .border_b_2()
                     .border_color(if selected { f.accent } else { f.panel })
                     .child(
                         plain(SharedString::from(format!("tab-{id}")))
-                            .label(session.title.clone())
-                            .icon(symbol("agent"))
+                            .max_w_full()
+                            .px_2()
+                            .tooltip(session.title.clone())
+                            .child(
+                                div()
+                                    .flex()
+                                    .items_center()
+                                    .gap_1()
+                                    .min_w_0()
+                                    .text_size(px(12.))
+                                    .text_color(colour)
+                                    .child(icon("agent", colour))
+                                    .child(div().min_w_0().truncate().child(session.title.clone())),
+                            )
                             .on_click(cx.listener(move |view, _, window, cx| {
                                 view.select_session(Some(id.clone()), window, cx)
                             })),
                     ),
             );
         }
-        tabs.child(
-            plain("new-session")
-                .icon(symbol("plus"))
-                .tooltip("Start a new session")
-                .disabled(self.workspace_id.is_none() || self.provider.is_none() || self.starting)
-                .on_click(cx.listener(|view, _, _, cx| view.start_session(cx))),
-        )
+        Some(tabs)
     }
 
     fn empty_state(&self, f: &Fold, cx: &mut Context<Self>) -> AnyElement {
@@ -560,7 +652,6 @@ impl Workbench {
         let review = page.as_ref().map(|page| &page.read(cx).review);
         let reviewing = review.is_some_and(|review| !matches!(review, ReviewPane::Closed));
         let session = self.current_session();
-        let status = session.map_or("No active session", |s| s.status.as_str());
         let details = if reviewing {
             match review {
                 Some(ReviewPane::Open { webview }) => {
@@ -590,7 +681,7 @@ impl Workbench {
                         .text_size(px(11.))
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(f.muted)
-                        .child("WORKSPACE"),
+                        .child("Workspace"),
                 );
             if let Some(workspace) = self.current_workspace() {
                 facts = facts
@@ -621,8 +712,9 @@ impl Workbench {
                             .text_size(px(11.))
                             .font_weight(FontWeight::MEDIUM)
                             .text_color(f.muted)
-                            .child("AGENT SESSION"),
+                            .child("Session"),
                     )
+                    .child(fact(f, "Status", session.status.clone()))
                     .child(fact(f, "Provider", session.provider.clone()))
                     .child(fact(
                         f,
@@ -660,14 +752,13 @@ impl Workbench {
                 div()
                     .flex()
                     .items_center()
-                    .gap_2()
-                    .h(px(44.))
-                    .px_3()
+                    .h(px(64.))
+                    .flex_shrink_0()
+                    .px_4()
                     .border_b_1()
                     .border_color(f.border)
-                    .text_size(px(12.))
-                    .child(dot(f.status(status)))
-                    .child(status.to_owned()),
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child("Inspector"),
             )
             .child(
                 div()
@@ -746,43 +837,67 @@ impl Render for Workbench {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let f = Fold::current(cx);
         let viewport = window.viewport_size().width;
-        let inspector_width = (viewport * 0.30).clamp(px(246.), px(430.));
+        let docked = viewport >= px(fold::DOCKED_PANELS_WIDTH);
+        let navigation_width = if docked {
+            (viewport * 0.19).clamp(px(216.), px(256.))
+        } else {
+            (viewport - px(68.)).min(px(330.))
+        };
+        let inspector_width = if docked {
+            (viewport * 0.24).clamp(px(264.), px(330.))
+        } else {
+            navigation_width
+        };
+        let navigation_visible = self.navigation_open && (docked || !self.inspection_open);
+        let drawer_open = !docked && (navigation_visible || self.inspection_open);
+        let mut conversation_width = viewport - px(24.);
+        if docked && navigation_visible {
+            conversation_width -= navigation_width;
+        }
+        if docked && self.inspection_open {
+            conversation_width -= inspector_width;
+        }
         let content = self
             .active_page()
             .map_or_else(|| self.empty_state(f, cx), IntoElement::into_any_element);
-        let workspace = self.current_workspace();
-        let label = workspace
-            .map_or("Workspaces", |workspace| workspace.label.as_str())
-            .to_owned();
-        let branch = workspace.and_then(|workspace| workspace.branch.clone());
         div()
             .id("fold-workbench")
             .track_focus(&self.focus)
+            .key_context("Workbench")
             .size_full()
             .flex()
             .flex_col()
-            .bg(f.panel)
+            .bg(f.app)
             .text_color(f.text)
             .font_family(cx.theme().font_family.clone())
             .text_size(px(13.))
             .on_action(cx.listener(|view, _: &FocusComposer, window, cx| {
+                if window.viewport_size().width < px(fold::DOCKED_PANELS_WIDTH) {
+                    view.close_panels(window, cx);
+                }
                 if let Some(page) = view.active_page() {
                     page.update(cx, |page, cx| page.focus_composer(window, cx));
                 }
             }))
-            .child(self.titlebar(f, cx))
+            .on_action(cx.listener(|view, _: &DismissSidePanel, window, cx| {
+                if view.inspection_open {
+                    view.inspection_open = false;
+                    view.show_session_details(cx);
+                } else {
+                    view.navigation_open = false;
+                }
+                view.focus.focus(window, cx);
+                cx.notify();
+            }))
+            .child(self.titlebar(f, docked, cx))
             .when_some(self.error.clone(), |shell, error| {
                 shell.child(div().px_5().py_2().text_color(f.error).child(error))
             })
             .child(
-                div()
-                    .flex()
-                    .flex_1()
-                    .min_h_0()
-                    .pr_2()
-                    .pb_2()
-                    .when(!self.navigation_open, |body| body.pl_2())
-                    .when(self.navigation_open, |body| body.child(self.sidebar(f, cx)))
+                fold::workbench_frame(f)
+                    .when(docked && navigation_visible, |frame| {
+                        frame.child(self.sidebar(f, navigation_width, cx))
+                    })
                     .child(
                         div()
                             .flex()
@@ -792,69 +907,56 @@ impl Render for Workbench {
                             .min_h_0()
                             .overflow_hidden()
                             .bg(f.app)
-                            .rounded_l(px(12.))
-                            .border_y_1()
-                            .border_l_1()
-                            .when(!self.inspection_open, |pane| {
-                                pane.rounded_r(px(12.)).border_r_1()
-                            })
-                            .border_color(f.border)
-                            .child(
-                                div()
-                                    .flex()
-                                    .items_center()
-                                    .gap_2()
-                                    .h(px(44.))
-                                    .px(px(14.))
-                                    .flex_shrink_0()
-                                    .bg(f.panel)
-                                    .border_b_1()
-                                    .border_color(f.border)
-                                    .child(icon("branch", f.muted))
-                                    .child(
-                                        div()
-                                            .flex_1()
-                                            .min_w_0()
-                                            .truncate()
-                                            .text_size(px(14.))
-                                            .font_weight(FontWeight::MEDIUM)
-                                            .child(label),
-                                    )
-                                    .when_some(branch, |header, branch| {
-                                        header.child(
-                                            div()
-                                                .flex()
-                                                .items_center()
-                                                .gap_1()
-                                                .px_2()
-                                                .py_1()
-                                                .rounded(px(6.))
-                                                .border_1()
-                                                .border_color(f.border)
-                                                .text_size(px(11.))
-                                                .text_color(f.secondary)
-                                                .font_family(cx.theme().mono_font_family.clone())
-                                                .child(icon("file", f.muted))
-                                                .child(branch),
-                                        )
-                                    }),
-                            )
-                            .child(self.session_tabs(f, cx))
+                            .child(self.conversation_header(f, conversation_width, cx))
+                            .children(self.session_tabs(f, cx))
                             .child(div().flex_1().min_h_0().child(content)),
                     )
-                    .when(self.inspection_open, |body| {
-                        body.child(
+                    .when(docked && self.inspection_open, |frame| {
+                        frame.child(
                             div()
                                 .h_full()
                                 .w(inspector_width)
                                 .flex_shrink_0()
-                                .rounded_r(px(12.))
-                                .border_y_1()
-                                .border_r_1()
-                                .border_color(f.border)
                                 .overflow_hidden()
                                 .child(self.inspection(f, cx)),
                         )
+                    })
+                    .when(drawer_open, |frame| {
+                        frame
+                            .child(
+                                div()
+                                    .id("drawer-backdrop")
+                                    .absolute()
+                                    .inset_0()
+                                    .occlude()
+                                    .bg(fold::drawer_overlay())
+                                    .on_click(cx.listener(|view, _, window, cx| {
+                                        view.close_panels(window, cx);
+                                    })),
+                            )
+                            .when(navigation_visible, |frame| {
+                                frame.child(
+                                    div()
+                                        .absolute()
+                                        .left_0()
+                                        .top_0()
+                                        .bottom_0()
+                                        .occlude()
+                                        .child(self.sidebar(f, navigation_width, cx)),
+                                )
+                            })
+                            .when(self.inspection_open, |frame| {
+                                frame.child(
+                                    div()
+                                        .absolute()
+                                        .right_0()
+                                        .top_0()
+                                        .bottom_0()
+                                        .w(inspector_width)
+                                        .occlude()
+                                        .child(self.inspection(f, cx)),
+                                )
+                            })
                     }),
             )
     }
