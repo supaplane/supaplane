@@ -95,7 +95,7 @@ The intended dependency direction is unchanged. Web and app consume client and p
 
 ## Native desktop direction
 
-The opt-in GPUI workbench connects to the shared daemon through the Bun sidecar and Supaplane client. The [native desktop ADR](adr/0001-native-desktop-workbench-with-gpui.md) records the proposed renderer and release gates.
+The opt-in GPUI workbench lives in `packages/desktop` and connects to the shared daemon through the Bun sidecar and Supaplane client. The [native desktop ADR](adr/0001-native-desktop-workbench-with-gpui.md) records the proposed renderer and release gates.
 
 ## Reference
 

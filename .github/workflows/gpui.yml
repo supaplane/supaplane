@@ -10,7 +10,7 @@ on:
       - mise.toml
       - package.json
       - packages/client/**
-      - packages/desktop-native/**
+      - packages/desktop/**
       - packages/protocol/**
       - packages/server/**
       - packages/web/**
@@ -23,7 +23,7 @@ on:
       - mise.toml
       - package.json
       - packages/client/**
-      - packages/desktop-native/**
+      - packages/desktop/**
       - packages/protocol/**
       - packages/server/**
       - packages/web/**
@@ -44,7 +44,7 @@ jobs:
     env:
       CARGO_INCREMENTAL: "0"
       CARGO_PROFILE_DEV_DEBUG: "0"
-      CARGO_TARGET_DIR: ${{ github.workspace }}/packages/desktop-native/target
+      CARGO_TARGET_DIR: ${{ github.workspace }}/packages/desktop/target
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
       - uses: jdx/mise-action@dad1bfd3df957f44999b559dd69dc1671cb4e9ea # v4.2.1
@@ -57,7 +57,7 @@ jobs:
       - name: Install stable Rust and rustfmt
         run: rustup toolchain install stable --profile minimal --component rustfmt
       - name: Check Rust formatting
-        run: cargo +stable fmt --check --manifest-path packages/desktop-native/Cargo.toml
+        run: cargo +stable fmt --check --manifest-path packages/desktop/Cargo.toml
       - name: Install dependencies and build the protocol
         run: |
           bun install --frozen-lockfile
@@ -66,9 +66,9 @@ jobs:
         run: >-
           bun run --no-install tsgo --target ES2022 --module NodeNext --strict
           --noUncheckedIndexedAccess --exactOptionalPropertyTypes --skipLibCheck --noEmit
-          packages/desktop-native/bridge.ts packages/desktop-native/fixture.ts packages/desktop-native/review.ts
+          packages/desktop/bridge.ts packages/desktop/fixture.ts packages/desktop/review.ts
       - name: Build GPUI with the Cargo lockfile
-        run: cargo +stable build --locked --manifest-path packages/desktop-native/Cargo.toml
+        run: cargo +stable build --locked --manifest-path packages/desktop/Cargo.toml
       - name: Run GPUI fixture smoke (informational)
         id: smoke
         continue-on-error: true

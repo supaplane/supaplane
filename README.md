@@ -43,7 +43,7 @@ The open lane is local control, any harness, every surface. That is the runway w
 | Mobile    | `@echohello/app`     | Expo / React Native companion                              |
 | CLI       | `@echohello/cli`     | `supaplane` commands for daemon, agent, provider, worktree |
 
-The [GPUI workbench preview](packages/desktop-native/README.md) provides an opt-in native renderer for Apple Silicon macOS.
+The [GPUI workbench preview](packages/desktop/README.md) provides an opt-in native renderer for Apple Silicon macOS.
 
 ## Quick start
 

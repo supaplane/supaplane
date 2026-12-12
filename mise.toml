@@ -22,7 +22,7 @@ run = "bun run --cwd packages/desktop dev"
 description = "Run the native GPUI workbench"
 run = [
   "bun run build:protocol",
-  "cargo +stable run --locked --manifest-path packages/desktop-native/Cargo.toml --",
+  "cargo +stable run --locked --manifest-path packages/desktop/Cargo.toml --",
 ]
 
 [tasks.dev-all]
