@@ -13,9 +13,7 @@
   line-height: 0.98;
 }
 .product-page h1 em {
-  font:
-    italic 1.04em/0.95 Georgia,
-    serif;
+  font: italic 450 1.04em/0.95 var(--sans);
 }
 .product-page h2 {
   font-size: clamp(1.7rem, 3vw, 2.7rem);
@@ -31,7 +29,7 @@
   margin-block: 1.25rem;
 }
 .product-kicker {
-  font: 500 0.78rem var(--mono);
+  font: 500 0.78rem var(--sans);
   letter-spacing: 0.025em;
   margin-bottom: 1rem;
 }

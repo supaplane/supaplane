@@ -59,15 +59,25 @@ function captureSrc(prefix, file) {
   return `${prefix}assets/apps/${file}.webp`;
 }
 
+// Fragment targets sit at the top of the desktop demo so native navigation also scrolls it into view.
+export const chapterAnchors = {
+  Orchestration: "atlas-orchestration",
+  Import: "atlas-import",
+  "Code review": "atlas-code-review",
+  "Pull requests": "atlas-pull-requests",
+};
+
 export function desktopDemo(prefix) {
-  return `<section class="desktop-demo" id="apps" aria-labelledby="apps-title">
-    <div class="demo-toolbar"><h2 id="apps-title">Try the desktop app</h2><a href="${prefix}workbench/index.html">Open full size <span aria-hidden="true">↗</span></a></div>
+  return `<section class="desktop-demo" id="apps" aria-label="Atlas desktop demo">
+    ${Object.entries(chapterAnchors)
+      .map(([name, id]) => `<div id="${id}" data-atlas-chapter="${name}"></div>`)
+      .join("")}
     <div class="desktop-capture">
       <span class="greeter" aria-hidden="true"><img src="${prefix}assets/classic-wave.png" alt=""></span>
       <a class="desktop-still" href="${linkTo(prefix, "desktop")}"><img src="${captureSrc(prefix, "desktop-dark")}" width="2688" height="1676" alt="Explore the desktop app, showing a file read in the Atlas workspace"></a>
       <iframe class="live-workbench" title="Interactive Supaplane desktop app with sample data" src="${prefix}workbench/index.html"></iframe>
     </div>
-    <p class="desk-caption">Watch the cursor or take over with a click. The desktop tour uses sample agents, hosts, checks and plugin output. In <strong>Atlas</strong>, expand <strong>Edit src/route-label.js</strong> to inspect the proposed change. Then <a href="#iphone">request a revision from the iPhone below</a>.</p>
+    <p class="desk-caption">Watch the cursor or take over with a click. <a id="session-import" href="#${chapterAnchors.Import}">Try importing a session</a> from a harness or another workbench. The desktop tour uses sample agents, hosts, checks and plugin output. In <strong>Atlas</strong>, expand <strong>Edit src/route-label.js</strong> to inspect the proposed change. Then <a href="#iphone">request a revision from the iPhone below</a>.</p>
   </section>`;
 }
 
@@ -75,15 +85,12 @@ export function phoneTour(prefix) {
   return `<section class="mobile-chapter" id="iphone" aria-labelledby="phone-title">
     <div class="frame pocket-spread">
       <div class="pocket-story"><h2 id="phone-title">Step away.<br><em>Keep the thread.</em></h2>
-        <p>Your computer keeps the worktree and runs the agent. Your iPhone lets you read what happened and send the next instruction.</p>
+        <p>Your computer keeps the worktree and runs the agent. Open the session on your phone to read what happened and send the next instruction.</p>
         <div class="pocket-task"><h3>Review the route label</h3>
           <p>Open <strong>Review route labels</strong> on the phone. Send a follow-up asking to keep the airport code, then <a href="#apps">inspect the revised diff on desktop</a>.</p></div>
-        <a class="native-link" href="${linkTo(prefix, "ios")}">See the native iPhone build <span aria-hidden="true">↗</span></a>
       </div>
-      <figure class="phone-figure">
-        <div class="phone-frame" data-theme="dark"><div class="phone-system-bar" aria-hidden="true"></div>
-          <div id="iphone-app"><a class="phone-fallback" href="${linkTo(prefix, "iosSessions")}"><img width="${ios.width}" height="${ios.height}" src="${captureSrc(prefix, "ios-sessions")}" loading="lazy" alt="Explore the session list captured from the native iPhone app"></a></div>
-        </div><figcaption>Interactive iPhone demo · Sample data</figcaption>
+      <figure class="phone-figure" id="iphone-app" data-captures="${prefix}assets/apps/">
+        <a class="phone-fallback" href="${linkTo(prefix, "iosSessions")}"><img width="${ios.width}" height="${ios.height}" src="${captureSrc(prefix, "ios-sessions")}" loading="lazy" alt="Explore the session list captured from the native iPhone app"></a>
       </figure>
     </div>
   </section>`;

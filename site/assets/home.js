@@ -1,10 +1,11 @@
+import { mountHarnessDisplay } from "./harness-display.js";
 import { Stage } from "./cast/stage.js";
 import { PRESETS } from "./cast/params.js";
-import { mountGlobe } from "./globe-motion.js";
 import { mountTitle } from "./title-style.js";
 import { mountPocketCast } from "./pocket-cast.js";
 
-mountGlobe(document.querySelector(".atlas-globe"), mountTitle());
+mountTitle();
+mountHarnessDisplay(document.querySelector(".h-display"));
 mountPocketCast(document.querySelector(".pocket-cast"));
 
 const host = document.querySelector(".greeter");

@@ -201,6 +201,30 @@ export function showSampleSession(sessionId: string): void {
   dispatch({ type: "select-session", sessionId });
 }
 
+export function importSampleSession(item: {
+  id: string;
+  source: string;
+  title: string;
+  question: string;
+  reply: string;
+}): void {
+  if (!sample.sessions.some((session) => session.sessionId === item.id)) {
+    const session = { ...makeSession("atlas", item.id, item.title), providerId: item.source };
+    publish({
+      ...sample,
+      sessions: [...sample.sessions, session],
+      transcripts: {
+        ...sample.transcripts,
+        [item.id]: [
+          { id: "question", kind: "user", text: item.question, ts: 0 },
+          { id: "answer", kind: "message", text: item.reply, ts: 1 },
+        ],
+      },
+    });
+  }
+  showSampleSession(item.id);
+}
+
 export function inspectSampleHost(name: string, address: string): void {
   const sessionId = "host-inspection";
   dispatch({ type: "session", session: makeSession("atlas", sessionId, "Inspect workspace host") });
@@ -402,7 +426,7 @@ export function useWorkbench(): ReturnType<typeof useDaemonWorkbench> {
       type: "error",
       message:
         nextEndpoint && nextEndpoint !== endpoint
-          ? "This demo uses built-in sample workspaces. Run Supaplane from source to connect to your daemon."
+          ? "This demo uses sample workspaces. Run Supaplane from source to connect to your daemon."
           : null,
     });
   }

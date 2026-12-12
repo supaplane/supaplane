@@ -31,6 +31,28 @@ export interface OutlineParams {
   bellyAt?: number;
 }
 
+export type LegChain = [hip: Pt, knee: Pt, foot: Pt];
+
+/** Project the bend outward in front view and forward in profile.
+ * A fixed footrest wins over leg length for a long reach. */
+export function legChain(hip: Pt, foot: Pt, reach: number, bend: number): LegChain {
+  const dx = foot[0] - hip[0];
+  const dy = foot[1] - hip[1];
+  const distance = Math.hypot(dx, dy);
+  const midX = (hip[0] + foot[0]) / 2;
+  const midY = (hip[1] + foot[1]) / 2;
+  const height = Math.sqrt(Math.max(0, reach * reach - distance * distance)) / 2;
+  // Fade the bend before a deeply folded leg can flip across a contact.
+  const offset = (height * bend) / Math.max(distance, reach * 0.5, 1);
+  return [hip, [midX + dy * offset, midY - dx * offset], foot];
+}
+
+export function legPath([hip, knee, foot]: LegChain): string {
+  const nearKnee = (point: Pt): string =>
+    ptStr([mix(point[0], knee[0], 0.8), mix(point[1], knee[1], 0.8)]);
+  return `M${ptStr(hip)}L${nearKnee(hip)}Q${ptStr(knee)} ${nearKnee(foot)}L${ptStr(foot)}`;
+}
+
 export interface ArmParams {
   armW: number;
   armTaper: number;

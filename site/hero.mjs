@@ -1,71 +1,56 @@
-import { globeFrame } from "./assets/globe.js";
+import { chapterAnchors } from "./apps.mjs";
 import { builtInHarnesses } from "./assets/harnesses.js";
-import { linkTo } from "./layout.mjs";
-
-function orbit(prefix) {
-  const fullTurn = 360;
-  const marks = [
-    "claude",
-    "codex",
-    "hermes",
-    "pi",
-    "grok-build",
-    "muse",
-    "antigravity",
-    "opencode",
-    "cursor",
-  ];
-  const step = fullTurn / marks.length;
-  return `<div class="harness-orbit" aria-hidden="true">${marks
-    .map(
-      (
-        slug,
-        index,
-      ) => `<span class="orbit-slot" style="--bearing:${index * step}deg"><span class="satellite">
-      <img class="satellite-mark" src="${prefix}assets/harnesses/${slug}.svg" alt="" width="24" height="24">
-    </span></span>`,
-    )
-    .join("")}</div>`;
-}
-
-function globe(prefix) {
-  const classes = ["ocean", "shade", "land", "route"];
-  const layers = globeFrame().map(
-    (text, index) => `<pre class="globe-${classes[index]}">\n${text}</pre>`,
-  );
-  return `<div class="atlas-globe">
-    <span class="star-field" aria-hidden="true"></span>
-    <div class="globe-art" aria-hidden="true">${layers.join("")}</div>
-    ${orbit(prefix)}
-    <button type="button" class="globe-control" aria-label="Play hero motion" hidden>
-      <svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor" aria-hidden="true"><path class="pause-icon" d="M2 1h3v10H2zm5 0h3v10H7z"/><path class="play-icon" d="M2 1l9 5-9 5z"/></svg>
-    </button>
-  </div>`;
-}
+import { harnessDisplay } from "./harness-display.mjs";
+import { downloadAction, linkTo, navIcon, workbenchLayouts } from "./layout.mjs";
 
 function harnessLinks(prefix) {
-  return `<nav class="harness-directory" aria-label="Harness setup guides">
-    <h2>Connect a harness</h2><ul>${builtInHarnesses
-      .map(
-        ({ id, name, command }) =>
-          `<li><a href="${linkTo(prefix, "harnesses")}#${id}"><img src="${prefix}assets/harnesses/${id}.svg" alt="" width="24" height="24">
-      <span>${name}</span><code>${command}</code><span class="guide-arrow" aria-hidden="true">↗</span></a></li>`,
-      )
-      .join("")}</ul>
-    <a class="other-harness" href="${linkTo(prefix, "harnesses")}#acp">More harnesses via ACP →</a></nav>`;
+  return `<nav class="harness-directory" aria-label="Harness setup guides">${builtInHarnesses
+    .map(
+      ({ id, name }) =>
+        `<a href="${linkTo(prefix, "harnesses")}#${id}"><img src="${prefix}assets/harnesses/${id}.svg" alt="" width="20" height="20">${name}</a>`,
+    )
+    .join("")}
+    <a href="${linkTo(prefix, "harnesses")}#acp">More via ACP ↗</a></nav>`;
 }
 
-export function hero(prefix, layout) {
-  const title = `<div class="title-treatment" data-style="markdown">
-    <h1 id="launch-title" aria-label="Your Supaplane"><span class="title-lead"><small aria-hidden="true">#</small> Your</span>
-      <span class="title-word" aria-hidden="true"><span>Supaplane</span><span>Supaplane</span><span>Supaplane</span></span></h1>
-    <button class="style-cycle" type="button" aria-label="Change title style. Current style: Markdown" hidden><span aria-hidden="true">↻</span> <span class="style-name">Markdown</span></button></div>`;
-  const plot = `<figure class="hero-plot">${globe(prefix)}<figcaption><span class="plot-label">Atlas · </span>LIS → OSL / HND</figcaption></figure>`;
-  const intro = `<div class="intro-body"><p>A meta-harness for agents across your workspaces. Review their work at your desk and continue the session from your phone.</p>
-    <a class="start-link" data-download-home href="${linkTo(prefix, "downloads")}">Download Supaplane ↓</a>
-    <a class="pricing-link" href="${linkTo(prefix, "pricing")}">Pricing →</a></div>`;
+function signature(primary) {
+  const tag = primary ? "h1" : "div";
+  return `<div class="title-treatment" data-style="markdown"><${tag} class="signature" ${primary ? 'id="launch-title"' : ""}><span class="title-lead">Your</span>
+    <span class="title-word"><span>Supaplane</span><span aria-hidden="true">Supaplane</span><span aria-hidden="true">Supaplane</span></span></${tag}></div>`;
+}
+
+function actions(prefix) {
+  return `<div class="hero-actions">${downloadAction(prefix)}<a href="${linkTo(prefix, "pricing")}">${navIcon("pricing")}Pricing</a></div>`;
+}
+
+function sessionIndex() {
+  const rows = [
+    ["Orchestration", "Assign two agents", "Separate chats"],
+    ["Code review", "Revise the departures board", "Line review"],
+    ["Pull requests", "Inspect the check results", "Sample PR"],
+  ];
+  return `<div class="session-index"><p>Atlas <span>/</span> Sample workspace</p><ul>${rows
+    .map(
+      ([chapter, task, detail]) =>
+        `<li><a href="#${chapterAnchors[chapter]}"><span>${task}</span><small>${detail}</small><b aria-hidden="true">↗</b></a></li>`,
+    )
+    .join("")}</ul></div>`;
+}
+
+export function hero(prefix, route) {
+  const layout = route === "home" ? "carousel" : route;
   const guides = harnessLinks(prefix);
-  const contents =
-    layout === "broadsheet" ? title + plot + intro + guides : title + intro + plot + guides;
-  return `<section class="launch-hero hero-${layout}" ${layout === "home" ? 'data-theme="dark"' : ""} aria-labelledby="launch-title"><div class="frame home-intro">${contents}</div></section>`;
+  const links = actions(prefix);
+  if (Object.hasOwn(workbenchLayouts, layout)) {
+    const content = `${signature(true)}<div class="workbench-lead"><p>A shared desk for your agents. Work across harnesses, review a change and pick up the same thread on your phone.</p>${links}</div>${harnessDisplay(prefix, layout)}`;
+    return `<section class="study study-home" aria-labelledby="launch-title"><div class="frame study-inner">${content}</div></section>`;
+  }
+  const scenes = {
+    handoff: `<div class="handoff-copy">${signature(false)}<h1 id="launch-title">Same session.<br><em>Different seat.</em></h1><p>Review the route label on your desktop. Ask for the airport code back from your phone.</p>${links}</div>
+    <figure class="handoff-shots"><a href="#apps"><img src="${prefix}assets/apps/desktop-dark.webp" width="2688" height="1676" alt="Try the Atlas desktop workspace"></a><a href="#iphone"><img src="${prefix}assets/apps/ios-conversation.webp" width="1206" height="2622" alt="Try the inline iPhone conversation"></a></figure>${guides}`,
+    sessions: `<div class="index-lead">${signature(false)}<h1 id="launch-title">Pick up<br>the work.</h1><p>Choose an Atlas task to open its controls in the desktop demo.</p>${links}</div>${sessionIndex()}${guides}`,
+    note: `<div class="note-mast">${signature(false)}<span>Atlas / Review route labels</span></div><div class="note-lead"><h1 id="launch-title">“Keep the<br>airport code.”</h1><p>A small change needs one more pass. Read the proposed edit, then send the agent a revision from your iPhone.</p>${links}</div>
+    <figure class="note-proof"><img src="${prefix}assets/note-passenger.png" alt="" width="220" height="220"><figcaption><code>src/route-label.js</code><del>− Oslo</del><ins>+ Oslo (OSL)</ins><a href="#iphone">Request this revision →</a></figcaption></figure>${guides}`,
+  };
+  return `<section class="study study-${layout}" aria-labelledby="launch-title"><div class="frame study-inner">${scenes[layout]}</div></section>`;
 }

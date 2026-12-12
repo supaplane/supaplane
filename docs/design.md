@@ -193,7 +193,7 @@ Motion is small and paper-like.
 - **Sticker apply.** Pop in: scale `0.6` to `1.0`, slight `rotate(-3deg)` to `0`, 140 ms with a soft bounce.
 - **Activity mark.** Idle is the passenger egg (`passenger-cream` body, `passenger-navy` face). Eyes blink on a 5 s ease-in-out — `scaleY` only, never the body. Working lets the face go: cream disc, `fog` ring at 70%, `signal` moon on a 1.2 s linear rotor. The egg never spins. `prefers-reduced-motion` freezes the blink and the moon. Status tone lives on the chip, not the mark.
 
-No spinning logos. No shimmer on the brand mark. The only thing that turns is the activity-mark moon. Plane motion is folding, landing, or being stuck with a sticker.
+No spinning logos. No shimmer on the brand mark. Within the activity mark, only the moon turns. Plane motion is folding, landing, or being stuck with a sticker.
 
 **Fold / Motion / Blob Animations** in Storybook preserves the raster landing experiments. The examples combine CSS crossing lanes, a two-frame blink and transparent walk and wave clips. Use an ink backdrop with warm paper figures and ink linework so the passengers stay visible in both themes. Start decorative previews paused and give users one control to play and pause the whole scene. This also applies with reduced motion enabled. Use the family's original raster art for these examples and the Cast rig for editable poses and proportions.
 
@@ -205,6 +205,35 @@ Fold defines these durations for the reference loops. A crossing lane can set it
 | Bob   | 2,600 ms | `--fold-motion-blob-bob`   |
 | Sway  | 3,200 ms | `--fold-motion-blob-sway`  |
 | Blink | 3,400 ms | `--fold-motion-blob-blink` |
+
+### Cast diagrams
+
+Open **Fold / Motion / Cast Diagrams** in Storybook. The [Cast motion page](../packages/cast/demo/motion.html) and [animation source](../packages/cast/demo/motion.ts) are the working examples. They use sample data and the shared rig. The examples open on a still frame with one Play motion button.
+
+Choose the scale by what the reader needs to follow.
+
+| Example          | What moves                                                                           | What stays fixed                                                                    |
+| ---------------- | ------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------- |
+| Worktrees        | Two passengers crouch and jump in sequence                                           | Each foot lands on its own key. The branch stays connected.                         |
+| Mobile           | One message crosses from the monitor to the phone. The passenger turns to follow it. | The devices, stand and screen contents share the same projection.                   |
+| Code review      | The pages separate and the magnifier follows the reviewer’s hand.                    | The file stays aligned. Plus and minus signs identify the edit even without colour. |
+| Compact diagrams | A reply arrives, a diff opens, one task splits or two checks finish.                 | Each caption names one result. Keep labels legible in the final pose.               |
+
+Use a 440 × 282 drawing for a scene and a 240 × 116 drawing for a compact explanation. On narrow screens stack the text and scene. Give the quieter drawings a dark ground, paper outlines and one signal accent. Reserve red and green for real differences and statuses. Keep the brand mark still.
+
+**Drawing devices.** Use mirrored 30° axes for the screen faces. In SVG, put the monitor bezel, window and text in a group with `matrix(.8660254 -.5 0 1 x y)`. Use `matrix(.8660254 .5 0 1 x y)` for the phone. Draw thickness along the other axis and keep vertical edges vertical. Place the travelling message outside both groups. At each endpoint it must match the position and tilt of its copy on the screen.
+
+**Timing.** Give a quick movement a short preparation and a readable landing. The keycap example reads the following durations from [Fold tokens](fold-tokens.css) once, then converts milliseconds to seconds for the rig.
+
+| Beat   | Duration | Token                       | Direction                                                |
+| ------ | -------- | --------------------------- | -------------------------------------------------------- |
+| Crouch | 210 ms   | `--fold-motion-cast-crouch` | Lower the torso and keep both feet planted.              |
+| Flight | 460 ms   | `--fold-motion-cast-flight` | Use a single arc. Tuck the feet and let the arms follow. |
+| Settle | 180 ms   | `--fold-motion-cast-settle` | Bend the knees on contact, then release the weight.      |
+
+Stagger the second passenger by 320 ms. Give the result at least a second on screen before the loop resets. The compact examples use the same rise, hold and release pattern. A pointer moves to its target before the click, then the edit opens. Keep real UI feedback on the existing control timings.
+
+**Playback.** Drive the whole illustration from one elapsed clock. Stop it when the page is hidden, resume from the same frame, and pause if reduced motion is requested. Show the result without requiring playback. Check the first frame, deepest crouch, hand contact, landing and loop boundary at desktop and phone widths. See [the rig recipe](../packages/cast/README.md#animate-a-cast-diagram) for pose and contact coordinates.
 
 ## Light and dark
 
@@ -221,7 +250,7 @@ The passengers are a rigged, procedural family modelled on the approved family s
 
 - **Construction.** Body and legs are one gooey silhouette (blur/threshold); arms are thick, even sausages with broad round tips that bulge out of the body as rounded shoulders; the `passenger-navy` crease starts at the armpit, runs along the inner edge and stops short of the tip.
 - **Colours.** Product surfaces use `passenger-cream` and `passenger-navy`. The Cast playground opens in Fold with an ink stage, cream passengers and amber rig guides. Marketing can choose Fold or one of the alternate palettes in the playground.
-- **Motion.** IK arms reach hand targets, legs step and plant, the body squashes and leans, and every pose value runs through a damped spring so actions blend with follow-through. 19 actions (idle, walk, run, hop, wave, cheer, jump, dance, love, shy, think, sad, surprised, scared, grumpy, sleepy, laugh, dizzy, throw plane), 6 props (suitcase, plane, balloon, coffee, backpack, passport), 4 hats (cap, pilot, shades, beanie).
+- **Motion.** IK arms reach hand targets, knees bend between the projected hip and planted foot, the body squashes and leans, and every pose value runs through a damped spring so actions blend with follow-through. 19 actions (idle, walk, run, hop, wave, cheer, jump, dance, love, shy, think, sad, surprised, scared, grumpy, sleepy, laugh, dizzy, throw plane), 6 props (suitcase, plane, balloon, coffee, backpack, passport), 4 hats (cap, pilot, shades, beanie).
 - **Hats.** A navy crown on navy disappears — crowns get a cream rim (`hatfill`) so they read as hats.
 - **Where it lives.** `@echohello/cast` (`packages/cast`) is the rig. Open **Fold / Cast / Playground** in Storybook to edit proportions, preview actions and export rig JSON or SVGs. Run `bun run --cwd packages/cast dev` to develop the playground independently. The Supaplane Figma file carries tokens, passenger variants and compositions for the family, parade and pose sheet.
 

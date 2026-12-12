@@ -6,6 +6,8 @@ import {
   eyePath,
   halfWidthAt,
   ik,
+  legChain,
+  legPath,
   mouthPath,
   outline,
   smoothClosed,
@@ -20,7 +22,14 @@ import {
   withMetrics,
   type RuntimeParams,
 } from "./params.js";
-import { ACTIONS, ACTION_NAMES, handTarget, restHands, type ActionHost } from "./actions.js";
+import {
+  ACTIONS,
+  ACTION_NAMES,
+  handTarget,
+  jumpBeat,
+  restHands,
+  type ActionHost,
+} from "./actions.js";
 
 const params = (over: Partial<typeof BASE> = {}): RuntimeParams =>
   withMetrics({ ...BASE, ...over });
@@ -75,6 +84,21 @@ describe("geometry", () => {
     const d = smoothClosed(outline(BASE));
     expect(d.startsWith("M")).toBe(true);
     expect(d.endsWith("Z")).toBe(true);
+  });
+
+  it("bends knees to opposite sides while both feet stay planted", () => {
+    const left = legChain([-20, -40], [-20, 0], 50, -1);
+    const right = legChain([20, -40], [20, 0], 50, 1);
+    expect(left[1]).toStrictEqual([-35, -20]);
+    expect(right[1]).toStrictEqual([35, -20]);
+    expect(legPath(left)).toMatch(/^M-20 -40L.*Q.*L-20 0$/);
+    expect(legPath(right)).toMatch(/^M20 -40L.*Q.*L20 0$/);
+  });
+
+  it("holds extended and coincident contacts without invalid geometry", () => {
+    expect(legChain([0, -50], [0, 0], 50, 1)[1]).toStrictEqual([0, -25]);
+    expect(legChain([0, 0], [90, 120], 50, -1)[1]).toStrictEqual([45, 60]);
+    expect(legChain([1, 2], [1, 2], 0, 1)[1]).toStrictEqual([1, 2]);
   });
 
   it("solves IK to the target when reachable", () => {
@@ -190,6 +214,29 @@ describe("actions", () => {
       expect(r.F.eyes).toBeTruthy();
       expect(r.F.mouth).toBeTruthy();
     }
+  });
+
+  it("loads, takes off, lands and settles within the jump action", () => {
+    expect(jumpBeat(0.21)).toMatchObject({ crouch: 1, air: 0, land: 0 });
+    expect(jumpBeat(0.56).air).toBeCloseTo(1);
+    const { landing } = jumpBeat(0);
+    expect(jumpBeat(landing).land).toBeCloseTo(1);
+    expect(jumpBeat(landing).air).toBeCloseTo(0);
+    expect(jumpBeat(1.1)).toMatchObject({ crouch: 0, air: 0, land: 0 });
+  });
+
+  it("emits one landing puff when a frame crosses ground contact", () => {
+    const bursts: string[] = [];
+    const c = host({
+      burst: (type) => {
+        bursts.push(type);
+      },
+    });
+    const p = params();
+    for (let i = 0; i < 36; i++) {
+      ACTIONS.jump.fn({ p, c, lt: i / 30, t: i / 30, dt: 1 / 30 });
+    }
+    expect(bursts).toStrictEqual(["puff"]);
   });
 
   it("resting hands sit at the end of the arm", () => {

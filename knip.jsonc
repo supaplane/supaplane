@@ -36,6 +36,7 @@
         "site/assets/downloads.js",
         "site/assets/typography.js",
         "site/demo/phone-entry.tsx",
+        "site/demo/window-chrome.js",
         "site/demo/demo-inspector.tsx",
         "site/demo/use-sample-workbench.ts",
       ],
@@ -46,7 +47,7 @@
   // The offline demo imports React through the renderer's explicit Vite aliases.
   "ignoreIssues": {
     "site/demo/experience/*.tsx": ["unlisted"],
-    "site/demo/{demo-inspector.tsx,experiences.tsx,phone-entry.tsx,phone.tsx,use-sample-workbench.ts}": [
+    "site/demo/{demo-inspector.tsx,experiences.tsx,phone-entry.tsx,phone-gallery.tsx,phone.tsx,use-sample-workbench.ts}": [
       "unlisted",
     ],
   },

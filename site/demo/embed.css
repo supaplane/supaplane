@@ -100,16 +100,9 @@ body {
   outline-offset: -2px;
   box-shadow: inset 0 0 0 3px var(--fold-paper-100);
 }
-#tour-play {
-  border-radius: 0;
-  border-left: 1px solid var(--fold-paper-300);
-  padding-inline: 0.85rem 0.35rem;
-  font-family: var(--mono);
-  font-size: 0.72rem;
-}
 .tour-eyebrow {
   color: var(--fold-text-muted);
-  font: 500 0.69rem var(--mono);
+  font: 500 0.69rem var(--sans);
 }
 #experience-inspector button {
   font: inherit;
@@ -304,9 +297,6 @@ body {
     font-size: 0.76rem;
     padding: 0.3rem 0.6rem;
   }
-  #tour-play {
-    padding-inline: 0.42rem;
-  }
   .demo-body .workbench-body.show-inspection {
     display: flex;
     flex-direction: column;
@@ -348,6 +338,9 @@ body {
 .host-readout .status-dot {
   margin-right: 0.4rem;
 }
+[data-chapter="Import"] .sample-log {
+  font: inherit;
+}
 .sample-log code {
   color: var(--fold-text-muted);
 }
@@ -374,7 +367,7 @@ body {
 }
 #host-picker h3 {
   margin: 0.1rem 0.35rem 0.65rem;
-  font: 500 0.77rem var(--mono);
+  font: 500 0.77rem var(--sans);
   color: var(--fold-text-secondary);
 }
 #host-picker button {
@@ -403,8 +396,8 @@ body {
 }
 .guide-pointer {
   position: fixed;
-  left: 0;
-  top: 0;
+  left: -2px;
+  top: -2px;
   width: 24px;
   height: 30px;
   pointer-events: none;
@@ -412,11 +405,19 @@ body {
   filter: drop-shadow(0 2px 3px #0008);
   transition: transform 780ms cubic-bezier(0.36, 0.02, 0.22, 1);
 }
+.guide-pointer[data-shape="touch"] {
+  left: -12px;
+  top: -12px;
+}
 .guide-pointer[hidden] {
   display: none;
 }
 .guide-pointer svg {
   display: block;
+  transform-origin: 2px 2px;
+}
+.guide-pointer[data-shape="touch"] svg {
+  transform-origin: 12px 12px;
 }
 .guide-click svg {
   animation: guide-tap 260ms ease-out;
@@ -479,20 +480,52 @@ body {
   color: var(--fold-text-success);
   font-size: 0.67rem;
 }
-.demo-body .titlebar-controls::before {
-  content: "";
-  width: 8px;
-  height: 8px;
-  margin: 0 25px 0 5px;
-  align-self: center;
-  border-radius: 50%;
-  background: #e07666;
-  box-shadow:
-    11px 0 #d9b866,
-    22px 0 #83a57e;
+.demo-body .app-titlebar::before {
+  flex: none;
+  width: var(--window-controls-width);
+  height: 24px;
+  background: var(--window-controls) no-repeat center / var(--window-controls-width) 24px;
+  pointer-events: none;
 }
-@media (max-width: 680px) {
-  .demo-body .titlebar-controls::before {
-    display: none;
+[data-window-platform] .demo-body .app-titlebar::before {
+  content: "";
+}
+[data-window-platform="macos"] {
+  --window-controls-width: 52px;
+  --window-controls: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 52 24'%3E%3Ccircle cx='8' cy='12' r='5' fill='%23ff5f57'/%3E%3Ccircle cx='26' cy='12' r='5' fill='%23febc2e'/%3E%3Ccircle cx='44' cy='12' r='5' fill='%2328c840'/%3E%3C/svg%3E");
+}
+[data-window-platform="windows"] {
+  --window-controls-width: 96px;
+  --window-controls: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 96 24' fill='none' stroke='%23e8e0d4'%3E%3Cpath d='M11 12h10M43 7h10v10H43zM75 7l10 10m0-10L75 17'/%3E%3C/svg%3E");
+}
+[data-window-platform="linux"] {
+  --window-controls-width: 78px;
+  --window-controls: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 78 24'%3E%3Cg fill='%233a3a3a'%3E%3Ccircle cx='13' cy='12' r='10'/%3E%3Ccircle cx='39' cy='12' r='10'/%3E%3Ccircle cx='65' cy='12' r='10'/%3E%3C/g%3E%3Cpath fill='none' stroke='%23e8e0d4' stroke-linecap='round' d='M9 12h8M35.5 8.5h7v7h-7zM62 9l6 6m0-6-6 6'/%3E%3C/svg%3E");
+}
+@media (min-width: 521px) {
+  [data-window-platform="macos"] .demo-body .app-titlebar::before {
+    margin-inline-end: 8px;
+  }
+  :is([data-window-platform="windows"], [data-window-platform="linux"])
+    .demo-body
+    .app-titlebar::before {
+    order: 1;
+    margin-inline-start: 8px;
+  }
+}
+@media (max-width: 520px) {
+  [data-window-platform] .demo-body .app-titlebar {
+    flex-wrap: wrap;
+    height: 76px;
+  }
+  [data-window-platform] .demo-body .app-titlebar::before {
+    width: 100%;
+    background-position: left center;
+    border-bottom: 1px solid var(--fold-border-hairline);
+  }
+  :is([data-window-platform="windows"], [data-window-platform="linux"])
+    .demo-body
+    .app-titlebar::before {
+    background-position: right center;
   }
 }

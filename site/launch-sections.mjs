@@ -1,4 +1,4 @@
-import { linkTo, repository } from "./layout.mjs";
+import { downloadAction, linkTo, repository } from "./layout.mjs";
 
 export function principles(prefix) {
   const items = [
@@ -39,7 +39,7 @@ export function faq(prefix) {
     ],
     [
       "Can I use the agent I already have?",
-      `Yes. Start with Claude Code, OpenCode or Cursor on the machine that runs the daemon. You can also configure a compatible ACP harness. <a href="${linkTo(prefix, "harnesses")}">Choose a setup guide</a>.`,
+      `Yes. Start with Claude Code, OpenCode or Grok Build on the machine that runs the daemon. You can also configure a compatible ACP harness. <a href="${linkTo(prefix, "harnesses")}">Choose a setup guide</a>.`,
     ],
     [
       "Does my computer need to stay on?",
@@ -50,8 +50,8 @@ export function faq(prefix) {
       `The self-hosted software is free. You cover the machine and any fees your agent or model provider charges. <a href="${linkTo(prefix, "pricing")}">See pricing</a>.`,
     ],
     [
-      "Is the desktop tour doing real work?",
-      "The tour uses the desktop renderer with sample sessions. You can edit a sample change and request a revision from the inline iPhone. The tour runs in your browser and resets on reload.",
+      "How do I keep parallel changes separate?",
+      `Give each task its own Git worktree. Each agent can edit a separate checkout while you follow the sessions from one workspace. <a href="${linkTo(prefix, "architecture")}#worktrees">Learn about worktrees</a>.`,
     ],
   ];
   return `<section class="frame launch-faq" aria-labelledby="faq"><h2 id="faq">Frequently asked<br><em>questions.</em></h2><div>${questions.map(([question, answer]) => `<details><summary>${question}</summary><p>${answer}</p></details>`).join("")}</div></section>`;
@@ -60,7 +60,7 @@ export function faq(prefix) {
 export function downloadClosing(prefix) {
   return `<section class="download-closing" aria-labelledby="closing-title"><div class="frame closing-spread">
     <div><h2 id="closing-title">Bring your<br><em>harness aboard.</em></h2><p>Get the source and open your first session.</p>
-    <a class="start-link" data-download-home href="${linkTo(prefix, "downloads")}">Download Supaplane ↓</a></div>
-    <div class="cast-spot"><div class="pocket-cast" aria-hidden="true"><img src="${prefix}assets/classic-wave.png" alt="" width="156" height="200"></div><button hidden class="badge-control" type="button">Pause animation</button></div>
+    ${downloadAction(prefix)}</div>
+    <div class="cast-spot"><div class="pocket-cast" aria-hidden="true"><img src="${prefix}assets/classic-wave.png" alt="" width="156" height="200"></div></div>
   </div></section>`;
 }

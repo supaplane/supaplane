@@ -9,7 +9,6 @@ import { reviewSessionId } from "../route-label-review.js";
 const harnesses = [
   "Claude Code",
   "Codex",
-  "Cursor",
   "Hermes",
   "Pi",
   "Grok Build",
