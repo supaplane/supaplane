@@ -6,6 +6,9 @@ import {
   fmt,
   halfWidthAt,
   ik,
+  legChain,
+  legPath,
+  type LegChain,
   mix,
   mouthPath,
   normaliseYaw,
@@ -392,7 +395,7 @@ export class Passenger implements ActionHost {
     e.hBody.setAttribute("d", bodyD);
     e.hBody.style.strokeWidth = String(HALO * 2);
     // legs
-    const legs: Array<[Pt, Pt]> = (
+    const legs: LegChain[] = (
       [
         [-1, P.lfx, P.llift],
         [1, P.rfx, P.rlift],
@@ -404,10 +407,12 @@ export class Passenger implements ActionHost {
         P.y - p.legW / 2 - lift,
       ];
       hip[1] = Math.min(hip[1], foot[1] - 3);
-      return [hip, foot];
+      // The hip sits 0.7 widths inside the body and the foot centre is half a width above ground.
+      const reach = p.legLen + 0.2 * p.legW;
+      return legChain(hip, foot, reach, clamp(s * V.c + V.s, -1, 1));
     });
     legs.forEach((leg, i) => {
-      const d = `M${ptStr(leg[0])}L${ptStr(leg[1])}`;
+      const d = legPath(leg);
       const el = i ? e.legR : e.legL;
       el.setAttribute("d", d);
       el.style.strokeWidth = String(p.legW);
@@ -807,7 +812,7 @@ export class Passenger implements ActionHost {
     }
   }
 
-  private renderRig(on: boolean, arms: ArmChain[], legs: Array<[Pt, Pt]>, D: Deform): void {
+  private renderRig(on: boolean, arms: ArmChain[], legs: LegChain[], D: Deform): void {
     const e = this.els.rig;
     e.style.display = on ? "" : "none";
     if (!on) return;
@@ -819,10 +824,11 @@ export class Passenger implements ActionHost {
         bits.push(`<circle cx="${fmt(q[0])}" cy="${fmt(q[1])}" r="2.6"/>`);
       }
     }
-    for (const [h, ft] of legs) {
-      bits.push(`<path d="M${ptStr(h)}L${ptStr(ft)}"/>`);
-      bits.push(`<circle cx="${fmt(h[0])}" cy="${fmt(h[1])}" r="2.6"/>`);
-      bits.push(`<circle cx="${fmt(ft[0])}" cy="${fmt(ft[1])}" r="2.6"/>`);
+    for (const leg of legs) {
+      bits.push(`<path d="M${leg.map(ptStr).join("L")}"/>`);
+      for (const joint of leg) {
+        bits.push(`<circle cx="${fmt(joint[0])}" cy="${fmt(joint[1])}" r="2.6"/>`);
+      }
     }
     const spine: Pt[] = [0, 0.25, 0.5, 0.75, 1].map((u) => D(0, -p.h * u));
     bits.push(`<path class="spine" d="M${spine.map(ptStr).join("L")}"/>`);

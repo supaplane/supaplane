@@ -339,9 +339,9 @@ function haloCss(mode: OverlapMode, c: Palette): string {
   if (mode === "none") return ".halo{display:none}";
   if (mode === "shadow") {
     const sh = darken(c.bg, 0.38);
-    return `.halo{transform:translate(4px,3px)}.halo path{fill:${sh};stroke:${sh};stroke-linejoin:round;stroke-linecap:round}.halo .hb,.halo .ha{stroke-width:0!important}.halo .hl{stroke-width:var(--lw)!important}`;
+    return `.halo .hl{fill:none}.halo{transform:translate(4px,3px)}.halo path{fill:${sh};stroke:${sh};stroke-linejoin:round;stroke-linecap:round}.halo .hb,.halo .ha{stroke-width:0!important}.halo .hl{stroke-width:var(--lw)!important}`;
   }
-  return `.halo path{fill:${c.gap};stroke:${c.gap};stroke-linejoin:round;stroke-linecap:round}.case .b{stroke:${c.gap};stroke-width:${HALO * 2}px;paint-order:stroke;stroke-linejoin:round}`;
+  return `.halo .hl{fill:none}.halo path{fill:${c.gap};stroke:${c.gap};stroke-linejoin:round;stroke-linecap:round}.case .b{stroke:${c.gap};stroke-width:${HALO * 2}px;paint-order:stroke;stroke-linejoin:round}`;
 }
 
 function paletteCss(gid: string, c: Palette): string {

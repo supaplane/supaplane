@@ -90,6 +90,9 @@
   --fold-target-touch: 44px;
   --fold-icon-size: 16px;
   --fold-motion-control: 120ms;
+  --fold-motion-cast-crouch: 210ms;
+  --fold-motion-cast-flight: 460ms;
+  --fold-motion-cast-settle: 180ms;
   --fold-motion-blob-cross: 8000ms;
   --fold-motion-blob-bob: 2600ms;
   --fold-motion-blob-sway: 3200ms;
