@@ -1597,6 +1597,46 @@ it("reports readiness as a Boolean", () => {
     },
   );
 
+  it("warns when a switch has no default", () => {
+    const result = lintFixture(
+      "packages/server/src/open-switch.ts",
+      `export function label(kind: "branch" | "pr"): string {
+  switch (kind) {
+    case "branch":
+      return "branch";
+    case "pr":
+      return "pr";
+  }
+}
+`,
+    );
+    expect(result.status).toBe(0);
+    expect(result.diagnostics).toContainEqual(
+      expect.objectContaining({ code: "eslint(default-case)", severity: "warning" }),
+    );
+  });
+
+  it("allows a switch that closes with a default", () => {
+    const result = lintFixture(
+      "packages/server/src/closed-switch.ts",
+      `export function label(kind: "branch" | "pr"): string {
+  switch (kind) {
+    case "branch":
+      return "branch";
+    case "pr":
+      return "pr";
+    default: {
+      const unexpected: never = kind;
+      return unexpected;
+    }
+  }
+}
+`,
+    );
+    expect(result.status).toBe(0);
+    expect(result.diagnostics.map(({ code }) => code)).not.toContain("eslint(default-case)");
+  });
+
   it("uses toHaveBeenCalledOnce for a single call and keeps toHaveBeenCalledTimes for other counts", () => {
     const result = lintFixture(
       "packages/client/src/called-once.test.ts",

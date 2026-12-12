@@ -196,6 +196,15 @@ async function connect(
       case "error":
         sessionEvent(agent.sessionId, { type: "error", message: agent.message });
         break;
+      case "tool.start":
+      case "tool.progress":
+      case "status":
+      case "permission_request":
+        break;
+      default: {
+        const unexpected: never = agent;
+        return unexpected;
+      }
     }
   });
   try {

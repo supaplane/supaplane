@@ -69,6 +69,10 @@ export class WorktreeService {
         const created = this.#workspaces.open(path);
         return [await this.#refreshWithBranch(workspaceId), created];
       }
+      default: {
+        const unexpected: never = target.kind;
+        return unexpected;
+      }
     }
   }
 
