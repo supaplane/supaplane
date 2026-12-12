@@ -15,21 +15,20 @@ export function GlassSurface({
   glass,
   children,
   style,
-}: PropsWithChildren<{ glass: boolean; style?: StyleProp<ViewStyle> }>) {
+  cornerRadius = 28,
+}: PropsWithChildren<{ glass: boolean; cornerRadius?: number; style?: StyleProp<ViewStyle> }>) {
+  const shape = { borderRadius: cornerRadius, borderCurve: "continuous" } as const;
   return (
-    <View style={[glassStyles.shape, glassStyles.surface, style]}>
+    <View style={[shape, glassStyles.surface, style]}>
       {glass ? (
         <GlassView
           pointerEvents="none"
           colorScheme="dark"
           glassEffectStyle="regular"
-          style={[StyleSheet.absoluteFill, glassStyles.shape]}
+          style={[StyleSheet.absoluteFill, shape]}
         />
       ) : (
-        <View
-          pointerEvents="none"
-          style={[StyleSheet.absoluteFill, glassStyles.shape, glassStyles.solid]}
-        />
+        <View pointerEvents="none" style={[StyleSheet.absoluteFill, shape, glassStyles.solid]} />
       )}
       {children}
     </View>
@@ -73,7 +72,6 @@ export function useLiquidGlass(): boolean {
 }
 
 const glassStyles = StyleSheet.create({
-  shape: { borderRadius: 28 },
   surface: { overflow: "hidden" },
   solid: {
     backgroundColor: colors.surfaceRaised,

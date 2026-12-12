@@ -44,6 +44,8 @@ export interface PendingPermissionInfo {
 export interface AgentSession {
   /** Send a user prompt into the session. Resolves once accepted, not when the turn ends. */
   send(prompt: string, attachments?: unknown[]): Promise<void>;
+  /** Deliver a follow-up using the provider's active-turn steering path. */
+  steer?(prompt: string): Promise<void>;
   /** Interrupt the in-flight turn, if any. */
   abort(): Promise<void>;
   /** Tear down the underlying provider process/resources. */

@@ -120,6 +120,7 @@ export const SessionStateSchema = z.object({
   modelId: z.string().optional(),
   modeId: z.string().optional(),
   status: SessionStatusSchema,
+  canSteer: z.boolean().optional(),
   startedAt: z.number().int(),
   updatedAt: z.number().int(),
   parentSessionId: z.string().nullable().optional(),
@@ -268,6 +269,12 @@ export const ClientCommandSchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("session.abort"),
     sessionId: z.string(),
+    requestId: z.string().optional(),
+  }),
+  z.object({
+    type: z.literal("session.steer"),
+    sessionId: z.string(),
+    prompt: z.string().trim().min(1),
     requestId: z.string().optional(),
   }),
   z.object({

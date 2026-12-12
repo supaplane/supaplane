@@ -9,6 +9,13 @@ import {
 } from "@echohello/protocol";
 import { create } from "zustand";
 
+import type { LocalPrompt } from "../chat-transcript.js";
+import {
+  canSendFollowUp,
+  shouldSendQueuedFollowUp,
+  turnInProgress,
+  type QueuedFollowUp,
+} from "../chat-follow-up.js";
 import {
   connectionFailureRecovery,
   unreachableHostRecovery,
@@ -50,6 +57,10 @@ interface ConnectionState {
   sessions: Map<string, SessionState>;
   selectedSessions: Map<string, string>;
   events: Map<string, AgentEvent[]>;
+  localPrompts: Map<string, LocalPrompt[]>;
+  drafts: Map<string, string>;
+  queuedFollowUps: Map<string, QueuedFollowUp>;
+  sending: Set<string>;
 
   saved: SavedConnection | null;
   hydrated: boolean;
@@ -60,6 +71,12 @@ interface ConnectionState {
   forget: () => Promise<void>;
   selectSession: (workspaceId: string, sessionId: string) => void;
   recordEvent: (event: AgentEvent) => void;
+  updateDraft: (sessionId: string, text: string) => void;
+  submitPrompt: (sessionId: string, text: string) => boolean;
+  steerPrompt: (sessionId: string, text: string) => boolean;
+  sendQueuedPrompt: (sessionId: string) => boolean;
+  pauseQueuedPrompt: (sessionId: string) => void;
+  cancelQueuedPrompt: (sessionId: string) => void;
   clearEvents: (sessionId: string) => void;
 }
 
@@ -81,6 +98,13 @@ function enqueueStorage(task: () => Promise<void>): Promise<void> {
 
 function attemptIsCurrent(attempt: number): boolean {
   return attempt === connectAttempt;
+}
+
+function pauseFollowUps(state: ConnectionState): Partial<ConnectionState> {
+  const queuedFollowUps = new Map(
+    Array.from(state.queuedFollowUps, ([id, prompt]) => [id, { ...prompt, automatic: false }]),
+  );
+  return { queuedFollowUps, sending: new Set() };
 }
 
 function withPendingPermission(
@@ -135,26 +159,30 @@ function bindMobileClient(
   client: SupaplaneClient,
   attempt: number,
   apply: (update: ConnectionUpdate) => void,
-  recordEvent: (event: AgentEvent) => void,
+  read: () => ConnectionState,
 ): void {
   client.on("error", (err) => {
     if (!attemptIsCurrent(attempt)) return;
-    apply((state) =>
-      state.status === "connected"
-        ? { status: "error", error: err.message }
-        : { status: "error", error: connectionFailureRecovery(err) },
-    );
+    apply((state) => ({
+      ...pauseFollowUps(state),
+      status: "error",
+      error: state.status === "connected" ? err.message : connectionFailureRecovery(err),
+    }));
   });
   client.on("reconnecting", ({ attempt: reconnectAttempt }) => {
     if (!attemptIsCurrent(attempt)) return;
-    apply({ status: "reconnecting", reconnectAttempt });
+    apply((state) => ({ ...pauseFollowUps(state), status: "reconnecting", reconnectAttempt }));
   });
   client.on("exhausted", () => {
     if (!attemptIsCurrent(attempt)) return;
-    apply({ status: "exhausted", error: unreachableHostRecovery() });
+    apply((state) => ({
+      ...pauseFollowUps(state),
+      status: "exhausted",
+      error: unreachableHostRecovery(),
+    }));
   });
   client.onAgentEvent((event) => {
-    if (attemptIsCurrent(attempt)) recordEvent(event);
+    if (attemptIsCurrent(attempt)) read().recordEvent(event);
   });
   client.onWorkspaceState((workspace) => {
     if (!attemptIsCurrent(attempt)) return;
@@ -166,11 +194,26 @@ function bindMobileClient(
   });
   client.onSessionState((session) => {
     if (!attemptIsCurrent(attempt)) return;
+    const before = read();
+    const { sessionId } = session;
+    const previousStatus = before.sessions.get(sessionId)?.status;
     apply((state) => {
       const next = new Map(state.sessions);
-      next.set(session.sessionId, session);
-      return { sessions: next, events: withPendingPermission(state.events, session) };
+      next.set(sessionId, session);
+      const sending = new Set(state.sending);
+      if (previousStatus !== session.status) sending.delete(sessionId);
+      return { sessions: next, sending, events: withPendingPermission(state.events, session) };
     });
+    if (
+      before.status === "connected" &&
+      shouldSendQueuedFollowUp(
+        before.queuedFollowUps.get(sessionId),
+        previousStatus,
+        session.status,
+      )
+    ) {
+      read().sendQueuedPrompt(sessionId);
+    }
   });
 }
 
@@ -239,6 +282,10 @@ export const useConnectionStore = create<ConnectionState>((set, get) => ({
   sessions: new Map(),
   selectedSessions: new Map(),
   events: new Map(),
+  localPrompts: new Map(),
+  drafts: new Map(),
+  queuedFollowUps: new Map(),
+  sending: new Set(),
   saved: null,
   hydrated: false,
 
@@ -272,15 +319,20 @@ export const useConnectionStore = create<ConnectionState>((set, get) => ({
       sessions: new Map(),
       selectedSessions: new Map(),
       events: new Map(),
+      localPrompts: new Map(),
+      drafts: new Map(),
+      queuedFollowUps: new Map(),
+      sending: new Set(),
       reconnectAttempt: 0,
     });
 
     const client = createMobileClient(endpoint);
-    bindMobileClient(client, attempt, set, get().recordEvent);
+    bindMobileClient(client, attempt, set, get);
     let generation = 0;
     let accepting: Promise<void> | undefined;
     client.on("close", () => {
       generation += 1;
+      if (attemptIsCurrent(attempt)) set(pauseFollowUps);
     });
     client.on("open", (ack) => {
       if (!attemptIsCurrent(attempt)) return;
@@ -315,6 +367,10 @@ export const useConnectionStore = create<ConnectionState>((set, get) => ({
       sessions: new Map(),
       selectedSessions: new Map(),
       events: new Map(),
+      localPrompts: new Map(),
+      drafts: new Map(),
+      queuedFollowUps: new Map(),
+      sending: new Set(),
     });
   },
 
@@ -336,6 +392,10 @@ export const useConnectionStore = create<ConnectionState>((set, get) => ({
       sessions: new Map(),
       selectedSessions: new Map(),
       events: new Map(),
+      localPrompts: new Map(),
+      drafts: new Map(),
+      queuedFollowUps: new Map(),
+      sending: new Set(),
       saved: null,
     });
     client?.close();
@@ -361,12 +421,131 @@ export const useConnectionStore = create<ConnectionState>((set, get) => ({
     });
   },
 
+  updateDraft(sessionId, text) {
+    set((state) => {
+      const drafts = new Map(state.drafts);
+      if (text) drafts.set(sessionId, text);
+      else drafts.delete(sessionId);
+      return { drafts };
+    });
+  },
+
+  submitPrompt(sessionId, text) {
+    const state = get();
+    const session = state.sessions.get(sessionId);
+    if (
+      !session ||
+      state.status !== "connected" ||
+      state.sending.has(sessionId) ||
+      state.queuedFollowUps.has(sessionId)
+    ) {
+      return false;
+    }
+    if (turnInProgress(session.status)) {
+      set({
+        queuedFollowUps: new Map(state.queuedFollowUps).set(sessionId, { text, automatic: true }),
+      });
+      return true;
+    }
+    return (
+      canSendFollowUp(session.status) &&
+      deliverPrompt(state, sessionId, text, () => {
+        set((current) => ({ sending: new Set(current.sending).add(sessionId) }));
+        appendPrompt(sessionId, text);
+      })
+    );
+  },
+
+  steerPrompt(sessionId, text) {
+    const state = get();
+    const session = state.sessions.get(sessionId);
+    if (
+      !state.client ||
+      state.status !== "connected" ||
+      !session?.canSteer ||
+      session.status !== "running" ||
+      state.drafts.get(sessionId)?.trim() !== text ||
+      !text
+    ) {
+      return false;
+    }
+    try {
+      state.client.sendCommand({ type: "session.steer", sessionId, prompt: text });
+    } catch {
+      return false;
+    }
+    get().updateDraft(sessionId, "");
+    appendPrompt(sessionId, text);
+    return true;
+  },
+
+  sendQueuedPrompt(sessionId) {
+    const state = get();
+    const queued = state.queuedFollowUps.get(sessionId);
+    const session = state.sessions.get(sessionId);
+    if (!queued || !session || !canSendFollowUp(session.status) || state.sending.has(sessionId)) {
+      return false;
+    }
+    return deliverPrompt(state, sessionId, queued.text, () => {
+      set((current) => ({ sending: new Set(current.sending).add(sessionId) }));
+      get().cancelQueuedPrompt(sessionId);
+      appendPrompt(sessionId, queued.text);
+    });
+  },
+
+  pauseQueuedPrompt(sessionId) {
+    const queued = get().queuedFollowUps.get(sessionId);
+    if (!queued?.automatic) return;
+    set((state) => ({
+      queuedFollowUps: new Map(state.queuedFollowUps).set(sessionId, {
+        ...queued,
+        automatic: false,
+      }),
+    }));
+  },
+
+  cancelQueuedPrompt(sessionId) {
+    set((state) => {
+      const queuedFollowUps = new Map(state.queuedFollowUps);
+      queuedFollowUps.delete(sessionId);
+      return { queuedFollowUps };
+    });
+  },
+
   clearEvents(sessionId): void {
     set((state) => {
-      if (!state.events.has(sessionId)) return state;
-      const next = new Map(state.events);
-      next.delete(sessionId);
-      return { events: next };
+      if (!state.events.has(sessionId) && !state.localPrompts.has(sessionId)) return state;
+      const events = new Map(state.events);
+      events.delete(sessionId);
+      const localPrompts = new Map(state.localPrompts);
+      localPrompts.delete(sessionId);
+      return { events, localPrompts };
     });
   },
 }));
+
+function deliverPrompt(
+  state: ConnectionState,
+  sessionId: string,
+  prompt: string,
+  onDelivered: () => void,
+): boolean {
+  if (!state.client || state.status !== "connected" || !prompt.trim()) return false;
+  try {
+    state.client.sendCommand({ type: "session.send", sessionId, prompt, attachments: [] });
+  } catch {
+    return false;
+  }
+  onDelivered();
+  return true;
+}
+
+function appendPrompt(sessionId: string, text: string): void {
+  useConnectionStore.setState((state) => {
+    const localPrompts = new Map(state.localPrompts);
+    const prompts = localPrompts.get(sessionId) ?? [];
+    const afterEvents = state.events.get(sessionId)?.length ?? 0;
+    localPrompts.set(sessionId, [...prompts, { afterEvents, text }]);
+    return { localPrompts };
+  });
+}

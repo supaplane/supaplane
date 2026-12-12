@@ -1,5 +1,5 @@
 import { SupaplaneClient } from "@echohello/client";
-import { SupaplaneError } from "@echohello/protocol";
+import { SupaplaneError, type ClientCommand } from "@echohello/protocol";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { reconnectsToSavedHost } from "../saved-host.js";
@@ -14,6 +14,7 @@ interface StorageMocks {
 
 interface ClientHarness {
   listeners: Map<string, (payload: unknown) => void>;
+  commands: ClientCommand[];
   setConnect: (impl: () => Promise<unknown>) => void;
   setRpc: (impl: (method: string) => Promise<unknown>) => void;
 }
@@ -35,6 +36,7 @@ vi.mock("../storage.js", () => {
 // mock for the rest of the process, and the daemon suites import the real client.
 vi.mock("./mobile-client.js", () => {
   const clients: FakeClient[] = [];
+  const commands: ClientCommand[] = [];
   let connectImpl: () => Promise<unknown> = () => Promise.reject(new Error("unset"));
   let rpcImpl: (method: string) => Promise<unknown>;
 
@@ -51,6 +53,9 @@ vi.mock("./mobile-client.js", () => {
     }
     rpc(method: string): Promise<unknown> {
       return rpcImpl(method);
+    }
+    sendCommand(command: ClientCommand): void {
+      commands.push(command);
     }
     on(event: string, listener: (payload: unknown) => void): () => void {
       this.listeners.set(event, listener);
@@ -72,6 +77,7 @@ vi.mock("./mobile-client.js", () => {
   }
 
   const harness: ClientHarness = {
+    commands,
     get listeners() {
       return clients.at(-1)?.listeners ?? new Map();
     },
@@ -140,6 +146,10 @@ function resetStore(): void {
     sessions: new Map(),
     selectedSessions: new Map(),
     events: new Map(),
+    localPrompts: new Map(),
+    drafts: new Map(),
+    queuedFollowUps: new Map(),
+    sending: new Set(),
     saved: null,
     hydrated: true,
   });
@@ -159,6 +169,7 @@ describe("connection store", () => {
     storageMocks().saveConnection.mockClear();
     storageMocks().saveTrustedServer.mockClear();
     clientHarness().listeners.clear();
+    clientHarness().commands.length = 0;
     clientHarness().setConnect(() => Promise.reject(new Error("unset")));
     clientHarness().setRpc(async (method) =>
       method === "session.list" ? { sessions: [] } : { workspaces: [] },
@@ -318,6 +329,40 @@ describe("connection store", () => {
       waitingSession.pendingPermission,
     );
     expect(state.events.get(waitingSession.sessionId)).toHaveLength(1);
+  });
+
+  it("sends a queued follow-up after a live turn and pauses it across reconnect", async () => {
+    const harness = clientHarness();
+    const { sessionId } = waitingSession;
+    const ready = { ...waitingSession, status: "idle", pendingPermission: undefined };
+    harness.setConnect(async () => ack);
+    await useConnectionStore.getState().connect({ endpoint: "ws://10.0.0.2:17687/ws" });
+
+    harness.listeners.get("session")?.(waitingSession);
+    expect(useConnectionStore.getState().submitPrompt(sessionId, "Continue")).toBe(true);
+    expect(harness.commands).toEqual([]);
+    harness.listeners.get("session")?.(ready);
+    expect(harness.commands).toEqual([
+      { type: "session.send", sessionId, prompt: "Continue", attachments: [] },
+    ]);
+
+    harness.listeners.get("session")?.(waitingSession);
+    expect(useConnectionStore.getState().submitPrompt(sessionId, "Check the diff")).toBe(true);
+    harness.listeners.get("close")?.({ code: 1006, reason: "" });
+    harness.listeners.get("reconnecting")?.({ attempt: 1 });
+    harness.setRpc(async (method) =>
+      method === "session.list" ? { sessions: [ready] } : { workspaces: [] },
+    );
+    harness.listeners.get("open")?.(ack);
+    await vi.waitFor(() => {
+      expect(useConnectionStore.getState().sessions.get(sessionId)?.status).toBe("idle");
+    });
+
+    expect(harness.commands).toHaveLength(1);
+    expect(useConnectionStore.getState().queuedFollowUps.get(sessionId)).toEqual({
+      text: "Check the diff",
+      automatic: false,
+    });
   });
 
   it("ignores an in-flight reconnect snapshot after forgetting the host", async () => {

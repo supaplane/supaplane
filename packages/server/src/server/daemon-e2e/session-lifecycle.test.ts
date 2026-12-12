@@ -20,9 +20,21 @@ import type {
 
 class FakeAgentSession implements AgentSession {
   readonly #emit: AgentEventSink;
+  steer?: (prompt: string) => Promise<void>;
 
-  constructor(emit: AgentEventSink) {
+  constructor(emit: AgentEventSink, canSteer: boolean) {
     this.#emit = emit;
+    if (canSteer) {
+      this.steer = (prompt): Promise<void> => {
+        this.#emit({
+          type: "message.final",
+          partId: "steer",
+          text: `steered: ${prompt}`,
+          ts: Date.now(),
+        });
+        return Promise.resolve();
+      };
+    }
   }
 
   send(prompt: string): Promise<void> {
@@ -47,11 +59,12 @@ class FakeAgentSession implements AgentSession {
 class FakeProvider implements AgentClient {
   readonly providerId = "fake";
   readonly createdWith: CreateSessionArgs[] = [];
+  canSteer = false;
 
   createSession(args: CreateSessionArgs, emit: AgentEventSink): Promise<AgentSessionHandle> {
     this.createdWith.push(args);
     return Promise.resolve({
-      session: new FakeAgentSession(emit),
+      session: new FakeAgentSession(emit, this.canSteer),
       handle: {
         provider: this.providerId,
         sessionId: "upstream-1",
@@ -62,7 +75,7 @@ class FakeProvider implements AgentClient {
 
   resumeSession(args: ResumeSessionArgs, emit: AgentEventSink): Promise<AgentSessionHandle> {
     return Promise.resolve({
-      session: new FakeAgentSession(emit),
+      session: new FakeAgentSession(emit, this.canSteer),
       handle: args.handle,
     });
   }
@@ -161,6 +174,7 @@ describe("daemon e2e: session lifecycle", () => {
     expect(session.sessionId).toMatch(/^ses_/);
     expect(session.workspaceId).toBe(wsEvent.workspace.workspaceId);
     expect(session.modelId).toBe("test-model");
+    expect(session.canSteer).toBeUndefined();
 
     expect(provider.createdWith).toHaveLength(1);
     expect(provider.createdWith[0]?.cwd).toBe("/tmp/supaplane-e2e-ws");
@@ -222,6 +236,38 @@ describe("daemon e2e: session lifecycle", () => {
     );
     if (idle.kind !== "session_state") throw new Error("unreachable");
     expect(idle.session.status).toBe("idle");
+  });
+
+  it("advertises steering and forwards its command to a capable session", async () => {
+    provider.canSteer = true;
+    client.sendCommand({ type: "workspace.open", cwd: "/tmp/supaplane-e2e-ws" });
+    const workspace = await waitFor(events, (event) => event.kind === "workspace_state");
+    expect(workspace.kind).toBe("workspace_state");
+    if (workspace.kind !== "workspace_state") return;
+
+    client.sendCommand({
+      type: "session.start",
+      workspaceId: workspace.workspace.workspaceId,
+      providerId: "fake",
+    });
+    const session = await waitFor(events, (event) => event.kind === "session_state");
+    expect(session.kind).toBe("session_state");
+    if (session.kind !== "session_state") return;
+    expect(session.session.canSteer).toBe(true);
+
+    client.sendCommand({
+      type: "session.steer",
+      sessionId: session.session.sessionId,
+      prompt: "Check the regression first",
+    });
+    const reply = await waitFor(
+      events,
+      (event) =>
+        event.kind === "event" &&
+        event.event.type === "message.final" &&
+        event.event.sessionId === session.session.sessionId,
+    );
+    expect(reply).toMatchObject({ event: { text: "steered: Check the regression first" } });
   });
 
   it("unknown provider surfaces an error frame, not silence", async () => {

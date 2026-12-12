@@ -1,32 +1,94 @@
-import { useEffect, useMemo } from "react";
-import { FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  Alert,
+  FlatList,
+  Keyboard,
+  KeyboardAvoidingView,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  Switch,
+  Text,
+  useWindowDimensions,
+  View,
+} from "react-native";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { Stack, useNavigationContainerRef, useRouter } from "expo-router";
-import type { SessionState, WorkspaceState } from "@echohello/protocol";
 
 import { ConnectionBanner } from "../src/components/ConnectionBanner.js";
 import { Button } from "../src/components/Button.js";
-import { sessionNeedsAttention } from "../src/permission-prompt.js";
+import { SessionDock, type DockDestination } from "../src/components/session-dock.js";
+import { SessionListRow, SessionListSeparator } from "../src/components/session-list-row.js";
+import { morphLayout } from "../src/morph-layout.js";
+import { sessionRows, type SessionRow } from "../src/session-search.js";
 import { reconnectsToSavedHost } from "../src/saved-host.js";
 import { navigationTarget } from "../src/startup-route.js";
 import { useConnectionStore } from "../src/state/connection-store.js";
-import { colors, radius, spacing, typography } from "../src/theme.js";
+import { loadDockIconsOnly, saveDockIconsOnly } from "../src/storage.js";
+import { ACCESSIBILITY_FONT_SCALE, colors, spacing, typography } from "../src/theme.js";
+import { useReduceMotion } from "../src/use-reduce-motion.js";
 import { emptyWorkspaceNextStep } from "../src/workspace-list-copy.js";
-
-interface Row {
-  workspace: WorkspaceState;
-  session: SessionState | null;
-}
 
 export default function SessionsScreen() {
   const router = useRouter();
   const navigation = useNavigationContainerRef();
+  const insets = useSafeAreaInsets();
+  const reduceMotion = useReduceMotion();
+  const { fontScale } = useWindowDimensions();
+  const largeText = fontScale >= ACCESSIBILITY_FONT_SCALE;
   const status = useConnectionStore((s) => s.status);
   const workspaces = useConnectionStore((s) => s.workspaces);
   const sessions = useConnectionStore((s) => s.sessions);
   const connect = useConnectionStore((s) => s.connect);
-  const forget = useConnectionStore((s) => s.forget);
   const saved = useConnectionStore((s) => s.saved);
+  const endpoint = useConnectionStore((s) => s.endpoint);
+  const serverLabel = useConnectionStore((s) => s.serverLabel);
+  const selectSession = useConnectionStore((s) => s.selectSession);
+  const forget = useConnectionStore((s) => s.forget);
+  const [destination, setDestination] = useState<DockDestination>("sessions");
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const [dockHeight, setDockHeight] = useState(56);
+  const [iconsOnly, setIconsOnly] = useState<boolean | null>(null);
+  const [savingDock, setSavingDock] = useState(false);
+  const dockWritePending = useRef(false);
+  const [keyboardOpen, setKeyboardOpen] = useState(false);
+  const list = useRef<FlatList<SessionRow>>(null);
+  const bottomInset = keyboardOpen ? spacing.sm : Math.max(insets.bottom, spacing.lg);
+  const listBottom = dockHeight + bottomInset + spacing.lg;
+  const listStyle = [styles.fill, largeText && { marginBottom: listBottom }];
+  const listPadding = largeText ? spacing.sm : listBottom;
+
+  useEffect(() => {
+    let active = true;
+    const readDock = async (): Promise<void> => {
+      try {
+        const savedIconsOnly = await loadDockIconsOnly();
+        if (active) setIconsOnly(savedIconsOnly);
+      } catch {
+        if (active) setIconsOnly(false);
+      }
+    };
+    void readDock();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    const show = Keyboard.addListener(
+      Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow",
+      () => setKeyboardOpen(true),
+    );
+    const hide = Keyboard.addListener(
+      Platform.OS === "ios" ? "keyboardWillHide" : "keyboardDidHide",
+      () => setKeyboardOpen(false),
+    );
+    return () => {
+      show.remove();
+      hide.remove();
+    };
+  }, []);
 
   useEffect(() => {
     const sync = (): void => {
@@ -43,132 +105,217 @@ export default function SessionsScreen() {
     sync();
   }, [status, saved, connect, router, navigation]);
 
-  const rows = useMemo<Row[]>(() => {
-    const list = Array.from(workspaces.values()).sort((a, b) => {
-      if (a.freshness === b.freshness) return a.cwd.localeCompare(b.cwd);
-      if (a.freshness === "active") return -1;
-      if (b.freshness === "active") return 1;
-      return 0;
+  const rows = useMemo(
+    () => sessionRows(workspaces, sessions, searchOpen ? query : ""),
+    [query, searchOpen, sessions, workspaces],
+  );
+  const canStartChat = status === "connected" && workspaces.size > 0;
+  const hostAddress = endpoint ?? saved?.endpoint;
+
+  const closeSearch = (): void => {
+    if (!searchOpen) return;
+    Keyboard.dismiss();
+    morphLayout(reduceMotion);
+    setSearchOpen(false);
+    setQuery("");
+  };
+  const openNewChat = (): void => {
+    if (!canStartChat) return;
+    Keyboard.dismiss();
+    const workspaceId = workspaces.size === 1 ? workspaces.keys().next().value : undefined;
+    router.push({
+      pathname: "/chat-options",
+      params: { section: "new", source: "dock", ...(workspaceId && { workspaceId }) },
     });
-    return list.map((workspace) => {
-      const activeId = workspace.activeSessionId;
-      const session =
-        activeId !== null && activeId !== undefined ? (sessions.get(activeId) ?? null) : null;
-      return { workspace, session };
-    });
-  }, [workspaces, sessions]);
+  };
+  const openSession = ({ workspace, session }: SessionRow): void => {
+    Keyboard.dismiss();
+    if (session) selectSession(workspace.workspaceId, session.sessionId);
+    router.push({ pathname: "/session/[id]", params: { id: workspace.workspaceId } });
+  };
+  const forgetHost = (): void => {
+    Alert.alert("Forget this host?", "Supaplane will disconnect and remove its saved address.", [
+      { text: "Cancel", style: "cancel" },
+      { text: "Forget host", style: "destructive", onPress: () => void forget() },
+    ]);
+  };
+  const updateDock = async (value: boolean): Promise<void> => {
+    if (dockWritePending.current || iconsOnly === null || value === iconsOnly) return;
+    dockWritePending.current = true;
+    setSavingDock(true);
+    try {
+      await saveDockIconsOnly(value);
+      morphLayout(reduceMotion);
+      setIconsOnly(value);
+    } catch {
+      Alert.alert("Could not save dock appearance", "Try changing the setting again.");
+    } finally {
+      dockWritePending.current = false;
+      setSavingDock(false);
+    }
+  };
 
   return (
     <SafeAreaView style={styles.root} edges={["top", "left", "right"]}>
-      <Stack.Screen options={{ title: "Sessions" }} />
-      <ConnectionBanner />
-      <View style={styles.headerRow}>
-        <Text style={typography.title}>Workspaces</Text>
-        <Button label="Forget host" onPress={() => void forget()} variant="secondary" />
-      </View>
-      <FlatList
-        data={rows}
-        keyExtractor={(row) => row.workspace.workspaceId}
-        contentContainerStyle={rows.length === 0 ? styles.emptyWrap : styles.list}
-        refreshControl={
-          <RefreshControl
-            refreshing={false}
-            onRefresh={() => undefined}
-            tintColor={colors.textMuted}
-          />
-        }
-        ListEmptyComponent={
-          <View style={styles.empty}>
-            <Text style={[typography.bodyMuted, styles.emptyCopy]}>{emptyWorkspaceNextStep()}</Text>
-          </View>
-        }
-        renderItem={({ item }) => (
-          <Pressable
-            onPress={() =>
-              router.push({
-                pathname: "/session/[id]",
-                params: { id: item.workspace.workspaceId },
-              })
-            }
-            style={({ pressed }) => [styles.card, pressed && styles.cardPressed]}
-          >
-            <View style={styles.cardHeader}>
-              <Text style={styles.cardTitle} numberOfLines={1}>
-                {item.workspace.repoName ?? item.workspace.cwd}
-              </Text>
-              <FreshnessPill freshness={item.workspace.freshness} />
-            </View>
-            <Text style={styles.cardSubtitle} numberOfLines={1}>
-              {item.workspace.branch ?? "no branch"} · {item.workspace.cwd}
+      <Stack.Screen options={{ headerShown: false }} />
+      <KeyboardAvoidingView
+        behavior={Platform.OS === "ios" ? "padding" : undefined}
+        style={styles.fill}
+      >
+        <View style={styles.fill}>
+          <View style={styles.headerRow}>
+            <Text accessibilityRole="header" maxFontSizeMultiplier={2} style={typography.display}>
+              {destination === "sessions" ? "Sessions" : "Hosts"}
             </Text>
-            {item.session ? (
-              <Text style={styles.sessionLabel} numberOfLines={1}>
-                {labelForSession(item.session)}
-              </Text>
-            ) : (
-              <Text style={styles.sessionLabelDim}>No active session</Text>
-            )}
-          </Pressable>
-        )}
-      />
+          </View>
+          <ConnectionBanner />
+          {destination === "sessions" ? (
+            <FlatList
+              ref={list}
+              style={listStyle}
+              data={rows}
+              keyExtractor={(row) => row.session?.sessionId ?? row.workspace.workspaceId}
+              contentContainerStyle={[
+                rows.length === 0 ? styles.emptyWrap : styles.sessionList,
+                { paddingBottom: listPadding },
+              ]}
+              scrollIndicatorInsets={{ bottom: listPadding }}
+              keyboardShouldPersistTaps="handled"
+              ListEmptyComponent={
+                <Text style={[typography.bodyMuted, styles.empty]}>
+                  {query.trim() ? "No sessions match your search." : emptyWorkspaceNextStep()}
+                </Text>
+              }
+              renderItem={({ item, index }) => (
+                <>
+                  <SessionListRow
+                    row={item}
+                    largeText={largeText}
+                    onPress={() => openSession(item)}
+                  />
+                  {index < rows.length - 1 ? <SessionListSeparator largeText={largeText} /> : null}
+                </>
+              )}
+            />
+          ) : (
+            <ScrollView
+              style={listStyle}
+              contentContainerStyle={[styles.list, { paddingBottom: listPadding }]}
+            >
+              {hostAddress ? (
+                <View style={styles.card}>
+                  <Text style={styles.hostTitle}>
+                    {serverLabel || saved?.label || "Daemon host"}
+                  </Text>
+                  <Text selectable style={typography.caption}>
+                    {hostAddress}
+                  </Text>
+                  {saved ? (
+                    <View style={styles.hostAction}>
+                      <Button label="Forget host" onPress={forgetHost} variant="secondary" />
+                    </View>
+                  ) : null}
+                </View>
+              ) : (
+                <Button
+                  label="Pair a host"
+                  onPress={() => router.replace("/connect")}
+                  variant="secondary"
+                />
+              )}
+              <View style={styles.card}>
+                <Text accessibilityRole="header" style={styles.hostTitle}>
+                  Dock
+                </Text>
+                <View style={styles.preferenceRow}>
+                  <Text
+                    accessibilityElementsHidden
+                    importantForAccessibility="no"
+                    style={styles.preferenceLabel}
+                  >
+                    Icons only
+                  </Text>
+                  <Switch
+                    accessibilityLabel="Icons only"
+                    accessibilityHint="Hides visible labels on the dock"
+                    disabled={iconsOnly === null || savingDock}
+                    hitSlop={spacing.sm}
+                    onValueChange={(value) => void updateDock(value)}
+                    trackColor={{ true: colors.accent }}
+                    value={iconsOnly === true}
+                  />
+                </View>
+              </View>
+            </ScrollView>
+          )}
+          {iconsOnly === null ? null : (
+            <SessionDock
+              destination={destination}
+              searchOpen={searchOpen}
+              query={query}
+              bottomInset={bottomInset}
+              canStartChat={canStartChat}
+              largeText={largeText}
+              iconsOnly={iconsOnly}
+              onSelect={(next) => {
+                if (!searchOpen && next !== destination) morphLayout(reduceMotion);
+                closeSearch();
+                setDestination(next);
+              }}
+              onSearch={() => {
+                if (searchOpen) {
+                  closeSearch();
+                  return;
+                }
+                morphLayout(reduceMotion);
+                setDestination("sessions");
+                setSearchOpen(true);
+              }}
+              onChangeQuery={(text) => {
+                list.current?.scrollToOffset({ offset: 0, animated: false });
+                setQuery(text);
+              }}
+              onCloseSearch={closeSearch}
+              onNewChat={openNewChat}
+              onLayout={({ nativeEvent }) => setDockHeight(nativeEvent.layout.height)}
+            />
+          )}
+        </View>
+      </KeyboardAvoidingView>
     </SafeAreaView>
-  );
-}
-
-function labelForSession(session: SessionState): string {
-  const title = session.title ?? `${session.providerId} session`;
-  if (sessionNeedsAttention(session.status)) return `Needs attention · ${title}`;
-  const status = session.status === "running" ? "●" : "○";
-  return `${status} ${title}`;
-}
-
-function FreshnessPill({ freshness }: { freshness: WorkspaceState["freshness"] }) {
-  const palette =
-    freshness === "active"
-      ? { bg: colors.surfaceSuccess, fg: colors.success }
-      : freshness === "blocked"
-        ? { bg: colors.surfaceWarning, fg: colors.warning }
-        : freshness === "done"
-          ? { bg: colors.surfaceRaised, fg: colors.textSecondary }
-          : { bg: colors.surfaceRaised, fg: colors.textMuted };
-  return (
-    <View style={[styles.pill, { backgroundColor: palette.bg }]}>
-      <Text style={[styles.pillLabel, { color: palette.fg }]}>{freshness}</Text>
-    </View>
   );
 }
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
+  fill: { flex: 1 },
   headerRow: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    paddingHorizontal: spacing.xl,
+    paddingHorizontal: spacing.lg,
     paddingVertical: spacing.md,
   },
-  list: { padding: spacing.xl, gap: spacing.md, paddingTop: 0 },
+  sessionList: { paddingHorizontal: spacing.lg, paddingTop: spacing.xs },
+  list: { padding: spacing.lg, gap: spacing.md },
   emptyWrap: { flexGrow: 1, justifyContent: "center", padding: spacing.xl },
-  empty: { alignItems: "center", gap: spacing.md },
-  emptyCopy: { textAlign: "center" },
+  empty: { textAlign: "center" },
+  hostTitle: { ...typography.title, fontSize: 17 },
+  hostAction: { marginTop: spacing.sm, alignSelf: "flex-start" },
+  preferenceRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: spacing.md,
+    minHeight: 44,
+  },
+  preferenceLabel: { ...typography.body, flexShrink: 1 },
   card: {
     backgroundColor: colors.surface,
-    borderRadius: radius.lg,
+    borderRadius: spacing.xl,
     padding: spacing.lg,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.border,
     gap: spacing.xs,
   },
-  cardPressed: { opacity: 0.7 },
-  cardHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-  cardTitle: { ...typography.body, fontWeight: "600", flex: 1, marginRight: spacing.md },
-  cardSubtitle: { ...typography.caption, color: colors.textMuted },
-  sessionLabel: { ...typography.caption, color: colors.text, marginTop: spacing.xs },
-  sessionLabelDim: { ...typography.caption, color: colors.textDim, marginTop: spacing.xs },
-  pill: {
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 2,
-    borderRadius: radius.pill,
-  },
-  pillLabel: { fontSize: 11, textTransform: "uppercase", fontWeight: "600" },
 });

@@ -14,8 +14,8 @@
   "dependencies": {
     "@echohello/client": "workspace:*",
     "@echohello/protocol": "workspace:*",
+    "@expo/vector-icons": "15.1.1",
     "@react-native-async-storage/async-storage": "^3.1.1",
-    "@react-navigation/elements": "^2.9.27",
     "expo": "^54.0.18",
     "expo-glass-effect": "~0.1.10",
     "expo-router": "~6.0.13",

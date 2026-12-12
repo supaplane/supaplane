@@ -132,6 +132,7 @@ export class AgentManager {
       providerId: args.providerId,
       ...(args.modelId !== undefined ? { modelId: args.modelId } : {}),
       ...(args.modeId !== undefined ? { modeId: args.modeId } : {}),
+      ...(session.steer !== undefined ? { canSteer: true } : {}),
       status: "idle",
       startedAt: now,
       updatedAt: now,
@@ -180,6 +181,7 @@ export class AgentManager {
       providerId: args.handle.provider,
       ...(args.overrides?.modelId !== undefined ? { modelId: args.overrides.modelId } : {}),
       ...(args.overrides?.modeId !== undefined ? { modeId: args.overrides.modeId } : {}),
+      ...(session.steer !== undefined ? { canSteer: true } : {}),
       status: "idle",
       startedAt: now,
       updatedAt: now,
@@ -207,6 +209,17 @@ export class AgentManager {
     const managed = this.#requireSession(sessionId);
     await managed.session.abort();
     this.#setStatus(sessionId, "idle");
+  }
+
+  async steer(sessionId: string, prompt: string): Promise<void> {
+    const managed = this.#requireSession(sessionId);
+    if (!managed.session.steer) {
+      throw new AgentError({
+        code: "bad_request",
+        message: "This provider does not support steering",
+      });
+    }
+    await managed.session.steer(prompt);
   }
 
   /**
