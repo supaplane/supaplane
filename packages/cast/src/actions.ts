@@ -11,6 +11,34 @@ import {
 import type { PropName, RuntimeParams } from "./params.js";
 import type { Targets } from "./springs.js";
 
+/** Seconds, matching --fold-motion-cast-* for consumers without a stylesheet. */
+export const JUMP_TIMING = { crouch: 0.21, flight: 0.46, settle: 0.18 } as const;
+
+export interface JumpBeat {
+  crouch: number;
+  air: number;
+  land: number;
+  landing: number;
+}
+
+/** The body loads before lift-off, then compresses as the feet make contact. */
+export function jumpBeat(
+  seconds: number,
+  timing: { crouch: number; flight: number; settle: number } = JUMP_TIMING,
+): JumpBeat {
+  const launch = timing.crouch + 0.12;
+  const landing = launch + timing.flight;
+  const progress = clamp((seconds - launch) / timing.flight, 0, 1);
+  return {
+    crouch: ss(0, timing.crouch, seconds) - ss(launch - 0.08, launch + 0.05, seconds),
+    air: 4 * progress * (1 - progress),
+    land:
+      ss(landing - 0.09, landing, seconds) -
+      ss(landing + 0.04, landing + 0.04 + timing.settle, seconds),
+    landing,
+  };
+}
+
 export interface FaceState {
   eyes: EyeType;
   mouth: MouthType;
@@ -251,20 +279,17 @@ export const ACTIONS: Record<ActionName, Action> = {
   },
   jump: {
     label: "Jump",
-    dur: 1.5,
+    dur: 1.2,
     fn(o) {
       const { p, lt } = o;
-      const crouch = ss(0, 0.22, lt) * (1 - ss(0.22, 0.3, lt));
-      const airT = clamp((lt - 0.28) / 0.6, 0, 1);
-      const air = Math.sin(airT * Math.PI);
-      const land = ss(0.86, 0.92, lt) * (1 - ss(0.95, 1.35, lt));
-      if (lt >= 0.88 && lt - o.dt < 0.88) o.c.burst("puff", 4, [0, 0], 40);
+      const { crouch, air, land, landing } = jumpBeat(lt);
+      if (lt >= landing && lt - o.dt < landing) o.c.burst("puff", 4, [0, 0], 40);
       return {
         T: {
           ...both(p, mix(0.55, 2.7, Math.max(0, air))),
           y: -air * p.h * 0.6,
-          stretch: -crouch * 0.2 + air * 0.12 * (1 - airT) - land * 0.2,
-          bob: crouch * 6,
+          stretch: -crouch * 0.12 + air * 0.065 - land * 0.09,
+          bob: p.legLen * (0.4 * crouch + 0.3 * land),
           llift: air * 8,
           rlift: air * 8,
         },

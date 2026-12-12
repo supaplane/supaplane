@@ -1,11 +1,29 @@
 export const repository = "https://github.com/supaplane/supaplane";
 
-export const heroLayouts = { home: "Night Chart", broadsheet: "Broadsheet", manifest: "Manifest" };
+export const workbenchLayouts = {
+  spotlight: "Spotlight",
+  carousel: "Carousel",
+  orbit: "Orbit",
+  dock: "Dock",
+  sheet: "Logo Sheet",
+};
+
+export const heroLayouts = {
+  home: "Carousel",
+  ...workbenchLayouts,
+  handoff: "Handoff",
+  sessions: "Session Index",
+  note: "Field Note",
+};
 
 export const routes = {
   home: "index.html",
-  broadsheet: "heroes/broadsheet/index.html",
-  manifest: "heroes/manifest/index.html",
+  ...Object.fromEntries(
+    Object.keys(workbenchLayouts).map((key) => [key, `workbench-studies/${key}/index.html`]),
+  ),
+  handoff: "heroes/handoff/index.html",
+  sessions: "heroes/sessions/index.html",
+  note: "heroes/note/index.html",
   downloads: "downloads/index.html",
   thanks: "downloads/thanks/index.html",
   pricing: "pricing/index.html",
@@ -26,7 +44,7 @@ export const guides = [
   [
     "harnesses",
     "Connect a harness",
-    "Set up Claude Code, OpenCode, Cursor or a compatible ACP harness.",
+    "Set up Claude Code, OpenCode, Grok Build or a compatible ACP harness.",
   ],
   ["architecture", "Architecture", "Understand the daemon, clients, sessions and worktrees."],
   ["troubleshooting", "Troubleshooting", "Check the daemon, renderer ports and provider setup."],
@@ -52,12 +70,78 @@ export function guideIndex(prefix) {
   </ol>`;
 }
 
-export function siteLayout({ id, title, description, prefix, favicon, content }) {
+const navIcons = {
+  download: '<path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/>',
+  star: '<path d="m12 3 2.8 5.8 6.4.9-4.6 4.5 1.1 6.3-5.7-3-5.7 3 1.1-6.3-4.6-4.5 6.4-.9Z"/>',
+  pricing: '<path d="M3 3h7l10 10-7 7L3 10Z"/><circle cx="7" cy="7" r="1"/>',
+  docs: '<path d="M12 5c-3-2-6-2-9-1v14c3-1 6-1 9 1 3-2 6-2 9-1V4c-3-1-6-1-9 1Zm0 0v14"/>',
+  source:
+    '<circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="6" r="2"/><path d="M6 7v10m0-4h5a7 7 0 0 0 7-5"/>',
+};
+
+export function navIcon(name) {
+  return `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${navIcons[name]}</svg>`;
+}
+
+export function downloadAction(prefix) {
+  return `<a class="start-link" data-download-home href="${linkTo(prefix, "downloads")}">${navIcon("download")}<span>Download Supaplane</span></a>`;
+}
+
+function brandLink(prefix) {
+  return `<a class="brand" href="${linkTo(prefix, "home")}"><img src="${prefix}assets/app-icon.svg" width="44" height="44" alt="">Supaplane</a>`;
+}
+
+function starBadge(count) {
+  const threshold = 100;
+  const thousand = 1000;
+  if (!Number.isSafeInteger(count) || count <= threshold) return "";
+  const label = count < thousand ? count : `${Math.floor(count / thousand)}k+`;
+  return `<span class="star-badge">${navIcon("star")}<span aria-hidden="true">${label}</span><span class="sr-only">${count} stars</span></span>`;
+}
+
+function footer(prefix, id) {
+  const groups = [
+    [
+      "Product",
+      [
+        ["home", "Overview"],
+        ["home", "Desktop app", "#apps"],
+        ["home", "Mobile app", "#iphone"],
+        ["downloads", "Downloads"],
+        ["pricing", "Pricing"],
+      ],
+    ],
+    ["Guides", guides.map(([key, title]) => [key, title])],
+    [
+      "Project",
+      [
+        [repository, "GitHub"],
+        [`${repository}/releases`, "Releases"],
+        [`${repository}/issues`, "Issues"],
+      ],
+    ],
+  ];
+  const renderLink = ([key, name, fragment = ""]) => {
+    const page = key.startsWith("https:") ? key : linkTo(prefix, key);
+    const target = fragment && key === id ? fragment : `${page}${fragment}`;
+    return `<li><a href="${target}"${fragment ? "" : currentPage(id, key)}>${name}</a></li>`;
+  };
+  return `<footer class="site-footer"><div class="frame footer-inner">
+    <div class="footer-map"><div class="footer-brand">${brandLink(prefix)}<p>Work across agent sessions, review their changes and pick up the same thread on your phone.</p></div>
+    ${groups.map(([group, entries]) => `<nav aria-label="Footer ${group}"><h2>${group}</h2><ul>${entries.map(renderLink).join("")}</ul></nav>`).join("")}</div>
+    <div class="footer-base"><a href="${repository}/blob/main/LICENSE">Open source · Apache 2.0</a></div>
+    </div></footer>`;
+}
+
+export function siteLayout({ id, title, description, prefix, favicon, stars, content }) {
   const isDocs = id === "docs" || guides.some(([key]) => key === id);
   const product = ["downloads", "thanks", "pricing"].includes(id);
   const isLaunch = Object.hasOwn(heroLayouts, id);
 
-  const pageTitle = id === "home" ? "Supaplane" : `${heroLayouts[id] ?? title} · Supaplane`;
+  const pageTitle =
+    id === "home"
+      ? "Supaplane · A shared desk for your agents"
+      : `${heroLayouts[id] ?? title} · Supaplane`;
   let bodyClass = id;
   if (isLaunch) bodyClass = "home";
   if (isDocs) bodyClass = "docs";
@@ -77,44 +161,20 @@ export function siteLayout({ id, title, description, prefix, favicon, content })
   ${isDocs || isLaunch || product ? "" : `<link rel="stylesheet" href="${prefix}assets/apps.css">`}
   ${product ? `<link rel="stylesheet" href="${prefix}assets/product.css">` : ""}
   ${isLaunch || ["downloads", "thanks"].includes(id) ? `<script type="module" src="${prefix}assets/downloads.js"></script>` : ""}
-  ${isLaunch ? `<link rel="stylesheet" href="${prefix}assets/home.css"><link rel="stylesheet" href="${prefix}assets/launch.css"><script type="module" src="${prefix}assets/home.js"></script>` : ""}
+  ${isLaunch ? `<link rel="stylesheet" href="${prefix}assets/home.css"><link rel="stylesheet" href="${prefix}assets/launch.css"><link rel="stylesheet" href="${prefix}assets/harness-display.css"><script type="module" src="${prefix}assets/home.js"></script>` : ""}
 </head>
 <body class="${bodyClass}" data-theme="light">
   <a class="skip" href="#main">Skip to content</a>
   <header class="site-header frame">
-    <a class="brand" href="${linkTo(prefix, "home")}"><img src="${prefix}assets/mark-light.svg" width="28" height="28" alt="">Supaplane</a>
+    ${brandLink(prefix)}
     <nav aria-label="Main navigation">
-      <a href="${linkTo(prefix, "pricing")}"${currentPage(id, "pricing")}>Pricing</a>
-      <a href="${linkTo(prefix, "docs")}"${isDocs ? ' aria-current="location"' : ""}>Docs</a>
-      <a href="${repository}">GitHub <span aria-hidden="true">↗</span></a>
+      <a href="${linkTo(prefix, "pricing")}"${currentPage(id, "pricing")}>${navIcon("pricing")}Pricing</a>
+      <a href="${linkTo(prefix, "docs")}"${isDocs ? ' aria-current="location"' : ""}>${navIcon("docs")}Docs</a>
+      <a href="${repository}">${navIcon("source")}<span>GitHub</span>${starBadge(stars)}</a>
     </nav>
   </header>
   <main id="main" tabindex="-1">${content}</main>
-  <footer class="site-footer">
-    ${
-      isLaunch
-        ? `<nav class="frame layout-review" aria-label="Hero layouts"><span>Hero layouts</span>${Object.entries(
-            heroLayouts,
-          )
-            .map(
-              ([key, name]) =>
-                `<a href="${linkTo(prefix, key)}"${currentPage(id, key)}>${name}</a>`,
-            )
-            .join("")}</nav>`
-        : ""
-    }
-    <div class="frame footer-inner">
-      <span>Supaplane <small>Open source · Apache 2.0</small></span>
-      <label class="type-choice" hidden>Interface font
-        <select id="interface-font"><option value="system">System (default)</option><option value="mona">Mona Sans</option></select>
-      </label>
-      <nav aria-label="Footer navigation">
-        <a href="${linkTo(prefix, "home")}">Home</a>
-        <a href="${linkTo(prefix, "docs")}">Docs</a>
-        <a href="${repository}">Source <span aria-hidden="true">↗</span></a>
-      </nav>
-    </div>
-  </footer>
+  ${footer(prefix, id)}
 </body>
 </html>
 `;

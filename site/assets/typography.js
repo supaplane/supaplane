@@ -21,16 +21,4 @@ const requested = new URL(location.href).searchParams.get("font");
 const font = (parentFont ?? requested) === "mona" ? "mona" : "system";
 applyFont(font);
 
-const select = document.getElementById("interface-font");
-if (select) {
-  select.value = font;
-  select.closest("label").hidden = false;
-  select.addEventListener("change", () => {
-    applyFont(select.value);
-    const url = new URL(location.href);
-    setFontParameter(url, select.value);
-    history.replaceState(history.state, "", url);
-  });
-}
-
 export {};

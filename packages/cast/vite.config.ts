@@ -15,6 +15,12 @@ export default defineConfig({
     host: "127.0.0.1",
   },
   build: {
+    rollupOptions: {
+      input: {
+        playground: path.join(packageDir, "demo/index.html"),
+        motion: path.join(packageDir, "demo/motion.html"),
+      },
+    },
     outDir: "../demo-dist",
     emptyOutDir: true,
     sourcemap: true,

@@ -1,29 +1,18 @@
 import { platforms } from "./download-catalog.js";
 
-function detectPlatform() {
-  const agent = navigator.userAgent;
-  const os = navigator.userAgentData?.platform || navigator.platform;
-  if (/android/i.test(agent)) return "android";
-  if (/iphone|ipad|ipod/i.test(agent) || (/mac/i.test(os) && navigator.maxTouchPoints > 1)) {
-    return "ios";
-  }
-  if (/mac/i.test(os)) return "macos";
-  if (/win/i.test(os)) return "windows";
-  if (/linux/i.test(os)) return "linux";
-  return null;
-}
+import { detectPlatform } from "./platform.js";
 
 const detected = detectPlatform();
 
 const best = document.querySelector("[data-recommended]");
 if (detected) {
   for (const link of document.querySelectorAll("[data-download-home]")) {
-    link.textContent = `Download for ${platforms[detected].name} ↓`;
+    link.querySelector("span").textContent = `Download for ${platforms[detected].name}`;
   }
 }
 if (best && detected) {
   const choice = document.querySelector(`a[data-download="${detected}"]`);
-  best.textContent = `Download ${platforms[detected].name} source ↓`;
+  best.querySelector("span").textContent = `Download ${platforms[detected].name} source`;
   best.href = choice.href;
   best.dataset.download = detected;
 }

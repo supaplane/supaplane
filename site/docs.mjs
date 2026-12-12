@@ -65,7 +65,7 @@ bun run build</code></pre>
             <p>For iOS development, use a Mac with Xcode and an installed iOS simulator. The repository’s mobile build checks the app, and its iOS script invokes Expo’s local native build:</p>
             <pre><code>bun run build:app
 bun run --cwd packages/app ios</code></pre>
-            <p>The mobile app needs a daemon endpoint reachable from the device. On a physical phone, loopback points to the phone itself. See the <a href="${linkTo(prefix, "desktop")}">desktop</a> and <a href="${linkTo(prefix, "ios")}">iPhone development captures</a>.</p>`,
+            <p>The mobile app needs a daemon endpoint reachable from the device. On a physical phone, loopback points to the phone itself.</p>`,
           ],
           [
             "next",
@@ -146,7 +146,7 @@ bun run --cwd packages/app ios</code></pre>
           [
             "providers",
             "Runtime boundary",
-            `<p>The daemon registers built-in adapters for Claude Code, OpenCode and Cursor. To use one, install and configure its runtime on the daemon host. The adapter translates runtime events into the workbench’s session and tool-call format. Each runtime reads its own credentials and can contact its provider for model requests. Keeping the daemon local keeps process supervision and your working directories on the host.</p>
+            `<p>The daemon registers adapters for Claude Code, OpenCode and Grok Build. To use one, install and configure its runtime on the daemon host. The adapter translates runtime events into the workbench’s session and tool-call format. Each runtime reads its own credentials and can contact its provider for model requests. Keeping the daemon local keeps process supervision and your working directories on the host.</p>
           <p>To add another harness that speaks Agent Client Protocol (ACP) over standard input and output, add an entry under <code>agents.providers</code> in <code>~/.supaplane/config.json</code>. Set <code>"extends": "acp"</code> and supply its launch command as an array of the executable and any arguments. Restart the daemon to load the entry.</p>
           <p>See ${sourceDoc("architecture", "package boundaries and build order")} and ${sourceDoc("providers", "provider configuration examples")} in the repository.</p>`,
           ],

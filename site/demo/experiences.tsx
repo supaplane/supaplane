@@ -1,5 +1,6 @@
 import { useEffect, useState, type KeyboardEvent, type ReactElement } from "react";
 import { createPortal } from "react-dom";
+import { ImportSession } from "./experience/import-session.js";
 import { Runner } from "./experience/runner.js";
 import { GitHubReview } from "./experience/github-review.js";
 import { LineReview } from "./experience/line-review.js";
@@ -10,6 +11,7 @@ import { mountGuidedTour } from "./guided-tour.js";
 
 const chapters = {
   Orchestration: <Runner delegated={false} />,
+  Import: <ImportSession />,
   Subagents: <Runner delegated />,
   Remote: <Remote />,
   "Code review": <LineReview />,
@@ -30,12 +32,9 @@ export function Experiences(): ReactElement {
   const [active, setActive] = useState(0);
   const tabsRoot = document.getElementById("experience-tabs");
   useEffect(() => {
-    openInspector();
     // Reveal the embed after the renderer has positioned its initial session tab.
     queueMicrotask(() => document.getElementById("root")?.setAttribute("data-demo-ready", ""));
-    const transport = document.querySelector<HTMLButtonElement>("#tour-play");
-    if (transport) return mountGuidedTour(transport);
-    return undefined;
+    return mountGuidedTour(openInspector);
   }, []);
   function choose(index: number): void {
     setActive(index);
@@ -75,9 +74,6 @@ export function Experiences(): ReactElement {
           </button>
         ))}
       </div>
-      <button type="button" id="tour-play">
-        Play tour
-      </button>
     </div>
   );
   return (

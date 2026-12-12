@@ -29,10 +29,10 @@ function renderRow(
   );
 }
 
-function renderEntry(entry: TranscriptEntry): ReactElement {
+function renderEntry(entry: TranscriptEntry, inspect: boolean): ReactElement {
   if (entry.kind === "tool") {
     return (
-      <details key={entry.id}>
+      <details key={entry.id} open={inspect || undefined}>
         <summary>{entry.text}</summary>
         <pre>{JSON.stringify(entry.detail, null, 2)}</pre>
       </details>
@@ -50,9 +50,15 @@ function renderEntry(entry: TranscriptEntry): ReactElement {
   );
 }
 
-export function Phone(): ReactElement {
+interface PhoneProps {
+  selectedId: string | null;
+  onSelect: (id: string | null) => void;
+  inspect: boolean;
+  touring: boolean;
+}
+
+export function Phone({ selectedId, onSelect, inspect, touring }: PhoneProps): ReactElement {
   const { sessions, workspaces, transcripts } = useSampleState();
-  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const session = sessions.find((item) => item.sessionId === selectedId);
   const entries = session ? (transcripts[session.sessionId] ?? []) : [];
@@ -65,6 +71,7 @@ export function Phone(): ReactElement {
   const stickToEnd = useRef(false);
 
   useLayoutEffect(() => {
+    if (!opener.current) return;
     if (selectedId) {
       heading.current?.focus({ preventScroll: true });
     } else if (opener.current) {
@@ -91,7 +98,7 @@ export function Phone(): ReactElement {
   function openSession(id: string): void {
     opener.current = id;
     stickToEnd.current = false;
-    setSelectedId(id);
+    onSelect(id);
   }
 
   if (!session) {
@@ -125,7 +132,10 @@ export function Phone(): ReactElement {
       <div className="phone-thread-head">
         <button
           type="button"
-          onClick={() => setSelectedId(null)}
+          onClick={() => {
+            opener.current = selectedId;
+            onSelect(null);
+          }}
           aria-label="Back to sample sessions"
         >
           ‹ Sessions
@@ -141,7 +151,7 @@ export function Phone(): ReactElement {
         // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- Let keyboard readers scroll the transcript while focus stays inside the phone.
         tabIndex={0}
         aria-label="Session transcript"
-        aria-live="polite"
+        aria-live={touring ? "off" : "polite"}
         aria-relevant="additions"
         onScroll={(event) => {
           const log = event.currentTarget;
@@ -149,7 +159,7 @@ export function Phone(): ReactElement {
         }}
       >
         {entries.length === 0 && <p>Send the first message in this session.</p>}
-        {entries.map(renderEntry)}
+        {entries.map((entry) => renderEntry(entry, inspect))}
       </div>
       <form
         className="phone-composer"
@@ -172,7 +182,7 @@ export function Phone(): ReactElement {
         )}
         <textarea
           ref={composer}
-          aria-label="iPhone follow-up"
+          aria-label="Follow-up message"
           placeholder="Message the agent…"
           rows={2}
           value={draft}

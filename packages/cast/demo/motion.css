@@ -1,0 +1,270 @@
+@import "../../../docs/fold-tokens.css";
+body {
+  background: var(--fold-bg-app);
+  color: var(--fold-paper-100);
+  font-family: system-ui, sans-serif;
+}
+header {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 16px;
+  background: var(--fold-ink);
+  max-width: 1000px;
+  margin: auto;
+  box-sizing: border-box;
+  font-size: 14px;
+}
+button {
+  cursor: pointer;
+  border: none;
+  background: var(--fold-signal);
+  color: var(--fold-ink);
+  font: inherit;
+  font-weight: 550;
+  padding: 0 16px;
+  min-height: var(--fold-target-touch);
+  border-radius: var(--fold-radius-md);
+}
+button:focus-visible {
+  outline: 2px solid var(--fold-paper-100);
+  outline-offset: 3px;
+}
+header a {
+  color: inherit;
+  text-underline-offset: 4px;
+}
+
+* {
+  box-sizing: border-box;
+}
+body,
+h2,
+p {
+  margin: 0;
+}
+main {
+  --ink: var(--fold-ink);
+  --paper: var(--fold-paper-100);
+  --signal: var(--fold-signal);
+  max-width: 1000px;
+  margin: auto;
+  position: relative;
+  font:
+    15px/1.48 system-ui,
+    sans-serif;
+  letter-spacing: -0.015em;
+  color: var(--ink);
+}
+section {
+  display: grid;
+  grid-template-columns: 39% 61%;
+  align-items: center;
+  padding: 22px 0;
+  background: var(--paper);
+}
+section:nth-of-type(2) {
+  grid-template-columns: 61% 39%;
+  color: var(--paper);
+  background: var(--ink);
+}
+section:nth-of-type(3) {
+  background: var(--signal);
+}
+article {
+  padding: 12px 0 12px clamp(22px, 4.4vw, 42px);
+}
+section:nth-of-type(2) article {
+  order: 1;
+  padding: 12px clamp(22px, 4.4vw, 42px) 12px 0;
+}
+small,
+.label {
+  font:
+    500 11px/1.3 ui-monospace,
+    monospace;
+  letter-spacing: 0.075em;
+  text-transform: uppercase;
+}
+small {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+small:before {
+  content: "";
+  width: 18px;
+  height: 1px;
+  background: currentColor;
+}
+section:nth-of-type(2) small {
+  color: var(--signal);
+}
+h1,
+h2 {
+  font-size: clamp(28px, 4.65vw, 47px);
+  line-height: 1.06;
+  letter-spacing: -0.05em;
+  font-weight: 590;
+  margin: 14px 0 12px;
+  text-wrap: balance;
+}
+p {
+  max-width: 35ch;
+  text-wrap: pretty;
+  opacity: 0.81;
+}
+.scene {
+  width: 100%;
+  display: block;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  pointer-events: none;
+}
+.cast {
+  background: transparent !important;
+  overflow: visible;
+}
+.cast > .bg {
+  display: none;
+}
+
+@media (max-width: 610px) {
+  section,
+  section:nth-of-type(2) {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    padding: 0 0 10px;
+  }
+  article,
+  section:nth-of-type(2) article {
+    padding: 26px 23px 0;
+    order: 0;
+  }
+  h1,
+  h2 {
+    font-size: clamp(26px, 7.7vw, 37px);
+    margin: 10px 0 8px;
+  }
+  p {
+    max-width: 48ch;
+  }
+  svg.scene {
+    max-width: 430px;
+    margin: 17px auto 0;
+  }
+}
+
+.minis {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1px;
+  background: var(--fold-charcoal-700);
+  color: var(--fold-paper-100);
+}
+.minis figure {
+  margin: 0;
+  min-width: 0;
+  padding: 26px clamp(16px, 4.4vw, 42px) 30px;
+  background: var(--fold-charcoal-900);
+}
+.mini {
+  display: block;
+  width: 100%;
+  max-width: 245px;
+  stroke: var(--fold-paper-100);
+  stroke-width: 1.55;
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  margin-bottom: 18px;
+}
+.mini text {
+  font:
+    12px ui-monospace,
+    monospace;
+  letter-spacing: 0;
+  stroke: none;
+  fill: currentColor;
+}
+.mini .ghost {
+  stroke: var(--fold-fog);
+}
+.mini .weight {
+  stroke-width: 2.5;
+}
+.mini .dark {
+  fill: var(--fold-charcoal-900);
+}
+.mini .shine {
+  fill: url(#amber);
+  stroke: var(--fold-passenger-cream);
+  stroke-width: 0.8;
+}
+.minis h3 {
+  font-size: clamp(18px, 2.96vw, 27px);
+  letter-spacing: -0.035em;
+  line-height: 1.14;
+  font-weight: 540;
+  margin: 0 0 8px;
+}
+.minis p {
+  color: var(--fold-text-secondary-dark);
+  opacity: 0.9;
+}
+@media (max-width: 550px) {
+  .minis figure {
+    padding: 19px 13px 22px;
+  }
+  .minis p {
+    font-size: 13px;
+    line-height: 1.4;
+  }
+  .mini {
+    margin-bottom: 14px;
+  }
+  .minis h3 {
+    font-size: 17px;
+  }
+}
+@media (max-width: 360px) {
+  .minis figure {
+    padding-inline: 10px;
+  }
+  .minis h3 {
+    font-size: 16px;
+  }
+  .minis p {
+    font-size: 12.5px;
+  }
+}
+
+/* Reuse the Fold stage filters and invert just the two light drawings. */
+#team,
+#review {
+  --body: var(--fold-ink);
+  --line: var(--fold-paper-100);
+}
+#review {
+  --line: var(--fold-signal);
+}
+:is(#team, #review) .b {
+  fill: var(--body);
+}
+:is(#team, #review) .leg {
+  stroke: var(--body);
+}
+:is(#team, #review) :is(.halo path, .crease, .brow, .eye.stroke, .mouth.stroke, .shades) {
+  stroke: var(--line);
+}
+:is(#team, #review) :is(.halo .hb, .halo .ha, .eye, .mouth, .blush, .shades) {
+  fill: var(--line);
+}
+:is(#team, #review) :is(.eye.stroke, .mouth.stroke) {
+  fill: none;
+}

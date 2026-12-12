@@ -488,7 +488,7 @@ const SL: Array<[keyof PassengerParams, string, number, number, number]> = [
   ["dome", "Dome (0 = egg)", 0, 2, 0.05],
   ["head", "Head (0 = egg)", 0, 1, 0.01],
   ["neck", "Neck", 0, 0.3, 0.01],
-  ["legLen", "Leg length", 4, 34, 1],
+  ["legLen", "Leg length", 4, 56, 1],
   ["legW", "Leg width", 16, 34, 1],
   ["legGap", "Stance", 26, 64, 1],
   ["armK", "Arm length", 0.22, 0.85, 0.01],
