@@ -286,7 +286,6 @@ const styles = StyleSheet.create({
     flex: 1,
     minWidth: CONTROL_SIZE,
     minHeight: CONTROL_SIZE,
-    paddingHorizontal: spacing.xs,
     paddingVertical: spacing.xs,
     borderRadius: radius.pill,
     gap: 2,
