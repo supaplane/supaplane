@@ -17,15 +17,15 @@ Supaplane is a local-first, multi-surface coding-agent workbench. This document 
                     No deps on other packages.
 @echohello/client     WS driver + SupaplaneClient facade.
                     Depends on @echohello/protocol.
-@echohello/server     Standalone supervised daemon (Express 5 + ws + Pino).
+@echohello/server     Standalone supervised daemon (Express + ws + Pino).
                     Depends on @echohello/protocol + @echohello/client.
 @echohello/cli        Commander CLI over the daemon's WS API.
                     Depends on @echohello/protocol + @echohello/client.
-@echohello/web        Vite 8 + React 19 + Tailwind 4 + Pretext renderer.
+@echohello/web        Vite + React + Tailwind + Pretext renderer.
                     Also serves as the PWA. Depends on @echohello/protocol + @echohello/client.
 @echohello/desktop    Desktop shell that spawns and supervises the daemon.
                     Depends on @echohello/server + @echohello/web.
-@echohello/app        Expo 54 + RN 0.81 mobile renderer.
+@echohello/app        Expo + React Native mobile renderer.
                     Depends on @echohello/protocol + @echohello/client.
 @echohello/relay      (post-MVP) tweetnacl-box E2E relay.
                     Depends on @echohello/protocol.
@@ -43,7 +43,7 @@ The dependency direction is strictly downward. Never import backwards — if you
 │                                                                       │
 │  ┌────────────────────────────┐    ┌────────────────────────────────┐ │
 │  │  @echohello/desktop          │    │  @echohello/app (mobile)         │ │
-│  │  Desktop shell             │    │  Expo 54 / RN 0.81            │ │
+│  │  Desktop shell             │    │  Expo / React Native         │ │
 │  │  spawns + supervises       │    │  connects via relay          │ │
 │  │  the daemon                │    │                                │ │
 │  │  hosts @echohello/web        │    │                                │ │
@@ -53,7 +53,7 @@ The dependency direction is strictly downward. Never import backwards — if you
 │               ▼                                       ▼                │
 │  ┌────────────────────────────────────────────────────────────────┐   │
 │  │                  @echohello/server (daemon)                       │   │
-│  │  Express 5 + ws 8 + Pino                                         │   │
+│  │  Express + ws + Pino                                             │   │
 │  │  agent-manager {opencode, claude, cursor-acp, ...}              │   │
 │  │  worktree-service, project-registry, chat                       │   │
 │  └─────────────────────────────────────┬──────────────────────────┘   │
@@ -64,7 +64,7 @@ The dependency direction is strictly downward. Never import backwards — if you
 │                                                                       │
 │  ┌────────────────────────────────────────────────────────────────┐  │
 │  │                  @echohello/web (browser)                         │  │
-│  │  Vite 8 + React 19 + Tailwind 4 + Pretext                       │  │
+│  │  Vite + React + Tailwind + Pretext                              │  │
 │  │  PWA installable, also reachable via relay                     │  │
 │  └────────────────────────────────────────────────────────────────┘  │
 └─────────────────────────────────────────────────────────────────────┘

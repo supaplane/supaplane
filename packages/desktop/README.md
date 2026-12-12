@@ -11,17 +11,17 @@ The [native desktop ADR](../../docs/adr/0001-native-desktop-workbench-with-gpui.
 Use an Apple Silicon Mac with the Xcode command-line tools, a recent stable Rust toolchain, and the repository's Bun dependencies installed. From the repository root:
 
 ```sh
-mise run dev-gpui --fixture
+mise run dev-workbench --fixture
 ```
 
-Click **Start a session** and send a prompt to receive a scripted Markdown reply and two file edits over a real loopback WebSocket. Use **Open workspace** to select a folder with the macOS picker. Select **Changes** to switch files and see additions and deletions in split or unified layout. The fixture uses a temporary daemon home and workspace. For an automated check, run `mise run dev-gpui --smoke`. The smoke creates two sessions, verifies each streamed reply, switches back to the first session and checks its draft and transcript, then selects another file in the tree and checks highlighted split and unified diffs.
+Click **Start a session** and send a prompt to receive a scripted Markdown reply and two file edits over a real loopback WebSocket. Use **Open workspace** to select a folder with the macOS picker. Select **Changes** to switch files and see additions and deletions in split or unified layout. The fixture uses a temporary daemon home and workspace. For an automated check, run `mise run dev-workbench --smoke`. The smoke creates two sessions, verifies each streamed reply, switches back to the first session and checks its draft and transcript, then selects another file in the tree and checks highlighted split and unified diffs.
 
 ## Connect to a local daemon
 
 Start the daemon and supply a workspace path and an installed provider ID:
 
 ```sh
-mise run dev-gpui /absolute/path/to/workspace opencode
+mise run dev-workbench /absolute/path/to/workspace opencode
 ```
 
 Use `--endpoint ws://127.0.0.1:PORT` for a daemon on a different port. Set `SUPAPLANE_AUTH_TOKEN` when the daemon requires it. The provider argument is the default for **New session**. The daemon broadcasts newly started sessions without a request ID, so use one session starter per workspace and provider during this trial. Existing sessions are selectable, with the transcript populated from events received while this window is connected.
