@@ -1,20 +1,21 @@
 # Onboarding, relay & settings sync
 
-Supaplane's onboarding model is Paseo-shaped: a daemon auto-starts and prints a QR, any client scans the QR, an end-to-end encrypted channel is established through a relay, the user is in. No inbound ports on the host.
+## Connecting today
 
-## Identity anchors (created on first daemon start)
+Connect directly to a reachable daemon over WebSocket. The client sends `hello`. The daemon validates the message, checks the bearer token if configured and replies with `hello_ack`. Its capabilities include `relay: false` and `settingsSync: false`.
 
-| File                               | Purpose                                                                                                                             |
-| ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| `~/.supaplane/server-id`           | Stable identifier for this daemon's home (`srv_<base64>`). Used as the relay session identifier and TOFU anchor for remote clients. |
-| `~/.supaplane/daemon-keypair.json` | Curve25519 keypair for the E2E relay channel. 0600 perms. Public key is base64; secret stays local.                                 |
-| `~/.supaplane/cli-client-id`       | Stable identifier for the local CLI for daemon auth.                                                                                |
+The daemon reads `SUPAPLANE_PAIRING_QR`, but setting it does not print a QR code or start a relay connection.
 
-Generated lazily on first read; never re-roll them by hand (deletes break client pinning).
+## Daemon identity
 
-## Pairing offer
+On startup the daemon loads or creates two files in its home directory (by default `~/.supaplane`).
 
-The daemon emits a `ConnectionOfferV2`:
+- `server-id` holds the stable identifier returned in `hello_ack`. It starts with `srv_` followed by a base64url value.
+- `daemon-keypair.json` stores placeholder key material and a fingerprint. The daemon creates the file with mode `0600`. The placeholder cannot establish an authenticated relay session.
+
+## Pairing offer helpers
+
+The protocol package can encode and parse a `ConnectionOfferV2`. This example uses illustrative values.
 
 ```ts
 {
@@ -30,18 +31,13 @@ The daemon emits a `ConnectionOfferV2`:
 
 `invitation` is optional on the parsed offer so an existing v2 URL still decodes. A new pairing calls `acceptNewPairingOffer`, which rejects a missing invitation and an invitation whose `expiresAt` is at or before the caller clock. `redeemPairingInvitation` applies that check and also rejects an invitation id already present in the caller's redeemed set. On success it returns that id so the caller can record it. The set itself stays with the caller.
 
-Encoded as `https://app.supaplane.com/#offer=<base64url-JSON>` and printed as a QR via `printPairingQrIfEnabled` (auto on TTY, gated by `SUPAPLANE_PAIRING_QR` env).
+`encodeOfferToFragmentUrl` puts the base64url-encoded JSON in the URL fragment, for example `https://app.supaplane.com/#offer=<base64url-JSON>`. `parseConnectionOfferFromUrl` decodes and validates the offer. Parsing alone does not pair a device.
 
-## E2E relay channel
+## Encrypted relay and trust on first use (planned)
 
-- Daemon **dials outbound** to `relay.supaplane.com:443` (zero inbound ports).
-- E2EE: tweetnacl `box.before` (Curve25519 ECDH) → `box.after` (XSalsa20-Poly1305). Bundle format: `[nonce 24B][ciphertext]`. Relay sees only ciphertext.
-- Client parses `#offer=...` → derives shared secret → opens WebSocket to the relay → encrypts/decrypts bidirectionally.
-- Once the encrypted channel is established, the client sends a `hello` envelope with `clientType` + `protocolVersion`. The daemon attaches the socket to a session.
+[Issue #159](https://github.com/supaplane/supaplane/issues/159) tracks outbound connections from both peers to a relay that forwards ciphertext. On first use, the client should ask the user to verify the daemon fingerprint and pin the identity for that server ID. A changed key should require explicit approval.
 
-## TOFU (trust-on-first-use)
-
-First time a client sees a `serverId`, prompt the user to verify the daemon's public-key fingerprint (32-char hex). Pin it locally. Re-prompt only when the fingerprint changes (keypair regeneration).
+The planned handshake should redeem the invitation inside an encrypted session and issue a revocable device credential for reconnects. The direct WebSocket handshake does neither.
 
 ## Numeric access code (planned)
 
