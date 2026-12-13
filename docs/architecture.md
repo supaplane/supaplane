@@ -7,7 +7,7 @@ Supaplane is a local-first, multi-surface coding-agent workbench. This document 
 - **Local-first.** All agent CLIs run on the user's machine. The daemon is supervised; the user's shell environment is inherited. No telemetry.
 - **Multi-surface.** Desktop, PWA (browser), mobile (Expo / React Native), CLI. All surfaces consume the same daemon over WebSocket.
 - **Multi-provider.** OpenCode, Claude Code, Cursor (via ACP) at MVP. Codex, Copilot, Pi/OMP, plus any user-defined ACP agent, post-MVP.
-- **Seamless onboarding.** New client connects to a daemon via QR + TOFU-pinned public-key fingerprint. Zero inbound ports on the host (relay dials outbound).
+- **Seamless onboarding (planned).** Pair a client by QR code, verify the daemon fingerprint on first use and let both peers connect outbound to a relay.
 - **MIT-licensed.** The Paseo daemon is AGPL-3.0 — we mirror its architecture clean-room rather than fork its code.
 
 ## Package layout
@@ -27,7 +27,7 @@ Supaplane is a local-first, multi-surface coding-agent workbench. This document 
                     Depends on @echohello/server + @echohello/web.
 @echohello/app        Expo + React Native mobile renderer.
                     Depends on @echohello/protocol + @echohello/client.
-@echohello/relay      (post-MVP) tweetnacl-box E2E relay.
+@echohello/relay      (planned) Relay for end-to-end encrypted sessions.
                     Depends on @echohello/protocol.
 @echohello/cast       Rigged passenger SVGs and demo playground.
                     No deps on other packages.
@@ -37,46 +37,17 @@ The dependency direction is strictly downward. Never import backwards — if you
 
 ## Run-time topology
 
-```
-┌─────────────────────────────────────────────────────────────────────┐
-│                         User's machine                                │
-│                                                                       │
-│  ┌────────────────────────────┐    ┌────────────────────────────────┐ │
-│  │  @echohello/desktop          │    │  @echohello/app (mobile)         │ │
-│  │  Desktop shell             │    │  Expo / React Native         │ │
-│  │  spawns + supervises       │    │  connects via relay          │ │
-│  │  the daemon                │    │                                │ │
-│  │  hosts @echohello/web        │    │                                │ │
-│  └────────────┬───────────────┘    └────────────────┬───────────────┘ │
-│               │                                       │                │
-│               │ (direct WS)                           │ (relay WS)     │
-│               ▼                                       ▼                │
-│  ┌────────────────────────────────────────────────────────────────┐   │
-│  │                  @echohello/server (daemon)                       │   │
-│  │  Express + ws + Pino                                             │   │
-│  │  agent-manager {opencode, claude, cursor-acp, ...}              │   │
-│  │  worktree-service, project-registry, chat                       │   │
-│  └─────────────────────────────────────┬──────────────────────────┘   │
-│                                        │                              │
-│                                        │ spawns + supervises          │
-│                                        ▼                              │
-│                       agent CLIs (claude, codex, opencode, ...)        │
-│                                                                       │
-│  ┌────────────────────────────────────────────────────────────────┐  │
-│  │                  @echohello/web (browser)                         │  │
-│  │  Vite + React + Tailwind + Pretext                              │  │
-│  │  PWA installable, also reachable via relay                     │  │
-│  └────────────────────────────────────────────────────────────────┘  │
-└─────────────────────────────────────────────────────────────────────┘
+The desktop shell supervises the daemon. Each client needs a direct WebSocket connection to the daemon. A phone must be able to reach the daemon address from its own network.
 
-                            (zero inbound ports)
-
-                              ┌───────────────┐
-                              │ relay.supaplane │
-                              │  .run:443     │   ← sees only ciphertext
-                              │  (post-MVP)   │
-                              └───────────────┘
+```text
+Desktop workbench ─┐
+Web / PWA ─────────┤  direct WebSocket
+Mobile ────────────┼───────────────────► Daemon ──► Local agent CLIs
+CLI ───────────────┘                     │
+                                         └────────► Worktrees and project registry
 ```
+
+The daemon reports `relay: false` in `hello_ack`. The protocol can encode and parse a pairing offer, but that does not establish a connection. See [Onboarding and relay](onboarding-relay.md) for the current handshake and [#159](https://github.com/supaplane/supaplane/issues/159) for the planned encrypted transport.
 
 ## Build order
 

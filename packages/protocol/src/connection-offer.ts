@@ -1,21 +1,5 @@
 import { z } from "zod";
 
-/**
- * Relay-only pairing offer v2.
- *
- * Encoded as `https://app.supaplane.com/#offer=<base64url-JSON>` and printed as a QR.
- *
- * The client derives the shared secret with `daemonPublicKeyB64` via Curve25519 ECDH
- * (tweetnacl `box.before`) and connects to the relay endpoint over WebSocket. All
- * subsequent traffic is encrypted client-side; the relay sees only ciphertext.
- *
- * `serverId` is the stable identifier for this daemon's home directory and is also
- * used as the relay session identifier. Clients pin it on first use (TOFU).
- *
- * `invitation` is optional so an existing v2 URL still parses. New pairings go
- * through `acceptNewPairingOffer`, which requires an unexpired invitation.
- * `redeemPairingInvitation` also rejects an id the caller has already redeemed.
- */
 export const PairingInvitationSchema = z.object({
   id: z.string().min(1),
   expiresAt: z.number().int().nonnegative(),
@@ -23,6 +7,15 @@ export const PairingInvitationSchema = z.object({
 
 export type PairingInvitation = z.infer<typeof PairingInvitationSchema>;
 
+/**
+ * V2 offer for planned relay pairing. The URL fragment carries base64url-encoded
+ * JSON. Parsing validates the offer without connecting to the relay or verifying
+ * the daemon's identity.
+ *
+ * Older offers can omit the invitation. For new pairings, use
+ * `acceptNewPairingOffer` to check expiry and `redeemPairingInvitation` to
+ * check the id against the caller's record of redeemed invitations.
+ */
 export const ConnectionOfferV2Schema = z.object({
   v: z.literal(2),
   serverId: z.string().min(1),
