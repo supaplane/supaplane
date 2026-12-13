@@ -65,6 +65,10 @@ function buildFromOverride(override: ProviderOverride): AgentClient {
         env: override.env,
         ...approvalOption(override),
       });
+    default: {
+      const unexpected: never = override.extends;
+      return unexpected;
+    }
   }
 }
 

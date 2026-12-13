@@ -120,6 +120,10 @@ export function chatTranscript(
       case "permission_request":
         rows.push({ kind: "permission", key, text: event.reason, requestId: event.requestId });
         break;
+      default: {
+        const unexpected: never = event;
+        return unexpected;
+      }
     }
   });
   appendPrompts(events.length);

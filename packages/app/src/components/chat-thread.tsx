@@ -254,6 +254,10 @@ function ChatItem({
         </View>
       );
     }
+    default: {
+      const unexpected: never = item;
+      return unexpected;
+    }
   }
 }
 

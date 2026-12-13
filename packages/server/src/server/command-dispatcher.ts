@@ -153,6 +153,10 @@ export class CommandDispatcher {
         // Handled by the WebSocket server transport layer.
         return;
       }
+      default: {
+        const unexpected: never = cmd;
+        return unexpected;
+      }
     }
   }
 
