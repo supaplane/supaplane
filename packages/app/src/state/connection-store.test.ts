@@ -354,9 +354,10 @@ describe("connection store", () => {
       method === "session.list" ? { sessions: [ready] } : { workspaces: [] },
     );
     harness.listeners.get("open")?.(ack);
-    await vi.waitFor(() => {
-      expect(useConnectionStore.getState().sessions.get(sessionId)?.status).toBe("idle");
-    });
+    // Bun 1.4.5 has no vi.waitFor. Let the mocked snapshot RPCs settle.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(useConnectionStore.getState().sessions.get(sessionId)?.status).toBe("idle");
 
     expect(harness.commands).toHaveLength(1);
     expect(useConnectionStore.getState().queuedFollowUps.get(sessionId)).toEqual({
