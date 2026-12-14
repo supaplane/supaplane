@@ -291,7 +291,9 @@ export const useConnectionStore = create<ConnectionState>((set, get) => ({
 
   async hydrate(): Promise<void> {
     try {
+      const attempt = connectAttempt;
       const saved = await loadSavedConnection();
+      if (attempt !== connectAttempt) return;
       set({ saved });
       if (saved) {
         await get().connect({ endpoint: saved.endpoint, label: saved.label });
