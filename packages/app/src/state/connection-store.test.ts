@@ -6,6 +6,7 @@ import { reconnectsToSavedHost } from "../saved-host.js";
 import { useConnectionStore } from "./connection-store.js";
 
 interface StorageMocks {
+  loadSavedConnection: ReturnType<typeof vi.fn>;
   clearConnection: ReturnType<typeof vi.fn>;
   clearTrustedServer: ReturnType<typeof vi.fn>;
   saveConnection: ReturnType<typeof vi.fn>;
@@ -174,6 +175,52 @@ describe("connection store", () => {
     clientHarness().setRpc(async (method) =>
       method === "session.list" ? { sessions: [] } : { workspaces: [] },
     );
+  });
+
+  const previousHost = { endpoint: "ws://old.local:17687/ws", label: "Old" };
+
+  it("reconnects to the saved host on startup", async () => {
+    useConnectionStore.setState({ hydrated: false });
+    storageMocks().loadSavedConnection.mockResolvedValueOnce(previousHost);
+    clientHarness().setConnect(async () => ack);
+
+    await useConnectionStore.getState().hydrate();
+
+    expect(useConnectionStore.getState()).toMatchObject({
+      hydrated: true,
+      endpoint: previousHost.endpoint,
+      status: "connected",
+    });
+  });
+
+  it("ignores a startup read after forgetting the host", async () => {
+    useConnectionStore.setState({ hydrated: false });
+    storageMocks().loadSavedConnection.mockResolvedValueOnce(previousHost);
+    const startup = useConnectionStore.getState().hydrate();
+    await useConnectionStore.getState().forget();
+    await startup;
+
+    expect(useConnectionStore.getState()).toMatchObject({
+      hydrated: true,
+      saved: null,
+      endpoint: null,
+      status: "idle",
+    });
+  });
+
+  it("keeps a manual connection started during a startup read", async () => {
+    const nextHost = { endpoint: "ws://new.local:17687/ws", label: "New" };
+    storageMocks().loadSavedConnection.mockResolvedValueOnce(previousHost);
+    clientHarness().setConnect(async () => ack);
+    const startup = useConnectionStore.getState().hydrate();
+    await useConnectionStore.getState().connect(nextHost);
+    await startup;
+
+    expect(useConnectionStore.getState()).toMatchObject({
+      saved: nextHost,
+      endpoint: nextHost.endpoint,
+      status: "connected",
+    });
   });
 
   it("clears the saved host and returns setup to idle", async () => {
