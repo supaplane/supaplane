@@ -71,6 +71,18 @@ describe("connection-offer", () => {
     });
   });
 
+  it("rejects pairing and redemption when the clock is non-finite", () => {
+    const offer = {
+      ...SAMPLE_OFFER,
+      invitation: { id: "inv_once", expiresAt: 1719446700000 },
+    };
+    const rejection = { ok: false, reason: "expired_invitation" };
+    for (const nowMs of [Number.NaN, Number.NEGATIVE_INFINITY, Number.POSITIVE_INFINITY]) {
+      expect(acceptNewPairingOffer(offer, nowMs)).toEqual(rejection);
+      expect(redeemPairingInvitation(offer, nowMs, new Set())).toEqual(rejection);
+    }
+  });
+
   it("accepts a new pairing whose invitation is still valid", () => {
     const offer = {
       ...SAMPLE_OFFER,
