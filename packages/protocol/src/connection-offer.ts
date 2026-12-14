@@ -53,8 +53,8 @@ export type InvitationRedemptionResult =
 /**
  * Decide whether an already parsed offer can start a new pairing.
  *
- * A missing invitation is rejected. An invitation is expired when `expiresAt`
- * is less than or equal to `nowMs`. Whether that invitation id was already
+ * A missing invitation is rejected. Treat an invitation as expired when
+ * `nowMs` is non-finite or at least `expiresAt`. Whether that invitation id was already
  * redeemed is `redeemPairingInvitation`.
  */
 export function acceptNewPairingOffer(offer: ConnectionOfferV2, nowMs: number): NewPairingResult {
@@ -62,7 +62,7 @@ export function acceptNewPairingOffer(offer: ConnectionOfferV2, nowMs: number): 
   if (invitation === undefined) {
     return { ok: false, reason: "missing_invitation" };
   }
-  if (invitation.expiresAt <= nowMs) {
+  if (!Number.isFinite(nowMs) || invitation.expiresAt <= nowMs) {
     return { ok: false, reason: "expired_invitation" };
   }
   return { ok: true, offer: { ...offer, invitation } };
