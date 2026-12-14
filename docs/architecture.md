@@ -13,7 +13,7 @@ Supaplane is a local-first, multi-surface coding-agent workbench. This document 
 ## Package layout
 
 ```
-@echohello/protocol   Zod schemas + binary frame codecs. The contract.
+@echohello/protocol   Zod schemas for JSON WebSocket envelopes.
                     No deps on other packages.
 @echohello/client     WS driver + SupaplaneClient facade.
                     Depends on @echohello/protocol.

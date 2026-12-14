@@ -50,7 +50,7 @@ protocol   ← client ← server ← cli, web, desktop, app
 cast (standalone; imported by web and marketing surfaces)
 ```
 
-- `@echohello/protocol` has zero deps on other packages. It owns Zod schemas and binary frame codecs.
+- `@echohello/protocol` has zero deps on other packages. It owns Zod schemas for JSON WebSocket envelopes.
 - `@echohello/client` depends on `@echohello/protocol`. It owns the WS driver.
 - `@echohello/server` depends on `@echohello/protocol` + `@echohello/client`. It owns the daemon.
 - `@echohello/cli` depends on `@echohello/protocol` + `@echohello/client`. It is a thin CLI over the daemon's WS API.
