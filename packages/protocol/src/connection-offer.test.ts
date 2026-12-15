@@ -31,6 +31,14 @@ describe("connection-offer", () => {
     expect(parseConnectionOfferFromUrl("https://app.supaplane.com/")).toBeNull();
   });
 
+  it("ignores an offer marker inside another fragment", () => {
+    const url = encodeOfferToFragmentUrl({
+      offer: SAMPLE_OFFER,
+      appBaseUrl: "https://app.supaplane.com",
+    });
+    expect(parseConnectionOfferFromUrl(url.replace("#offer=", "#other#offer="))).toBeNull();
+  });
+
   it("throws on a malformed payload in the fragment", () => {
     expect(() =>
       parseConnectionOfferFromUrl("https://app.supaplane.com/#offer=not-json"),

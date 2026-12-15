@@ -119,8 +119,10 @@ export function decodeOfferFragmentPayload(encoded: string): unknown {
 function extractOfferFragmentEncoded(input: string): string | null {
   const trimmed = input.trim();
   if (!trimmed) return null;
-  const fragmentIndex = trimmed.indexOf(OFFER_FRAGMENT_PREFIX);
-  if (fragmentIndex === -1) return null;
+  const fragmentIndex = trimmed.indexOf("#");
+  if (fragmentIndex === -1 || !trimmed.startsWith(OFFER_FRAGMENT_PREFIX, fragmentIndex)) {
+    return null;
+  }
   const encoded = trimmed.slice(fragmentIndex + OFFER_FRAGMENT_PREFIX.length).trim();
   return encoded.length > 0 ? encoded : null;
 }
