@@ -13,7 +13,7 @@ export type PermissionOutcome =
   | { outcome: "selected"; optionId: string }
   | { outcome: "cancelled" };
 
-type GateResult = PermissionOutcome | { outcome: "dropped" };
+type GateResult = PermissionOutcome | { outcome: "dropped" } | { outcome: "aborted" };
 
 export interface PendingPermissionSnapshot {
   requestId: string;
@@ -144,6 +144,17 @@ export class PermissionGate {
     this.#pending.clear();
   }
 
+  /**
+   * Cancel every open request because the turn was aborted. The session stays
+   * live, so a stale decision can no longer reach the agent.
+   */
+  abortAll(): void {
+    for (const pending of this.#pending.values()) {
+      pending.resolve({ outcome: "aborted" });
+    }
+    this.#pending.clear();
+  }
+
   #take(requestId: string): PendingPermission {
     const pending = this.#pending.get(requestId);
     if (pending === undefined) {
@@ -160,6 +171,8 @@ export class PermissionGate {
 /**
  * Emits the permission event and, in interactive mode, the waiting status.
  * Disposal cancels the ACP request without marking the session running again.
+ * An abort answers the agent as cancelled and leaves the session idle so no
+ * client keeps offering a decision the agent will never apply.
  */
 export async function respondToAcpPermission(args: {
   options: readonly AcpPermissionChoice[];
@@ -192,6 +205,10 @@ export async function respondToAcpPermission(args: {
   args.emit({ type: "status", status: "waiting", ts: args.now });
   const result = await pending;
   if (result.outcome === "dropped") return { outcome: "cancelled" };
+  if (result.outcome === "aborted") {
+    args.emit({ type: "status", status: "idle", ts: Date.now() });
+    return { outcome: "cancelled" };
+  }
   args.emit({ type: "status", status: "running", ts: Date.now() });
   return result;
 }

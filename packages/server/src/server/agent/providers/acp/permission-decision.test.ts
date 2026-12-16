@@ -153,4 +153,31 @@ describe("ACP permission decisions", () => {
     expect(gate.list()).toEqual([]);
     expect(() => gate.decide("perm_1", "allow")).toThrow(/Unknown permission request/);
   });
+
+  it("cancels an aborted request, leaves the session idle and drops the stale decision", async () => {
+    const gate = new PermissionGate();
+    const events: SessionScopedEvent[] = [];
+    const pending = respondToAcpPermission({
+      options: OPTIONS,
+      approval: "interactive",
+      requestId: "perm_1",
+      gate,
+      emit: (event) => {
+        events.push(event);
+      },
+      reason: "edit file",
+      payload: { tool: "edit" },
+      now: 10,
+    });
+
+    gate.abortAll();
+    await expect(pending).resolves.toEqual({ outcome: "cancelled" });
+    expect(events.filter((event) => event.type === "status").map((event) => event.status)).toEqual([
+      "waiting",
+      "idle",
+    ]);
+    expect(gate.list()).toEqual([]);
+    expect(gate.has("perm_1")).toBe(false);
+    expect(() => gate.decide("perm_1", "allow")).toThrow(/Unknown permission request/);
+  });
 });

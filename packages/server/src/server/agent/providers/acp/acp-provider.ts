@@ -250,7 +250,7 @@ export class AcpAgentClient implements AgentClient {
   }
 }
 
-class AcpAgentSession implements AgentSession {
+export class AcpAgentSession implements AgentSession {
   readonly #connection: ClientConnection;
   readonly #active: ActiveSession;
   readonly #child: ChildProcess;
@@ -285,6 +285,7 @@ class AcpAgentSession implements AgentSession {
   }
 
   async abort(): Promise<void> {
+    this.#gate.abortAll();
     await this.#connection.agent
       .notify("session/cancel", { sessionId: this.#active.sessionId })
       .catch(() => undefined);
