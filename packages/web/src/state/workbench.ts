@@ -158,8 +158,9 @@ function finishSend(state: WorkbenchState, sessionId: string, failed: boolean): 
 
 function appendEvent(state: WorkbenchState, event: AgentEvent): WorkbenchState {
   let next = state;
-  if (event.type === "message.delta" || event.type === "message.final")
+  if (event.type === "message.delta" || event.type === "message.final") {
     next = acceptSend(next, event.sessionId);
+  }
   if (event.type === "error") next = finishSend(next, event.sessionId, true);
   const entries = [...(next.transcripts[event.sessionId] ?? [])];
   const id = `${event.type}:${event.ts}:${entries.length}`;
@@ -171,9 +172,9 @@ function appendEvent(state: WorkbenchState, event: AgentEvent): WorkbenchState {
       const index = entries.findIndex(
         (entry) => entry.partId === event.partId && entry.kind === kind,
       );
-      if (index < 0)
+      if (index < 0) {
         entries.push({ id, kind, partId: event.partId, text: event.text, ts: event.ts, streaming });
-      else {
+      } else {
         const prior = entries[index];
         if (!prior) break;
         entries[index] = {
@@ -352,20 +353,22 @@ export function reduceWorkbench(state: WorkbenchState, action: WorkbenchAction):
             session.sessionId === action.session.sessionId &&
             session.updatedAt > action.session.updatedAt,
         )
-      )
+      ) {
         return state;
+      }
       let next = {
         ...state,
         sessions: upsert(state.sessions, action.session, (session) => session.sessionId),
       };
       if (action.session.status === "running") next = acceptSend(next, action.session.sessionId);
-      if (action.session.status === "error")
+      if (action.session.status === "error") {
         next = finishSend(next, action.session.sessionId, true);
-      else if (
+      } else if (
         ["idle", "done"].includes(action.session.status) &&
         next.pending[action.session.sessionId]?.phase === "running"
-      )
+      ) {
         next = finishSend(next, action.session.sessionId, false);
+      }
       const sessionId = action.session.sessionId;
       const transcript = next.transcripts[sessionId];
       if (
@@ -382,8 +385,9 @@ export function reduceWorkbench(state: WorkbenchState, action: WorkbenchAction):
           },
         };
       }
-      if (!next.selectedSessionId && action.session.workspaceId === next.selectedWorkspaceId)
+      if (!next.selectedSessionId && action.session.workspaceId === next.selectedWorkspaceId) {
         next = { ...next, selectedSessionId: action.session.sessionId };
+      }
       return next;
     }
     case "select-workspace":

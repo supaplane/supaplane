@@ -80,7 +80,7 @@ export async function startReview(): Promise<{
     }
     const name = request.url.slice(prefix.length);
     if (name === "") response.writeHead(200, { "Content-Type": "text/html" }).end(html);
-    else if (name === "files.json")
+    else if (name === "files.json") {
       response.writeHead(200, { "Content-Type": "application/json" }).end(
         JSON.stringify({
           files: current.files,
@@ -88,9 +88,9 @@ export async function startReview(): Promise<{
           light: current.light,
         }),
       );
-    else if (name === "review.css")
+    } else if (name === "review.css") {
       response.writeHead(200, { "Content-Type": "text/css" }).end(`${foldTokens}\n${css}`);
-    else {
+    } else {
       const asset = assets.get(name);
       const type = types.get(extname(name));
       if (asset && type) response.writeHead(200, { "Content-Type": type }).end(asset);

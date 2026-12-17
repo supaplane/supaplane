@@ -156,10 +156,12 @@ export function useWorkbench(): WorkbenchController {
               workspaces.map((workspace) => [workspace.workspaceId, workspace]),
             );
             const sessionMap = new Map(sessions.map((session) => [session.sessionId, session]));
-            for (const workspace of buffered?.workspaces ?? [])
+            for (const workspace of buffered?.workspaces ?? []) {
               workspaceMap.set(workspace.workspaceId, workspace);
-            for (const session of buffered?.sessions ?? [])
+            }
+            for (const session of buffered?.sessions ?? []) {
               sessionMap.set(session.sessionId, session);
+            }
             dispatch({
               type: "snapshot",
               workspaces: [...workspaceMap.values()],
@@ -167,8 +169,9 @@ export function useWorkbench(): WorkbenchController {
             });
             live = null;
           } catch (error) {
-            if (!disposed && snapshotGeneration === generation)
+            if (!disposed && snapshotGeneration === generation) {
               dispatch({ type: "sync-failed", message: errorMessage(error) });
+            }
           }
         });
         current.on("close", () => {
@@ -177,12 +180,13 @@ export function useWorkbench(): WorkbenchController {
           stoppingRef.current = null;
           setStoppingSessionId(null);
           dispatch({ type: "disconnected", reconnecting: true });
-          if (operationRef.current)
+          if (operationRef.current) {
             dispatch({
               type: "error",
               message:
                 "The connection closed before the action was confirmed. Check the workspace and session list before trying again.",
             });
+          }
           finishOperation();
         });
         current.on("reconnecting", () => {
@@ -198,9 +202,9 @@ export function useWorkbench(): WorkbenchController {
           const pending = Object.entries(store.getState().pending).find(
             ([, value]) => value.phase === "sending",
           );
-          if (pending && error instanceof SupaplaneError)
+          if (pending && error instanceof SupaplaneError) {
             dispatch({ type: "send-failed", sessionId: pending[0], message: error.message });
-          else dispatch({ type: "error", message: error.message });
+          } else dispatch({ type: "error", message: error.message });
           finishOperation();
         });
         current.onWorkspaceState((workspace) => {
@@ -266,8 +270,9 @@ export function useWorkbench(): WorkbenchController {
 
   function stop(): void {
     const current = store.getState();
-    if (!current.selectedSessionId || stoppingRef.current || current.connection !== "connected")
+    if (!current.selectedSessionId || stoppingRef.current || current.connection !== "connected") {
       return;
+    }
     stoppingRef.current = current.selectedSessionId;
     setStoppingSessionId(current.selectedSessionId);
     try {
@@ -290,8 +295,9 @@ export function useWorkbench(): WorkbenchController {
       !store.getState().synchronised ||
       Object.values(store.getState().pending).some((pending) => pending.phase === "sending") ||
       !clientRef.current?.isConnected
-    )
+    ) {
       throw new WorkbenchError("Wait until the daemon is connected and synchronised.");
+    }
     operationRef.current = kind;
     setOperation(kind);
     dispatch({ type: "error", message: null });
@@ -323,8 +329,9 @@ export function useWorkbench(): WorkbenchController {
   }
 
   function startSession(workspaceId: string, providerId: string): void {
-    if (!store.getState().hello?.capabilities.providers.includes(providerId))
+    if (!store.getState().hello?.capabilities.providers.includes(providerId)) {
       throw new WorkbenchError("Choose an available provider.");
+    }
     startOperation("session");
     try {
       connectedClient().sendCommand({ type: "session.start", workspaceId, providerId });

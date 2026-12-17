@@ -122,8 +122,9 @@ export async function startFixture(): Promise<FixtureHandle> {
     };
     daemon.agentManager.registerProvider(fake);
     const address = daemon.httpServer.address();
-    if (!address || typeof address === "string")
+    if (!address || typeof address === "string") {
       throw new FixtureError("Fixture daemon did not bind TCP");
+    }
     return {
       cwd,
       provider: fake.providerId,

@@ -51,7 +51,7 @@ const TranscriptItem = memo(function TranscriptItem({
   activePermission: boolean;
   streaming: boolean;
 }) {
-  if (entry.kind === "message")
+  if (entry.kind === "message") {
     return (
       <article className="assistant-message" data-streaming-markdown={streaming || undefined}>
         <span className="sr-only">Agent</span>
@@ -64,7 +64,8 @@ const TranscriptItem = memo(function TranscriptItem({
         )}
       </article>
     );
-  if (entry.kind === "user")
+  }
+  if (entry.kind === "user") {
     return (
       <article className={`user-message delivery-${entry.delivery ?? "sent"}`}>
         <span className="sr-only">You</span>
@@ -80,7 +81,8 @@ const TranscriptItem = memo(function TranscriptItem({
         )}
       </article>
     );
-  if (entry.kind === "permission")
+  }
+  if (entry.kind === "permission") {
     return (
       <article className="permission-card" role="status">
         <span className="state-eyebrow">
@@ -109,7 +111,8 @@ const TranscriptItem = memo(function TranscriptItem({
         )}
       </article>
     );
-  if (entry.kind === "error")
+  }
+  if (entry.kind === "error") {
     return (
       <article className="run-error" role="alert">
         <h3>The run stopped</h3>
@@ -120,7 +123,8 @@ const TranscriptItem = memo(function TranscriptItem({
         </details>
       </article>
     );
-  if (entry.kind === "reasoning")
+  }
+  if (entry.kind === "reasoning") {
     return (
       <details className="tool-entry">
         <summary>
@@ -130,6 +134,7 @@ const TranscriptItem = memo(function TranscriptItem({
         <MarkdownView source={entry.text} className="markdown-body reasoning-message" />
       </details>
     );
+  }
   return <ToolEntry entry={entry} />;
 });
 
@@ -175,8 +180,9 @@ export function AgentTranscript({
         let index = selectedRows.start;
         index <= selectedRows.end && index < entries.length;
         index++
-      )
+      ) {
         retained.add(index);
+      }
       return [...retained].sort((left, right) => left - right);
     },
   });
@@ -227,8 +233,9 @@ export function AgentTranscript({
   const viewportHeight = virtualizer.scrollRect?.height;
 
   useLayoutEffect(() => {
-    if (!following.current || window.getSelection()?.isCollapsed === false || !entries.length)
+    if (!following.current || window.getSelection()?.isCollapsed === false || !entries.length) {
       return;
+    }
     const element = containerRef.current;
     if (element) element.scrollTop = element.scrollHeight;
   }, [entries, totalSize, viewportHeight, selectedRows, sessionId, showLatest]);
