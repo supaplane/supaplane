@@ -21,10 +21,11 @@ export function validateEndpoint(value: string): string {
   } catch {
     throw new WorkbenchError("Enter a valid ws:// or wss:// daemon address.");
   }
-  if (!["ws:", "wss:"].includes(url.protocol) || url.username || url.password || url.hash)
+  if (!["ws:", "wss:"].includes(url.protocol) || url.username || url.password || url.hash) {
     throw new WorkbenchError(
       "Use a ws:// or wss:// address without embedded credentials or a fragment.",
     );
+  }
   return url.toString();
 }
 
@@ -40,10 +41,11 @@ export async function rendererConnection(
       ...(info.authToken ? { authToken: info.authToken } : {}),
     };
   }
-  if (!["http:", "https:"].includes(location.protocol) || !location.host)
+  if (!["http:", "https:"].includes(location.protocol) || !location.host) {
     throw new WorkbenchError(
       "The desktop connection bridge is unavailable. Restart Supaplane to reconnect.",
     );
+  }
   return {
     endpoint: `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws`,
     clientType: "web",

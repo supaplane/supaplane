@@ -102,8 +102,9 @@ async function connect(
         (cached.updatedAt === session.updatedAt &&
           cached.status === session.status &&
           cached.title === session.title))
-    )
+    ) {
       return;
+    }
     sessions.set(session.sessionId, session);
     emit({
       type: "session",
@@ -149,8 +150,9 @@ async function connect(
       session.providerId === provider &&
       !sessions.has(session.sessionId);
     if (selected) finishOperation();
-    if (session.status === "running" || session.status === "waiting")
+    if (session.status === "running" || session.status === "waiting") {
       awaitingSend.delete(session.sessionId);
+    }
     publishSession(session, selected);
   });
   client.onAgentEvent((agent) => {
@@ -158,8 +160,9 @@ async function connect(
     if (!session) return;
     switch (agent.type) {
       case "message.delta":
-        if (!agent.reasoning)
+        if (!agent.reasoning) {
           sessionEvent(agent.sessionId, { type: "delta", id: agent.partId, text: agent.text });
+        }
         break;
       case "message.final":
         sessionEvent(agent.sessionId, { type: "final", id: agent.partId, text: agent.text });
@@ -226,10 +229,12 @@ async function connect(
       client.rpc<undefined, { sessions: unknown }>("session.list"),
     ]);
     clearTimeout(timeout);
-    for (const workspace of WorkspaceStateSchema.array().parse(existingWorkspaces.workspaces))
+    for (const workspace of WorkspaceStateSchema.array().parse(existingWorkspaces.workspaces)) {
       publishWorkspace(workspace);
-    for (const session of SessionStateSchema.array().parse(existingSessions.sessions))
+    }
+    for (const session of SessionStateSchema.array().parse(existingSessions.sessions)) {
       publishSession(session, false);
+    }
     emit({ type: "ready", provider, server_id: hello.serverId });
     openWorkspace(cwd);
 
@@ -327,8 +332,9 @@ async function connect(
           awaitingSend.has(id) ||
           session.status === "running" ||
           session.status === "waiting"
-        )
+        ) {
           continue;
+        }
         awaitingSend.add(id);
         client.sendCommand({
           type: "session.send",

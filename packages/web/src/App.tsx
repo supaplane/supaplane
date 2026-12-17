@@ -92,10 +92,11 @@ export function App() {
   useEffect(() => {
     document.title = windowTitle;
     void desktop?.setWindowTitle(windowTitle).catch(() => {});
-    if (sessionTabId)
+    if (sessionTabId) {
       document
         .getElementById(`session-tab-${sessionTabId}`)
         ?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    }
   }, [windowTitle, desktop, sessionTabId]);
 
   useEffect(() => {
@@ -318,8 +319,9 @@ export function App() {
               aria-label="Workspace sessions"
               onKeyDown={(event) => {
                 const target = event.target;
-                if (!(target instanceof HTMLElement) || target.getAttribute("role") !== "tab")
+                if (!(target instanceof HTMLElement) || target.getAttribute("role") !== "tab") {
                   return;
+                }
                 const current = workspaceSessions.findIndex(
                   (item) => `session-tab-${item.sessionId}` === target.id,
                 );
