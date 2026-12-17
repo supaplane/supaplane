@@ -108,6 +108,7 @@
     {
       "files": ["packages/cast/**"],
       "rules": {
+        "capitalized-comments": "off",
         "id-length": "off",
         "max-params": ["warn", { "max": 7 }],
         "no-magic-numbers": "off",

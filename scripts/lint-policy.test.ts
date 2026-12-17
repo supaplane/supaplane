@@ -291,6 +291,60 @@ export const status = "Connected";
   });
 
   it.each([
+    "packages/cast/src/passenger.ts",
+    "packages/cast/demo/main.ts",
+    "packages/cast/src/rig.test.ts",
+  ])("allows lowercase section labels in %s", (filename) => {
+    const result = lintFixture(
+      filename,
+      `// legs
+export function clamp(value: number): number {
+  if (value < 0) return 0; // never sink below the floor
+  return value;
+}
+`,
+    );
+    expect(result.status).toBe(0);
+    expect(result.diagnostics.map(({ code }) => code)).not.toContain(
+      "eslint(capitalized-comments)",
+    );
+  });
+
+  it.each(["packages/server/src/entry.ts", "packages/castaway/entry.ts"])(
+    "keeps lowercase comment warnings outside Cast in %s",
+    (filename) => {
+      const result = lintFixture(
+        filename,
+        `// legs
+export function clamp(value: number): number {
+  if (value < 0) return 0; // never sink below the floor
+  return value;
+}
+`,
+      );
+      expect(result.status).toBe(0);
+      expect(
+        result.diagnostics.filter(
+          ({ code, severity }) => code === "eslint(capitalized-comments)" && severity === "warning",
+        ),
+      ).toHaveLength(2);
+    },
+  );
+
+  it.each(["packages/cast/src/geometry.ts", "packages/cast/src/rig.test.ts"])(
+    "keeps suspicious errors alongside the comment exception in %s",
+    (filename) => {
+      const result = lintFixture(filename, "// legs\ndebugger;\n");
+      expect(result.status).toBe(1);
+      expect(result.diagnostics).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ code: "eslint(no-debugger)", severity: "error" }),
+        ]),
+      );
+    },
+  );
+
+  it.each([
     ["numeric assertions in test files", "entry.test.ts", false],
     ["numeric assertions in spec files", "entry.spec.ts", false],
     ["numeric literals in production files", "entry.ts", true],
