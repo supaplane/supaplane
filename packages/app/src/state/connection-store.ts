@@ -163,11 +163,13 @@ function bindMobileClient(
 ): void {
   client.on("error", (err) => {
     if (!attemptIsCurrent(attempt)) return;
-    apply((state) => ({
-      ...pauseFollowUps(state),
-      status: "error",
-      error: state.status === "connected" ? err.message : connectionFailureRecovery(err),
-    }));
+    apply((state) => {
+      const paused = pauseFollowUps(state);
+      // The daemon answers a rejected command with an error envelope on a live
+      // socket, so an established connection survives its own rejection.
+      if (state.status === "connected") return { ...paused, error: err.message };
+      return { ...paused, status: "error", error: connectionFailureRecovery(err) };
+    });
   });
   client.on("reconnecting", ({ attempt: reconnectAttempt }) => {
     if (!attemptIsCurrent(attempt)) return;

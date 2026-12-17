@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { SupaplaneClient } from "@echohello/client";
-import type { ServerEvent, SessionState } from "@echohello/protocol";
+import { SupaplaneError, type ServerEvent, type SessionState } from "@echohello/protocol";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { startDaemon, type DaemonHandle } from "../../daemon.js";
@@ -274,6 +274,68 @@ describe("daemon e2e: interactive permission reconnect", () => {
         e.session.status === "running" &&
         e.session.pendingPermission === undefined,
     );
+
+    first.client.close();
+    second.client.close();
+  });
+
+  it("answers a duplicate decision from a second client with an error and keeps the socket", async () => {
+    const first = await connectClient(port, "perm-client-e");
+    first.client.sendCommand({ type: "workspace.open", cwd: "/tmp/supaplane-e2e-perm-duplicate" });
+    const wsEvent = await waitFor(first.events, (e) => e.kind === "workspace_state");
+    if (wsEvent.kind !== "workspace_state") throw new Error("unreachable");
+
+    first.client.sendCommand({
+      type: "session.start",
+      workspaceId: wsEvent.workspace.workspaceId,
+      providerId: "interactive-fake",
+      initialPrompt: "write file",
+    });
+
+    const waiting = await waitFor(
+      first.events,
+      (e) => e.kind === "session_state" && e.session.status === "waiting",
+    );
+    if (waiting.kind !== "session_state") throw new Error("unreachable");
+    const session: SessionState = waiting.session;
+
+    const second = await connectClient(port, "perm-client-f");
+    const rejections: Error[] = [];
+    second.client.on("error", (err) => rejections.push(err));
+
+    first.client.sendCommand({
+      type: "permission.resolve",
+      requestId: "perm_write file",
+      decision: "allow",
+    });
+    await expect(provider.last?.settled()).resolves.toEqual({
+      outcome: "selected",
+      optionId: "once",
+    });
+    await waitFor(
+      second.events,
+      (e) =>
+        e.kind === "session_state" &&
+        e.session.sessionId === session.sessionId &&
+        e.session.status === "running" &&
+        e.session.pendingPermission === undefined,
+    );
+
+    second.client.sendCommand({
+      type: "permission.resolve",
+      requestId: "perm_write file",
+      decision: "deny",
+    });
+
+    const rejection = await waitFor(rejections, () => true);
+    expect(rejection).toBeInstanceOf(SupaplaneError);
+    expect(rejection.message).toContain("Unknown permission request: perm_write file");
+
+    // The rejected command leaves the socket usable and the session untouched.
+    const after = await second.client.rpc<never, { sessions: SessionState[] }>("session.list");
+    expect(after.sessions[0]?.status).toBe("running");
+    expect(after.sessions[0]?.pendingPermission).toBeUndefined();
+    expect(provider.last?.settled()).toBeNull();
 
     first.client.close();
     second.client.close();

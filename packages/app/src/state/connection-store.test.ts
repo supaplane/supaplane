@@ -334,6 +334,52 @@ describe("connection store", () => {
     expect(storageMocks().saveConnection).not.toHaveBeenCalled();
   });
 
+  it("keeps a live connection when the daemon rejects a command", async () => {
+    const harness = clientHarness();
+    harness.setConnect(async () => ack);
+    await useConnectionStore.getState().connect({ endpoint: "ws://10.0.0.2:17687/ws" });
+
+    const { sessionId } = waitingSession;
+    useConnectionStore.setState({
+      sending: new Set([sessionId]),
+      queuedFollowUps: new Map([[sessionId, { text: "Continue", automatic: true }]]),
+    });
+
+    harness.listeners.get("error")?.(
+      new SupaplaneError({
+        code: "not_found",
+        message: "Unknown permission request: permission-1",
+      }),
+    );
+
+    const state = useConnectionStore.getState();
+    expect(state.status).toBe("connected");
+    expect(state.error).toBe("Unknown permission request: permission-1");
+    expect(state.sending.has(sessionId)).toBe(false);
+    expect(state.queuedFollowUps.get(sessionId)).toEqual({ text: "Continue", automatic: false });
+  });
+
+  it("fails the connection when an error lands before the handshake", async () => {
+    const harness = clientHarness();
+    let resolveAck: (value: typeof ack) => void = () => undefined;
+    harness.setConnect(
+      () =>
+        new Promise((resolve) => {
+          resolveAck = resolve;
+        }),
+    );
+
+    const pending = useConnectionStore.getState().connect({ endpoint: "ws://10.0.0.9:17687/ws" });
+    harness.listeners.get("error")?.(new Error("socket closed"));
+
+    const state = useConnectionStore.getState();
+    expect(state.status).toBe("error");
+    expect(state.error).toContain("supaplane daemon start --host 0.0.0.0");
+
+    resolveAck(ack);
+    await pending;
+  });
+
   it("saves a host when the handshake finishes first", async () => {
     clientHarness().setConnect(async () => ack);
     await useConnectionStore.getState().connect({ endpoint: "ws://10.0.0.2:17687/ws" });
