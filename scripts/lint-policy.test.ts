@@ -944,6 +944,30 @@ describe("label fixture", () => {
   });
 
   it.each([
+    ["a web component", "packages/web/src/entry.tsx"],
+    ["a mobile component", "packages/app/src/components/entry.tsx"],
+    ["a mobile route", "packages/app/app/entry.tsx"],
+  ])("allows nested ternaries in %s", (_kind, filename) => {
+    const result = lintFixture(
+      filename,
+      'export function label(primary: boolean, secondary: boolean) { return primary ? "primary" : secondary ? "secondary" : "idle"; }\n',
+    );
+    expect(result.status).toBe(0);
+    expect(result.diagnostics.map(({ code }) => code)).not.toContain("eslint(no-nested-ternary)");
+  });
+
+  it("keeps nested ternary warnings in renderer logic outside JSX files", () => {
+    const result = lintFixture(
+      "packages/web/src/label.ts",
+      'export function label(primary: boolean, secondary: boolean) { return primary ? "primary" : secondary ? "secondary" : "idle"; }\n',
+    );
+    expect(result.status).toBe(0);
+    expect(result.diagnostics).toContainEqual(
+      expect.objectContaining({ code: "eslint(no-nested-ternary)", severity: "warning" }),
+    );
+  });
+
+  it.each([
     [
       "early return",
       "export function connect(ready: boolean) { if (ready) return true; return false; }\n",
