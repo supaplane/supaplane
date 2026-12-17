@@ -11,6 +11,8 @@ bun install       # installs all workspace deps
 
 Both are pinned in `mise.toml`. Use `mise run <task>` for the convenience wrappers, or `bun run <script>` directly from the root.
 
+Bun 1.4.0 is the floor. On Bun 1.3.x a `node:http` server never runs its `close()` callback once the server has closed an established WebSocket, so `daemon.stop()` hangs after a rejected handshake. That is the `node:http` form of [oven-sh/bun#36223](https://github.com/oven-sh/bun/issues/36223), filed as [oven-sh/bun#50092](https://github.com/oven-sh/bun/issues/50092) and fixed in 1.4.0. `packages/server/src/server/daemon-e2e/envelope-validation.test.ts` covers the shutdown, and CI runs that file under `bun test`, so a pin below the floor fails the build.
+
 ## Build
 
 ```bash
