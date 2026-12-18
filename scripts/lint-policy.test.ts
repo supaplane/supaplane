@@ -928,7 +928,7 @@ describe("label fixture", () => {
     );
   });
 
-  const RENDERER_JSX_LIMIT = 5;
+  const RENDERER_JSX_LIMIT = 8;
   const DEPTH_WITH_EXTRA_WRAPPER = RENDERER_JSX_LIMIT + 1;
 
   it.each([
@@ -938,7 +938,8 @@ describe("label fixture", () => {
     ["packages/app/src/components/Panel.tsx", RENDERER_JSX_LIMIT, [DEPTH_WITH_EXTRA_WRAPPER]],
     ["packages/cast/src/Panel.tsx", 2, [RENDERER_JSX_LIMIT, DEPTH_WITH_EXTRA_WRAPPER]],
   ])("checks the JSX nesting limit in %s", (filename, limit, warnedDepths) => {
-    const workspaceList = "<main><section><ul><li><p><strong /></p></li></ul></section></main>";
+    const workspaceList =
+      "<main><section><ul><li><p><span><em><small><strong /></small></em></span></p></li></ul></section></main>";
     const result = lintFixture(
       filename,
       `export const WorkspaceList = () => (${workspaceList});\nexport const WorkspacePanel = () => (<div>${workspaceList}</div>);\n`,
