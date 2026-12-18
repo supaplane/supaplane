@@ -1354,6 +1354,31 @@ describe("label fixture", () => {
     );
   });
 
+  it("allows a named constant at a call site and keeps the inline literal warning", () => {
+    const named = lintFixture(
+      "packages/server/src/entry.ts",
+      `const CLOSE_CODE = 1008;
+export function closeSocket(socket: { close: (code: number, reason: string) => void }): void {
+  socket.close(CLOSE_CODE, "policy");
+}
+`,
+    );
+    const inline = lintFixture(
+      "packages/server/src/entry.ts",
+      `export function closeSocket(socket: { close: (code: number, reason: string) => void }): void {
+  socket.close(1008, "policy");
+}
+`,
+    );
+
+    expect(named.status).toBe(0);
+    expect(named.diagnostics.map(({ code }) => code)).not.toContain("eslint(no-magic-numbers)");
+    expect(inline.status).toBe(0);
+    expect(inline.diagnostics).toContainEqual(
+      expect.objectContaining({ code: "eslint(no-magic-numbers)", severity: "warning" }),
+    );
+  });
+
   it.each(["packages/cast/src/geometry.ts", "packages/cast/src/rig.test.ts"])(
     "keeps correctness errors in %s",
     (filename) => {

@@ -316,6 +316,8 @@ export class AgentManager {
   }
 }
 
+const SESSION_ID_BYTES = 9;
+
 function newSessionId(): string {
-  return `ses_${randomBytes(9).toString("base64url")}`;
+  return `ses_${randomBytes(SESSION_ID_BYTES).toString("base64url")}`;
 }

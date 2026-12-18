@@ -47,6 +47,8 @@ const MODE_TO_PERMISSION: Record<string, PermissionMode> = {
   bypass: "bypassPermissions",
 };
 
+const INIT_TIMEOUT_MS = 30_000;
+
 export interface ClaudeAgentClientOptions {
   /** Override the provider id (used by config overlays that alias the provider). */
   id?: string;
@@ -201,7 +203,7 @@ export class ClaudeAgentClient implements AgentClient {
 
     const timeout = setTimeout(() => {
       rejectInit(new ProviderError({ code: "timeout", message: "claude init timed out" }));
-    }, 30_000);
+    }, INIT_TIMEOUT_MS);
     try {
       await initSeen;
     } catch (err) {

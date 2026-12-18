@@ -13,6 +13,8 @@ import { createHash, randomBytes } from "node:crypto";
  */
 
 const KEYPAIR_FILENAME = "daemon-keypair.json";
+const KEYPAIR_SEED_BYTES = 32;
+const FINGERPRINT_LENGTH = 32;
 
 const KeyPairSchema = z.object({
   v: z.literal(1),
@@ -30,12 +32,15 @@ export interface DaemonKeyPair {
 }
 
 function placeholderKeyPair(): DaemonKeyPair {
-  const seed = randomBytes(32);
+  const seed = randomBytes(KEYPAIR_SEED_BYTES);
   const publicKey = createHash("sha256").update(seed).digest();
   const secretKey = seed;
   const publicKeyB64 = publicKey.toString("base64");
   const secretKeyB64 = secretKey.toString("base64");
-  const fingerprint = createHash("sha256").update(publicKey).digest("hex").slice(0, 32);
+  const fingerprint = createHash("sha256")
+    .update(publicKey)
+    .digest("hex")
+    .slice(0, FINGERPRINT_LENGTH);
   return { publicKeyB64, secretKeyB64, fingerprint };
 }
 

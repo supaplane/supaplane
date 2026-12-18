@@ -24,6 +24,9 @@ interface RpcPending {
   reject: (err: unknown) => void;
 }
 
+const REQUEST_ID_RADIX = 36;
+const REQUEST_ID_RANDOM_SLICE_END = 10;
+
 export type { SupaplaneClientOptions };
 
 /**
@@ -199,5 +202,5 @@ export class SupaplaneClient {
 }
 
 function makeRequestId(): string {
-  return `req_${Math.random().toString(36).slice(2, 10)}${Date.now().toString(36)}`;
+  return `req_${Math.random().toString(REQUEST_ID_RADIX).slice(2, REQUEST_ID_RANDOM_SLICE_END)}${Date.now().toString(REQUEST_ID_RADIX)}`;
 }

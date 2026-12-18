@@ -92,11 +92,15 @@ export function redeemPairingInvitation(
   return { ok: true, offer: accepted.offer, invitationId };
 }
 
+const BASE64_GROUP_SIZE = 4;
 const OFFER_FRAGMENT_PREFIX = "#offer=";
 
 function decodeBase64UrlToUtf8(input: string): string {
   const base64 = input.replace(/-/g, "+").replace(/_/g, "/");
-  const padded = base64.padEnd(base64.length + ((4 - (base64.length % 4)) % 4), "=");
+  const padded = base64.padEnd(
+    base64.length + ((BASE64_GROUP_SIZE - (base64.length % BASE64_GROUP_SIZE)) % BASE64_GROUP_SIZE),
+    "=",
+  );
   const binary = globalThis.atob(padded);
   const bytes = Uint8Array.from(binary, (char) => char.charCodeAt(0));
   return new TextDecoder("utf-8", { fatal: true }).decode(bytes);

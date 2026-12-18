@@ -13,6 +13,9 @@ import {
 
 import type { SupaplaneClientListener, SupaplaneClientEventMap, Unsubscribe } from "./types.js";
 
+const DEFAULT_MAX_RECONNECT_ATTEMPTS = 10;
+const DEFAULT_RECONNECT_BACKOFF_MS = 500;
+
 /**
  * Low-level WebSocket driver for the Supaplane daemon protocol.
  *
@@ -61,8 +64,8 @@ export class WsDriver {
     this.#capabilities = args.capabilities;
     this.#authToken = args.authToken;
     this.#reconnectEnabled = args.reconnect ?? true;
-    this.#maxReconnectAttempts = args.maxReconnectAttempts ?? 10;
-    this.#reconnectBackoffMs = args.reconnectBackoffMs ?? 500;
+    this.#maxReconnectAttempts = args.maxReconnectAttempts ?? DEFAULT_MAX_RECONNECT_ATTEMPTS;
+    this.#reconnectBackoffMs = args.reconnectBackoffMs ?? DEFAULT_RECONNECT_BACKOFF_MS;
     this.#onEnvelope = args.onEnvelope;
     this.#onHandshakeRejected = args.onHandshakeRejected;
   }
