@@ -1847,6 +1847,44 @@ describe("call counts", () => {
     );
   });
 
+  it.each(["packages/web/src/state/entry.ts", "packages/app/src/components/entry.tsx"])(
+    "allows the explicit double negation in %s",
+    (filename) => {
+      const result = lintFixture(
+        filename,
+        `export function hasDraft(draft: string | undefined): boolean {
+  return !!draft?.trim();
+}
+`,
+      );
+      expect(result.status).toBe(0);
+      expect(result.diagnostics.map(({ code }) => code)).not.toContain(
+        "eslint(no-implicit-coercion)",
+      );
+    },
+  );
+
+  it("keeps the number and string coercion warnings", () => {
+    const result = lintFixture(
+      "packages/server/src/coerce.ts",
+      `export function coerce(value: string): { count: number; text: string } {
+  const count = +value;
+  const text = "" + value;
+  return { count, text };
+}
+`,
+    );
+    expect(result.status).toBe(0);
+    const coercions = result.diagnostics
+      .filter(({ code }) => code === "eslint(no-implicit-coercion)")
+      .map(({ message }) => message)
+      .sort();
+    expect(coercions).toEqual([
+      "Unexpected implicit coercion to number",
+      "Unexpected implicit coercion to string",
+    ]);
+  });
+
   it.each([
     "entry.ts",
     "entry.test.ts",
