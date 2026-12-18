@@ -30,6 +30,8 @@ function detailText(detail: unknown): string {
 
 const EXTERNAL_LINK_PROTOCOLS = new Set(["http:", "https:", "ftp:", "mailto:", "tel:", "xmpp:"]);
 
+const FOLLOW_THRESHOLD_PX = 80;
+
 function streamingExternalLink(target: EventTarget | null): URL | null {
   if (!(target instanceof Element)) return null;
   const link = target.closest<HTMLAnchorElement>("[data-streaming-markdown] a[href]");
@@ -271,7 +273,8 @@ export function AgentTranscript({
         onScroll={() => {
           const element = containerRef.current;
           if (!element) return;
-          following.current = element.scrollHeight - element.scrollTop - element.clientHeight < 80;
+          following.current =
+            element.scrollHeight - element.scrollTop - element.clientHeight < FOLLOW_THRESHOLD_PX;
           positions.current.set(sessionId, {
             offset: element.scrollTop,
             following: following.current,

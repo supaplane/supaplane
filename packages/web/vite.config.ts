@@ -5,6 +5,7 @@ import react from "@vitejs/plugin-react";
 
 const packageDir = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(packageDir, "../..");
+const DEFAULT_WEB_PORT = 5179;
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), "");
@@ -19,7 +20,7 @@ export default defineConfig(({ mode }) => {
     plugins: [react()],
     server: {
       fs: { allow: [repoRoot] },
-      port: Number(env.VITE_PORT ?? env.SUPAPLANE_WEB_PORT ?? 5179),
+      port: Number(env.VITE_PORT ?? env.SUPAPLANE_WEB_PORT ?? DEFAULT_WEB_PORT),
       strictPort: true,
       host: "127.0.0.1",
       proxy: {

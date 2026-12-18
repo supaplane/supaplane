@@ -34,6 +34,10 @@ type Catalog<T> = { status: "loading" | "error" | "managed" } | { status: "ready
 
 type Section = "new" | "chats" | "attachments";
 
+const ICON_SIZE = 20;
+const MODEL_ICON_SIZE = 18;
+const LARGE_ICON_SIZE = 26;
+
 export default function ChatOptions() {
   useStartupRedirect();
   const router = useRouter();
@@ -167,7 +171,7 @@ export default function ChatOptions() {
               accessible={false}
               allowFontScaling={false}
               name="x"
-              size={largeText ? 26 : 20}
+              size={largeText ? LARGE_ICON_SIZE : ICON_SIZE}
               color={colors.text}
             />
           </GlassButton>
@@ -225,7 +229,10 @@ export default function ChatOptions() {
             {page === "new" ? (
               <>
                 <View style={styles.provider}>
-                  <ModelIcon mark={provider.mark} size={largeText ? 26 : 18} />
+                  <ModelIcon
+                    mark={provider.mark}
+                    size={largeText ? LARGE_ICON_SIZE : MODEL_ICON_SIZE}
+                  />
                   <Text style={styles.rowTitle}>{provider.label}</Text>
                 </View>
                 {fromDock && workspace ? (
@@ -309,7 +316,10 @@ export default function ChatOptions() {
                       }}
                       style={({ pressed }) => [styles.row, pressed && styles.selected]}
                     >
-                      <ModelIcon mark={identity.mark} size={largeText ? 26 : 18} />
+                      <ModelIcon
+                        mark={identity.mark}
+                        size={largeText ? LARGE_ICON_SIZE : MODEL_ICON_SIZE}
+                      />
                       <View style={styles.chatTitle}>
                         <Text style={styles.rowTitle} numberOfLines={largeText ? 0 : 1}>
                           {item.title ?? identity.label}

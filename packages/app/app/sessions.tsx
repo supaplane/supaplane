@@ -29,6 +29,8 @@ import { ACCESSIBILITY_FONT_SCALE, colors, spacing, typography } from "../src/th
 import { useReduceMotion } from "../src/use-reduce-motion.js";
 import { emptyWorkspaceNextStep } from "../src/workspace-list-copy.js";
 
+const INITIAL_DOCK_HEIGHT = 56;
+
 export default function SessionsScreen() {
   const router = useRouter();
   const navigation = useNavigationContainerRef();
@@ -48,7 +50,7 @@ export default function SessionsScreen() {
   const [destination, setDestination] = useState<DockDestination>("sessions");
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState("");
-  const [dockHeight, setDockHeight] = useState(56);
+  const [dockHeight, setDockHeight] = useState(INITIAL_DOCK_HEIGHT);
   const [iconsOnly, setIconsOnly] = useState<boolean | null>(null);
   const [savingDock, setSavingDock] = useState(false);
   const dockWritePending = useRef(false);

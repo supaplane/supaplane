@@ -37,12 +37,16 @@ const CONTROL_SIZE = 48;
 const LABELLED_TAB_ICON_SIZE = 21;
 const SEARCH_ICON_SIZE = 19;
 const PRIMARY_ICON_SIZE = 24;
+const LARGE_PRIMARY_ICON_SIZE = 30;
 const COMPOSE_SIZE = CONTROL_SIZE + spacing.sm;
 const DOCK_ITEM_COUNT = 3;
 const ICON_ONLY_ITEM_WIDTH = 52;
 const LABELLED_ITEM_WIDTH = 78;
 const LARGE_LABELLED_ITEM_WIDTH = 90;
 const MAX_DOCK_WIDTH = 470;
+const COMPACT_LABEL_WIDTH = 84;
+const COMPACT_LABEL_SCALE = 1.35;
+const ROOMY_LABEL_SCALE = 1.65;
 
 export function SessionDock({
   destination,
@@ -75,7 +79,7 @@ export function SessionDock({
   const itemWidth = Math.max(CONTROL_SIZE, Math.min(preferredItemWidth, availableItemWidth));
   const tabsWidth = itemWidth * DOCK_ITEM_COUNT + tabPadding;
   const searchOrigin = tabsWidth - spacing.xs - (itemWidth + CONTROL_SIZE) / 2;
-  const labelScaleLimit = itemWidth < 84 ? 1.35 : 1.65;
+  const labelScaleLimit = itemWidth < COMPACT_LABEL_WIDTH ? COMPACT_LABEL_SCALE : ROOMY_LABEL_SCALE;
   const searchInput = useRef<TextInput>(null);
 
   useEffect(() => {
@@ -195,7 +199,7 @@ export function SessionDock({
               accessible={false}
               allowFontScaling={false}
               name="plus"
-              size={largeText ? 30 : PRIMARY_ICON_SIZE}
+              size={largeText ? LARGE_PRIMARY_ICON_SIZE : PRIMARY_ICON_SIZE}
               color={canStartChat ? colors.accentSoft : colors.textMuted}
             />
           </GlassButton>

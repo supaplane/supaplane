@@ -40,15 +40,18 @@ export function freshnessChip(freshness: WorkspaceState["freshness"]): ChipSpec 
   return { tone: FRESHNESS_CHIP_TONE[freshness], label: freshness };
 }
 
+const MS_PER_SECOND = 1000;
+const SECONDS_PER_MINUTE = 60;
+
 export function formatDurationMs(durationMs: number): string {
   if (!Number.isFinite(durationMs) || durationMs < 0) return "0ms";
-  if (durationMs < 1000) return `${Math.round(durationMs)}ms`;
-  const seconds = durationMs / 1000;
-  if (seconds < 60) {
+  if (durationMs < MS_PER_SECOND) return `${Math.round(durationMs)}ms`;
+  const seconds = durationMs / MS_PER_SECOND;
+  if (seconds < SECONDS_PER_MINUTE) {
     return Number.isInteger(seconds) ? `${seconds}s` : `${seconds.toFixed(1)}s`;
   }
-  const minutes = Math.floor(seconds / 60);
-  const remainder = Math.round(seconds % 60);
+  const minutes = Math.floor(seconds / SECONDS_PER_MINUTE);
+  const remainder = Math.round(seconds % SECONDS_PER_MINUTE);
   return remainder === 0 ? `${minutes}m` : `${minutes}m ${remainder}s`;
 }
 

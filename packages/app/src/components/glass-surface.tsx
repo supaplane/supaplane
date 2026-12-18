@@ -11,11 +11,13 @@ import { GlassView, isGlassEffectAPIAvailable, isLiquidGlassAvailable } from "ex
 
 import { colors } from "../theme.js";
 
+const DEFAULT_CORNER_RADIUS = 28;
+
 export function GlassSurface({
   glass,
   children,
   style,
-  cornerRadius = 28,
+  cornerRadius = DEFAULT_CORNER_RADIUS,
 }: PropsWithChildren<{ glass: boolean; cornerRadius?: number; style?: StyleProp<ViewStyle> }>) {
   const shape = { borderRadius: cornerRadius, borderCurve: "continuous" } as const;
   return (

@@ -19,6 +19,8 @@ const rowStates = {
 const noSession = { label: "No active session", color: colors.textMuted };
 const blocked = { label: "Workspace blocked", color: colors.accentSoft };
 const MARK_SIZE = 40;
+const ICON_SIZE = 20;
+const LARGE_ICON_SIZE = 26;
 const timeFormat = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });
 const dateFormat = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" });
 
@@ -48,7 +50,7 @@ export function SessionListRow({
         updated,
       )
     : undefined;
-  const iconSize = largeText ? 26 : 20;
+  const iconSize = largeText ? LARGE_ICON_SIZE : ICON_SIZE;
   const mark = (
     <View
       accessibilityElementsHidden

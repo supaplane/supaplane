@@ -35,6 +35,12 @@ const TOUCH_TARGET = 44;
 const LINE_HEIGHT = 22;
 const PROMPT_PADDING = 10;
 const EXPAND_SWIPE_DISTANCE = 28;
+const COMPACT_LIMIT = 140;
+const EXPANDED_MAX_HEIGHT = 220;
+const HEIGHT_DIVISOR = 3;
+const EXPANDED_MIN_HEIGHT = 108;
+const FOCUSED_MIN_HEIGHT = 54;
+const COLLAPSED_MIN_HEIGHT = 44;
 
 export function ChatComposer({
   draft,
@@ -60,12 +66,20 @@ export function ChatComposer({
   const glass = useLiquidGlass();
   const scaledLine = Math.ceil(LINE_HEIGHT * fontScale);
   const lineHeight = Math.max(TOUCH_TARGET, scaledLine + PROMPT_PADDING * 2);
-  const compactLimit = largeText ? Math.max(140, scaledLine * 2 + PROMPT_PADDING * 2) : 140;
+  const compactLimit = largeText
+    ? Math.max(COMPACT_LIMIT, scaledLine * 2 + PROMPT_PADDING * 2)
+    : COMPACT_LIMIT;
   const maxHeight = Math.max(
     lineHeight,
-    Math.min(expanded ? 220 : compactLimit, Math.floor(height / 3)),
+    Math.min(expanded ? EXPANDED_MAX_HEIGHT : compactLimit, Math.floor(height / HEIGHT_DIVISOR)),
   );
-  const minHeight = Math.min(maxHeight, Math.max(lineHeight, expanded ? 108 : focused ? 54 : 44));
+  const minHeight = Math.min(
+    maxHeight,
+    Math.max(
+      lineHeight,
+      expanded ? EXPANDED_MIN_HEIGHT : focused ? FOCUSED_MIN_HEIGHT : COLLAPSED_MIN_HEIGHT,
+    ),
+  );
   const canSubmit = canSend && !!draft.trim();
   const canSteerDraft = connected && canSteer && !!draft.trim();
   const sendDisabled = !canSubmit && !canSteerDraft;

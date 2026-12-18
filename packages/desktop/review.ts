@@ -32,6 +32,9 @@ const types = new Map([
   [".css", "text/css"],
 ]);
 
+const HTTP_OK = 200;
+const HTTP_NOT_FOUND = 404;
+
 async function bundleReview(): Promise<Map<string, Buffer>> {
   const out = await mkdtemp(join(tmpdir(), "supaplane-review-"));
   try {
@@ -75,13 +78,13 @@ export async function startReview(): Promise<{
     );
     const prefix = current ? `/${current.token}/` : undefined;
     if (request.method !== "GET" || !current || !prefix || !request.url?.startsWith(prefix)) {
-      response.writeHead(404).end();
+      response.writeHead(HTTP_NOT_FOUND).end();
       return;
     }
     const name = request.url.slice(prefix.length);
-    if (name === "") response.writeHead(200, { "Content-Type": "text/html" }).end(html);
+    if (name === "") response.writeHead(HTTP_OK, { "Content-Type": "text/html" }).end(html);
     else if (name === "files.json") {
-      response.writeHead(200, { "Content-Type": "application/json" }).end(
+      response.writeHead(HTTP_OK, { "Content-Type": "application/json" }).end(
         JSON.stringify({
           files: current.files,
           selectedPath: current.selectedPath,
@@ -89,12 +92,12 @@ export async function startReview(): Promise<{
         }),
       );
     } else if (name === "review.css") {
-      response.writeHead(200, { "Content-Type": "text/css" }).end(`${foldTokens}\n${css}`);
+      response.writeHead(HTTP_OK, { "Content-Type": "text/css" }).end(`${foldTokens}\n${css}`);
     } else {
       const asset = assets.get(name);
       const type = types.get(extname(name));
-      if (asset && type) response.writeHead(200, { "Content-Type": type }).end(asset);
-      else response.writeHead(404).end();
+      if (asset && type) response.writeHead(HTTP_OK, { "Content-Type": type }).end(asset);
+      else response.writeHead(HTTP_NOT_FOUND).end();
     }
   });
   await new Promise<void>((ready, reject) => {

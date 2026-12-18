@@ -1379,6 +1379,35 @@ export function closeSocket(socket: { close: (code: number, reason: string) => v
     );
   });
 
+  it.each(["packages/web/src/components/entry.tsx", "packages/app/src/components/entry.tsx"])(
+    "allows a named constant in a renderer JSX expression and keeps the inline warning in %s",
+    (filename) => {
+      const named = lintFixture(
+        filename,
+        `const ICON_SIZE = 26;
+const COMPACT_ICON_SIZE = 20;
+export function Icon({ largeText }: { largeText: boolean }) {
+  return <span data-size={largeText ? ICON_SIZE : COMPACT_ICON_SIZE} />;
+}
+`,
+      );
+      const inline = lintFixture(
+        filename,
+        `export function Icon({ largeText }: { largeText: boolean }) {
+  return <span data-size={largeText ? 26 : 20} />;
+}
+`,
+      );
+
+      expect(named.status).toBe(0);
+      expect(named.diagnostics.map(({ code }) => code)).not.toContain("eslint(no-magic-numbers)");
+      expect(inline.status).toBe(0);
+      expect(inline.diagnostics).toContainEqual(
+        expect.objectContaining({ code: "eslint(no-magic-numbers)", severity: "warning" }),
+      );
+    },
+  );
+
   it.each(["packages/cast/src/geometry.ts", "packages/cast/src/rig.test.ts"])(
     "keeps correctness errors in %s",
     (filename) => {
