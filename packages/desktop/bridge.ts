@@ -15,6 +15,10 @@ import { startReview, type ReviewFile } from "./review.js";
 
 class SessionBridgeError extends Error {}
 
+const SESSION_ID_SUFFIX_LENGTH = 6;
+const DAEMON_TIMEOUT_MS = 5000;
+const SESSION_START_TIMEOUT_MS = 12000;
+
 const emit = (event: object): void => {
   process.stdout.write(`${JSON.stringify(event)}\n`);
 };
@@ -110,7 +114,9 @@ async function connect(
       type: "session",
       id: session.sessionId,
       workspace_id: session.workspaceId,
-      title: session.title ?? `${session.providerId} ${session.sessionId.slice(-6)}`,
+      title:
+        session.title ??
+        `${session.providerId} ${session.sessionId.slice(-SESSION_ID_SUFFIX_LENGTH)}`,
       provider: session.providerId,
       status: session.status,
       model: session.modelId,
@@ -123,7 +129,7 @@ async function connect(
   }
   function openWorkspace(path: string): void {
     openingPath = path;
-    timeout = setTimeout(() => failOperation("Workspace did not open"), 5000);
+    timeout = setTimeout(() => failOperation("Workspace did not open"), DAEMON_TIMEOUT_MS);
     client.sendCommand({ type: "workspace.open", cwd: path });
   }
 
@@ -214,7 +220,7 @@ async function connect(
     timeout = setTimeout(() => {
       reportError(new SessionBridgeError("Daemon connection timed out"));
       client.close();
-    }, 5000);
+    }, DAEMON_TIMEOUT_MS);
     const hello = await client.connect();
     clearTimeout(timeout);
     if (!fixtureToken && !hello.capabilities.providers.includes(provider)) {
@@ -223,7 +229,7 @@ async function connect(
     timeout = setTimeout(() => {
       reportError(new SessionBridgeError("Daemon did not return workspace and session lists"));
       client.close();
-    }, 5000);
+    }, DAEMON_TIMEOUT_MS);
     const [existingWorkspaces, existingSessions] = await Promise.all([
       client.rpc<undefined, { workspaces: unknown }>("workspace.list"),
       client.rpc<undefined, { sessions: unknown }>("session.list"),
@@ -264,7 +270,10 @@ async function connect(
         !startingWorkspace
       ) {
         startingWorkspace = request.workspace_id;
-        timeout = setTimeout(() => failOperation("Session did not start"), 12000);
+        timeout = setTimeout(
+          () => failOperation("Session did not start"),
+          SESSION_START_TIMEOUT_MS,
+        );
         client.sendCommand({
           type: "session.start",
           workspaceId: startingWorkspace,

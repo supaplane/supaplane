@@ -8,6 +8,9 @@ import type { AgentClient } from "../server/src/server/agent/agent-sdk-types.js"
 
 class FixtureError extends Error {}
 
+const FIRST_CHUNK_DELAY_MS = 110;
+const SECOND_CHUNK_DELAY_MS = 450;
+
 interface FixtureHandle {
   cwd: string;
   provider: string;
@@ -76,7 +79,7 @@ export async function startFixture(): Promise<FixtureHandle> {
               ];
               emit({ type: "status", status: "running", ts: Date.now() });
               for (const [index, text] of chunks.entries()) {
-                await delay(index === 0 ? 110 : 450);
+                await delay(index === 0 ? FIRST_CHUNK_DELAY_MS : SECOND_CHUNK_DELAY_MS);
                 emit({ type: "message.delta", partId, text, ts: Date.now() });
               }
               emit({ type: "message.final", partId, text: chunks.join(""), ts: Date.now() });

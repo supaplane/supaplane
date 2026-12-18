@@ -41,6 +41,9 @@ const WorkspaceListSchema = z.object({ workspaces: z.array(WorkspaceStateSchema)
 const SessionListSchema = z.object({ sessions: z.array(SessionStateSchema) });
 const DraftsSchema = z.record(z.string());
 
+const DAEMON_RESPONSE_TIMEOUT_MS = 10_000;
+const OPERATION_CONFIRM_TIMEOUT_MS = 15_000;
+
 function readDrafts(endpoint: string): Record<string, string> {
   try {
     return DraftsSchema.parse(
@@ -66,7 +69,7 @@ async function withTimeout<T>(promise: Promise<T>): Promise<T> {
             reject(
               new WorkbenchError("The daemon did not respond. Reconnect to refresh its state."),
             ),
-          10_000,
+          DAEMON_RESPONSE_TIMEOUT_MS,
         );
       }),
     ]);
@@ -308,7 +311,7 @@ export function useWorkbench(): WorkbenchController {
         message:
           "The action has not been confirmed. Refresh the connection and check existing work before trying again.",
       });
-    }, 15_000);
+    }, OPERATION_CONFIRM_TIMEOUT_MS);
   }
 
   function connectedClient(): SupaplaneClient {

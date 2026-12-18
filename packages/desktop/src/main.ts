@@ -7,6 +7,7 @@ import log from "electron-log/main";
 
 const __dirname = fileURLToPath(new URL(".", import.meta.url));
 const isDev = !app.isPackaged;
+const MAX_TITLE_LENGTH = 250;
 
 let daemonHandle: DaemonHandle | null = null;
 let stoppingDaemon = false;
@@ -103,7 +104,7 @@ function registerRendererHandlers(rendererUrl: string): void {
 
   ipcMain.handle("supaplane:window.setTitle", (event, title: unknown) => {
     const window = windowFor(event);
-    if (typeof title === "string") window.setTitle(title.slice(0, 250));
+    if (typeof title === "string") window.setTitle(title.slice(0, MAX_TITLE_LENGTH));
   });
 }
 

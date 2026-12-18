@@ -7,6 +7,8 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { useConnectionStore } from "../src/state/connection-store.js";
 import { ACCESSIBILITY_FONT_SCALE } from "../src/theme.js";
 
+const MEDIUM_SHEET_DETENT = 0.55;
+
 export default function RootLayout(): React.JSX.Element {
   const hydrate = useConnectionStore((s) => s.hydrate);
   const { fontScale } = useWindowDimensions();
@@ -36,7 +38,7 @@ export default function RootLayout(): React.JSX.Element {
           options={{
             headerShown: false,
             presentation: "formSheet",
-            sheetAllowedDetents: largeText ? [1] : [0.55, 1],
+            sheetAllowedDetents: largeText ? [1] : [MEDIUM_SHEET_DETENT, 1],
             sheetGrabberVisible: true,
             sheetCornerRadius: 28,
           }}
@@ -46,7 +48,7 @@ export default function RootLayout(): React.JSX.Element {
           options={{
             headerShown: false,
             presentation: "formSheet",
-            sheetAllowedDetents: [0.55, 1],
+            sheetAllowedDetents: [MEDIUM_SHEET_DETENT, 1],
             sheetGrabberVisible: true,
             sheetCornerRadius: 28,
           }}

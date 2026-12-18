@@ -19,7 +19,15 @@ const marks: Record<ModelMark, ImageSourcePropType> = {
   opencode,
 };
 
-export function ModelIcon({ mark, size = 18 }: { mark: ModelMark | undefined; size?: number }) {
+const DEFAULT_SIZE = 18;
+
+export function ModelIcon({
+  mark,
+  size = DEFAULT_SIZE,
+}: {
+  mark: ModelMark | undefined;
+  size?: number;
+}) {
   return mark ? (
     <Image
       accessible={false}

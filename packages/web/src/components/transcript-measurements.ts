@@ -12,6 +12,9 @@ interface MeasurementScope {
   options: Measurements;
 }
 
+const TOOL_ROW_ESTIMATE = 50;
+const MESSAGE_ROW_ESTIMATE = 120;
+
 export function createTranscriptMeasurements() {
   let previous: MeasurementScope | undefined;
 
@@ -41,7 +44,8 @@ export function createTranscriptMeasurements() {
       keys,
       options: {
         getItemKey: (index) => keys[index] ?? `${sessionId}:${index}`,
-        estimateSize: (index) => (scope.entries[index]?.kind === "tool" ? 50 : 120),
+        estimateSize: (index) =>
+          scope.entries[index]?.kind === "tool" ? TOOL_ROW_ESTIMATE : MESSAGE_ROW_ESTIMATE,
       },
     };
     previous = scope;
