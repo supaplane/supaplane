@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+const DEFAULT_LISTEN_PORT = 17687;
+
 /**
  * Daemon runtime configuration. Resolved from environment + CLI flags at
  * boot, then exposed to other subsystems as an immutable object.
@@ -12,7 +14,7 @@ export const DaemonConfigSchema = z.object({
   /** Bind host for the WebSocket + HTTP listener. Default `127.0.0.1` (no LAN). */
   listenHost: z.string().default("127.0.0.1"),
   /** Bind port. Default 17687 (avoids Paseo on 6767 and other well-known dev ports). */
-  listenPort: z.number().int().positive().default(17687),
+  listenPort: z.number().int().positive().default(DEFAULT_LISTEN_PORT),
   /** Log level. */
   logLevel: z.enum(["trace", "debug", "info", "warn", "error", "fatal"]).default("info"),
   /** Path to the daemon log file (rotated by `rotating-file-stream` if set). */

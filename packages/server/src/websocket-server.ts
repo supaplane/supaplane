@@ -16,6 +16,8 @@ import {
 
 import { handleHello, type DaemonIdentity } from "./handshake.js";
 
+const WS_CLOSE_POLICY_VIOLATION = 1008;
+
 interface SessionRecord {
   clientId: string;
   clientType: ClientType;
@@ -141,7 +143,7 @@ export class SupaplaneWebsocketServer {
           if (!result.ok || !result.reply) {
             const message = result.error ?? "Handshake failed";
             this.sendTo(socket, { type: "error", code: "unauthorized", message });
-            socket.close(1008, message);
+            socket.close(WS_CLOSE_POLICY_VIOLATION, message);
             return;
           }
           const ack = result.reply as unknown as HelloAckMessage;
@@ -161,10 +163,10 @@ export class SupaplaneWebsocketServer {
           this.#wireSession(socket, session);
           return;
         }
-        socket.close(1008, "hello required first");
+        socket.close(WS_CLOSE_POLICY_VIOLATION, "hello required first");
       } catch (err) {
         log.warn({ err }, "handshake parse failure");
-        socket.close(1008, "Invalid hello frame");
+        socket.close(WS_CLOSE_POLICY_VIOLATION, "Invalid hello frame");
       }
     });
     socket.on("close", () => {

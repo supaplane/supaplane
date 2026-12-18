@@ -3,6 +3,9 @@ import type { WorkspaceState } from "@echohello/protocol";
 
 import { connectCli, DEFAULT_HTTP_ENDPOINT } from "../connect.js";
 
+const DAEMON_TIMEOUT_MS = 30_000;
+const WORKSPACE_TIMEOUT_MS = 10_000;
+
 interface WorktreeInfo {
   path: string;
   branch: string | null;
@@ -23,7 +26,7 @@ export const worktreeCommand = new Command("worktree")
           const created = new Promise<WorkspaceState>((resolvePromise, rejectPromise) => {
             const timer = setTimeout(
               () => rejectPromise(new Error("timed out waiting for the daemon")),
-              30_000,
+              DAEMON_TIMEOUT_MS,
             );
             client.onWorkspaceState((workspace) => {
               if (!workspace.cwd.endsWith(`-${sanitize(name)}`)) return;
@@ -81,7 +84,7 @@ function waitForWorkspace(client: {
   return new Promise((resolvePromise, rejectPromise) => {
     const timer = setTimeout(
       () => rejectPromise(new Error("timed out waiting for workspace_state")),
-      10_000,
+      WORKSPACE_TIMEOUT_MS,
     );
     client.onWorkspaceState((workspace) => {
       clearTimeout(timer);

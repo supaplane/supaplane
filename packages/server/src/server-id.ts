@@ -4,6 +4,8 @@ import { randomBytes } from "node:crypto";
 
 const SERVER_ID_FILENAME = "server-id";
 const SERVER_ID_PREFIX = "srv_";
+const SERVER_ID_MIN_SUFFIX_LENGTH = 8;
+const SERVER_ID_BYTES = 12;
 
 /**
  * The stable identifier for this daemon's home directory. Also used as the
@@ -16,11 +18,14 @@ export function getOrCreateServerId(supaplaneHome: string): string {
   const filePath = join(supaplaneHome, SERVER_ID_FILENAME);
   if (existsSync(filePath)) {
     const value = readFileSync(filePath, "utf8").trim();
-    if (value.startsWith(SERVER_ID_PREFIX) && value.length > SERVER_ID_PREFIX.length + 8) {
+    if (
+      value.startsWith(SERVER_ID_PREFIX) &&
+      value.length > SERVER_ID_PREFIX.length + SERVER_ID_MIN_SUFFIX_LENGTH
+    ) {
       return value;
     }
   }
-  const id = `${SERVER_ID_PREFIX}${randomBytes(12).toString("base64url")}`;
+  const id = `${SERVER_ID_PREFIX}${randomBytes(SERVER_ID_BYTES).toString("base64url")}`;
   writeFileSync(filePath, id, { encoding: "utf8", mode: 0o600 });
   return id;
 }
