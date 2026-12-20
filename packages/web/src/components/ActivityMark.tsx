@@ -34,8 +34,8 @@ const SMILE_CONTROL_DROP = 3.6;
 export function ActivityMark({ state, size = DEFAULT_SIZE, label }: Props) {
   const title = label ?? (state === "working" ? "Working" : "Idle");
   if (state === "working") {
-    const c = size / 2;
-    const r = size * WORKING_DISC_RATIO;
+    const centre = size / 2;
+    const discR = size * WORKING_DISC_RATIO;
     const orbitR = size * ORBIT_RATIO;
     return (
       <svg
@@ -46,10 +46,10 @@ export function ActivityMark({ state, size = DEFAULT_SIZE, label }: Props) {
         aria-label={title}
         className="shrink-0"
       >
-        <circle cx={c} cy={c} r={r} fill={ACTIVITY_MARK_TOKENS.cream} />
+        <circle cx={centre} cy={centre} r={discR} fill={ACTIVITY_MARK_TOKENS.cream} />
         <circle
-          cx={c}
-          cy={c}
+          cx={centre}
+          cy={centre}
           r={orbitR}
           fill="none"
           stroke={ACTIVITY_MARK_TOKENS.ring}
@@ -58,8 +58,8 @@ export function ActivityMark({ state, size = DEFAULT_SIZE, label }: Props) {
         />
         <g className="fold-orbit-rotor">
           <circle
-            cx={c + orbitR}
-            cy={c}
+            cx={centre + orbitR}
+            cy={centre}
             r={Math.max(MIN_MOON_RADIUS, size * MOON_RATIO)}
             fill={ACTIVITY_MARK_TOKENS.moon}
           />
@@ -67,13 +67,13 @@ export function ActivityMark({ state, size = DEFAULT_SIZE, label }: Props) {
       </svg>
     );
   }
-  const w = size * EGG_WIDTH_RATIO;
-  const h = size * EGG_HEIGHT_RATIO;
-  const x = (size - w) / 2;
-  const y = size - h;
+  const eggWidth = size * EGG_WIDTH_RATIO;
+  const eggHeight = size * EGG_HEIGHT_RATIO;
+  const eggX = (size - eggWidth) / 2;
+  const eggY = size - eggHeight;
   const eyeR = Math.max(1, size * EYE_RADIUS_RATIO);
-  const eyeY = y + h * EYE_HEIGHT_RATIO;
-  const eyeGap = w * EYE_GAP_RATIO;
+  const eyeY = eggY + eggHeight * EYE_HEIGHT_RATIO;
+  const eyeGap = eggWidth * EYE_GAP_RATIO;
   const cx = size / 2;
   return (
     <svg
@@ -84,7 +84,14 @@ export function ActivityMark({ state, size = DEFAULT_SIZE, label }: Props) {
       aria-label={title}
       className="shrink-0"
     >
-      <rect x={x} y={y} width={w} height={h} rx={w / 2} fill={ACTIVITY_MARK_TOKENS.cream} />
+      <rect
+        x={eggX}
+        y={eggY}
+        width={eggWidth}
+        height={eggHeight}
+        rx={eggWidth / 2}
+        fill={ACTIVITY_MARK_TOKENS.cream}
+      />
       <circle
         className="fold-idle-blink"
         cx={cx - eyeGap}

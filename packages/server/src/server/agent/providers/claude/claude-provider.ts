@@ -167,16 +167,16 @@ export class ClaudeAgentClient implements AgentClient {
       rejectInit = rejectPromise;
     });
 
-    let q: Query;
+    let queryHandle: Query;
     try {
-      q = query({ prompt: queue.iterate(), options });
+      queryHandle = query({ prompt: queue.iterate(), options });
     } catch (err) {
       throw new ProviderError({ message: "failed to start claude session", cause: err });
     }
 
     const consume = async (): Promise<void> => {
       try {
-        for await (const message of q) {
+        for await (const message of queryHandle) {
           if (message.type === "system" && message.subtype === "init") {
             upstreamSessionId = message.session_id;
             upstreamModel = message.model;
@@ -208,7 +208,7 @@ export class ClaudeAgentClient implements AgentClient {
       await initSeen;
     } catch (err) {
       queue.close();
-      q.close();
+      queryHandle.close();
       throw err instanceof Error ? new ProviderError({ message: err.message, cause: err }) : err;
     } finally {
       clearTimeout(timeout);
@@ -218,7 +218,7 @@ export class ClaudeAgentClient implements AgentClient {
       throw new ProviderError({ message: "claude init did not yield a session id" });
     }
     const sessionId = upstreamSessionId;
-    const session = new ClaudeAgentSession(q, queue, abortController, () => sessionId);
+    const session = new ClaudeAgentSession(queryHandle, queue, abortController, () => sessionId);
 
     return {
       session,

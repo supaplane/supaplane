@@ -102,9 +102,9 @@ export class OpenCodeAgentClient implements AgentClient {
       const client = await this.#ensureClient();
       const response = await client.provider.list();
       const providers = response.data?.all ?? [];
-      return providers.flatMap((p) =>
-        Object.entries(p.models).map(([modelId, model]) => ({
-          id: `${p.id}/${modelId}`,
+      return providers.flatMap((provider) =>
+        Object.entries(provider.models).map(([modelId, model]) => ({
+          id: `${provider.id}/${modelId}`,
           label: model.name ?? modelId,
           reasoning: model.reasoning,
           vision: model.modalities?.input.includes("image") === true,
