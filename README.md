@@ -53,14 +53,14 @@ Greenfield scaffold. Expect rough edges.
 mise install          # node + bun via mise
 bun install           # workspace deps
 bun run build         # protocol → client → server → cli
-mise run dev:daemon   # supervised daemon
+mise run dev-daemon   # supervised daemon
 ```
 
 In other terminals:
 
 ```bash
-mise run dev:web      # web / PWA renderer
-mise run dev:desktop  # Electron shell (daemon already running)
+mise run dev-web      # web / PWA renderer
+mise run dev-desktop  # Electron shell (daemon already running)
 ```
 
 More detail in [docs/development.md](docs/development.md).
