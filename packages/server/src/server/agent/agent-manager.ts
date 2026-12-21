@@ -4,6 +4,7 @@ import type { Logger } from "pino";
 import {
   AgentError,
   type AgentEvent,
+  type MessageFinal,
   type ProviderMode,
   type ProviderModel,
   type SessionState,
@@ -25,6 +26,10 @@ export interface AgentManagerOptions {
 }
 
 interface ManagedSession {
+  cwd: string;
+  current: MessageFinal[];
+  saved: MessageFinal[];
+  writes: Promise<void>;
   state: SessionState;
   session: AgentSession;
   handle: PersistenceHandle;
@@ -138,7 +143,15 @@ export class AgentManager {
       updatedAt: now,
       forkCount: 0,
     };
-    this.#sessions.set(sessionId, { state, session, handle });
+    this.#sessions.set(sessionId, {
+      state,
+      session,
+      handle,
+      cwd: args.cwd,
+      current: [],
+      saved: [],
+      writes: Promise.resolve(),
+    });
     await this.#persistHandle(args.cwd, handle);
     const managed = this.#requireSession(sessionId);
     this.#emitSessionState(managed);
@@ -187,10 +200,22 @@ export class AgentManager {
       updatedAt: now,
       forkCount: 0,
     };
-    this.#sessions.set(sessionId, { state, session, handle });
+    const saved = await this.#handleStore
+      .loadReply(args.cwd, args.handle, sessionId)
+      .catch(() => []);
+    this.#sessions.set(sessionId, {
+      state,
+      session,
+      handle,
+      cwd: args.cwd,
+      current: [],
+      saved,
+      writes: Promise.resolve(),
+    });
     await this.#persistHandle(args.cwd, handle);
     const managed = this.#requireSession(sessionId);
     this.#emitSessionState(managed);
+    for (const event of saved) this.onAgentEvent?.(event);
     return this.#publicState(managed);
   }
 
@@ -242,6 +267,7 @@ export class AgentManager {
     const managed = this.#sessions.get(sessionId);
     if (!managed) return;
     this.#sessions.delete(sessionId);
+    await managed.writes;
     await managed.session.dispose().catch((err: unknown) => {
       this.#logger.warn({ err, sessionId }, "session dispose failed");
     });
@@ -262,9 +288,30 @@ export class AgentManager {
     return workspaceId === undefined ? all : all.filter((s) => s.workspaceId === workspaceId);
   }
 
+  visualReply(sessionId: string) {
+    const managed = this.#requireSession(sessionId);
+    return managed.current.some((e) => e.render) ? managed.current : managed.saved;
+  }
+  async #saveReply(managed: ManagedSession, reply: MessageFinal[]) {
+    try {
+      await managed.writes;
+      await this.#handleStore.saveReply(managed.cwd, managed.handle, reply);
+    } catch (err) {
+      this.#logger.warn({ err }, "Could not save visual reply");
+    }
+  }
   #makeSink(sessionId: string): AgentEventSink {
     return (event: SessionScopedEvent) => {
       const stamped = { ...event, sessionId } as AgentEvent;
+      const managed = this.#sessions.get(sessionId);
+      if (managed && stamped.type === "message.final") {
+        const parts = managed.current;
+        const index = parts.findIndex((e) => e.partId === stamped.partId);
+        if (index < 0) parts.push(stamped);
+        else parts[index] = stamped;
+        while (parts.length > 128 || Buffer.byteLength(JSON.stringify(parts)) > 262144)
+          parts.shift();
+      }
       if (stamped.type === "status") {
         this.#setStatus(sessionId, stamped.status);
       } else if (stamped.type === "error") {
@@ -276,7 +323,15 @@ export class AgentManager {
 
   #setStatus(sessionId: string, status: SessionState["status"]): void {
     const managed = this.#sessions.get(sessionId);
-    if (!managed || managed.state.status === status) return;
+    if (!managed) return;
+    if (status === "idle" || status === "error") {
+      if (managed.current.some((e) => e.render)) {
+        managed.saved = managed.current;
+        managed.writes = this.#saveReply(managed, managed.saved);
+      }
+      managed.current = [];
+    }
+    if (managed.state.status === status) return;
     managed.state = { ...managed.state, status, updatedAt: Date.now() };
     this.#emitSessionState(managed);
   }

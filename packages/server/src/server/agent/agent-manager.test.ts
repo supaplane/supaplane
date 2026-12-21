@@ -59,10 +59,12 @@ class HoldingSession implements AgentSession {
 class HoldingClient implements AgentClient {
   readonly providerId = "fake";
   last: HoldingSession | undefined;
+  emit?: AgentEventSink;
 
   createSession(_args: CreateSessionArgs, _emit: AgentEventSink): Promise<AgentSessionHandle> {
     const session = new HoldingSession();
     this.last = session;
+    this.emit = _emit;
     return Promise.resolve({
       session,
       handle: { provider: this.providerId, sessionId: "upstream" },
@@ -121,4 +123,26 @@ describe("AgentManager permission resolution", () => {
       /Unknown permission request/,
     );
   });
+});
+
+it("restores a visual reply under the resumed session ID", async () => {
+  const cwd = await mkdtemp(join(tmpdir(), "visual-"));
+  const manager = new AgentManager({ handleStore: new HandleStore(cwd), logger: silentLogger });
+  const provider = new HoldingClient();
+  manager.registerProvider(provider);
+  const first = await manager.startSession({ workspaceId: "ws", cwd, providerId: "fake" });
+  const render = { title: "Cost", html: "<b>42</b>", fallback: "42" };
+  provider.emit?.({ type: "message.final", partId: "a", ts: 1, text: "Before" });
+  provider.emit?.({ type: "message.final", partId: "b", ts: 2, text: "42", render });
+  provider.emit?.({ type: "message.final", partId: "c", ts: 3, text: "After" });
+  provider.emit?.({ type: "status", status: "idle", ts: 4 });
+  await manager.disposeSession(first.sessionId);
+  const resumed = await manager.resumeSession({
+    workspaceId: "ws",
+    cwd,
+    handle: { provider: "fake", sessionId: "upstream" },
+  });
+  const parts = manager.visualReply(resumed.sessionId);
+  expect(parts.map((p) => p.text)).toEqual(["Before", "42", "After"]);
+  expect(parts[1]).toMatchObject({ sessionId: resumed.sessionId, render });
 });

@@ -222,3 +222,25 @@ describe("workbench user flows", () => {
     expect(state.drafts.ses_1).toBe(" first draft ");
   });
 });
+
+it("merges two restored visuals with live Markdown once", () => {
+  const replies = ["Before", "Chart", "Between", "Calculator", "After"].map((text, ts) => ({
+    type: "message.final" as const,
+    sessionId: "s",
+    partId: String(ts),
+    text,
+    ts,
+    ...(ts % 2 ? { render: { title: text, html: "<button>+</button>", fallback: text } } : {}),
+  }));
+  let state = initialWorkbench();
+  for (const event of replies.slice(3)) state = reduceWorkbench(state, { type: "event", event });
+  for (let attempt = 0; attempt < 2; attempt++)
+    state = reduceWorkbench(state, { type: "restore", replies });
+  expect(state.transcripts.s?.map((e) => e.render?.title ?? e.text)).toEqual([
+    "Before",
+    "Chart",
+    "Between",
+    "Calculator",
+    "After",
+  ]);
+});

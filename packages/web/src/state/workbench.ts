@@ -1,5 +1,7 @@
 import type {
   AgentEvent,
+  HtmlRender,
+  MessageFinal,
   HelloAckMessage,
   SessionState,
   WorkspaceState,
@@ -11,6 +13,7 @@ export interface TranscriptEntry {
   text: string;
   ts: number;
   partId?: string;
+  render?: HtmlRender;
   streaming?: boolean;
   toolCallId?: string;
   detail?: unknown;
@@ -50,6 +53,7 @@ export type WorkbenchAction =
   | { type: "send"; sessionId: string; entryId: string; ts: number }
   | { type: "send-failed"; sessionId: string; message: string }
   | { type: "dismiss-uncertain"; sessionId: string }
+  | { type: "restore"; replies: MessageFinal[] }
   | { type: "event"; event: AgentEvent }
   | { type: "sync-failed"; message: string }
   | { type: "error"; message: string | null };
@@ -172,13 +176,23 @@ function appendEvent(state: WorkbenchState, event: AgentEvent): WorkbenchState {
       const index = entries.findIndex(
         (entry) => entry.partId === event.partId && entry.kind === kind,
       );
+      const visual = event.type === "message.final" && event.render ? { render: event.render } : {};
       if (index < 0) {
-        entries.push({ id, kind, partId: event.partId, text: event.text, ts: event.ts, streaming });
+        entries.push({
+          id,
+          kind,
+          ...visual,
+          partId: event.partId,
+          text: event.text,
+          ts: event.ts,
+          streaming,
+        });
       } else {
         const prior = entries[index];
         if (!prior) break;
         entries[index] = {
           ...prior,
+          ...visual,
           text: streaming ? prior.text + event.text : event.text,
           streaming,
         };
@@ -436,6 +450,24 @@ export function reduceWorkbench(state: WorkbenchState, action: WorkbenchAction):
       const pending = { ...state.pending };
       if (pending[action.sessionId]?.phase === "uncertain") delete pending[action.sessionId];
       return { ...state, pending };
+    }
+    case "restore": {
+      const transcripts = { ...state.transcripts };
+      for (const event of action.replies) {
+        const entries = [...(transcripts[event.sessionId] ?? [])];
+        if (entries.some((e) => e.partId === event.partId)) continue;
+        const index = entries.findIndex((e) => e.ts > event.ts);
+        entries.splice(index < 0 ? entries.length : index, 0, {
+          id: "saved:" + event.partId,
+          partId: event.partId,
+          kind: "message",
+          text: event.text,
+          ts: event.ts,
+          ...(event.render ? { render: event.render } : {}),
+        });
+        transcripts[event.sessionId] = entries;
+      }
+      return { ...state, transcripts };
     }
     case "event":
       return appendEvent(state, action.event);

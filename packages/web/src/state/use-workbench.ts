@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { SupaplaneClient } from "@echohello/client";
 import {
+  MessageFinalSchema,
   SessionStateSchema,
   SupaplaneError,
   WorkspaceStateSchema,
@@ -38,7 +39,10 @@ interface WorkbenchController {
 }
 
 const WorkspaceListSchema = z.object({ workspaces: z.array(WorkspaceStateSchema) });
-const SessionListSchema = z.object({ sessions: z.array(SessionStateSchema) });
+const SessionListSchema = z.object({
+  replies: MessageFinalSchema.array().optional(),
+  sessions: z.array(SessionStateSchema),
+});
 const DraftsSchema = z.record(z.string());
 
 const DAEMON_RESPONSE_TIMEOUT_MS = 10_000;
@@ -149,11 +153,14 @@ export function useWorkbench(): WorkbenchController {
           live = { workspaces: [], sessions: [] };
           try {
             const [workspaceResult, sessionResult] = await withTimeout(
-              Promise.all([current.rpc("workspace.list"), current.rpc("session.list")]),
+              Promise.all([
+                current.rpc("workspace.list"),
+                current.rpc("session.list", { includeVisuals: true }),
+              ]),
             );
             if (disposed || snapshotGeneration !== generation) return;
             const workspaces = WorkspaceListSchema.parse(workspaceResult).workspaces;
-            const sessions = SessionListSchema.parse(sessionResult).sessions;
+            const { sessions, replies } = SessionListSchema.parse(sessionResult);
             const buffered = live;
             const workspaceMap = new Map(
               workspaces.map((workspace) => [workspace.workspaceId, workspace]),
@@ -170,6 +177,7 @@ export function useWorkbench(): WorkbenchController {
               workspaces: [...workspaceMap.values()],
               sessions: [...sessionMap.values()],
             });
+            if (replies) dispatch({ type: "restore", replies });
             live = null;
           } catch (error) {
             if (!disposed && snapshotGeneration === generation) {
