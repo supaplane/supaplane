@@ -57,6 +57,8 @@ async function bundleReview(): Promise<Map<string, Buffer>> {
   }
 }
 
+class ReviewError extends Error {}
+
 export async function startReview(): Promise<{
   open: (files: ReviewFile[], selectedPath: string, light: boolean) => string;
   clear: () => void;
@@ -123,5 +125,3 @@ export async function startReview(): Promise<{
     },
   };
 }
-
-class ReviewError extends Error {}

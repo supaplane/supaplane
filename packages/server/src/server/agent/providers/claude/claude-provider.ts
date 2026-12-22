@@ -56,6 +56,100 @@ export interface ClaudeAgentClientOptions {
   command?: string[];
 }
 
+class ClaudeAgentSession implements AgentSession {
+  readonly #query: Query;
+  readonly #queue: MessageQueue;
+  readonly #abortController: AbortController;
+  readonly #sessionId: () => string;
+
+  constructor(
+    query_: Query,
+    queue: MessageQueue,
+    abortController: AbortController,
+    sessionId: () => string,
+  ) {
+    this.#query = query_;
+    this.#queue = queue;
+    this.#abortController = abortController;
+    this.#sessionId = sessionId;
+  }
+
+  send(prompt: string, attachments?: unknown[]): Promise<void> {
+    void attachments;
+    this.#enqueue(prompt);
+    return Promise.resolve();
+  }
+
+  steer(prompt: string): Promise<void> {
+    this.#enqueue(prompt, "now");
+    return Promise.resolve();
+  }
+
+  #enqueue(prompt: string, priority?: SDKUserMessage["priority"]): void {
+    const message: SDKUserMessage = {
+      type: "user",
+      session_id: this.#sessionId(),
+      parent_tool_use_id: null,
+      message: { role: "user", content: prompt },
+      ...(priority ? { priority, origin: { kind: "human" } } : {}),
+    };
+    this.#queue.push(message);
+  }
+
+  async abort(): Promise<void> {
+    try {
+      await this.#query.interrupt();
+    } catch {
+      this.#abortController.abort();
+    }
+  }
+
+  dispose(): Promise<void> {
+    this.#queue.close();
+    this.#query.close();
+    this.#abortController.abort();
+    return Promise.resolve();
+  }
+}
+
+class MessageQueue {
+  readonly #pending: SDKUserMessage[] = [];
+  #waiter: (() => void) | null = null;
+  #closed = false;
+
+  push(message: SDKUserMessage): void {
+    if (this.#closed) return;
+    this.#pending.push(message);
+    this.#wake();
+  }
+
+  close(): void {
+    this.#closed = true;
+    this.#wake();
+  }
+
+  async *iterate(): AsyncIterable<SDKUserMessage> {
+    for (;;) {
+      const next = this.#pending.shift();
+      if (next !== undefined) {
+        yield next;
+        continue;
+      }
+      if (this.#closed) return;
+      await new Promise<void>((resolvePromise) => {
+        this.#waiter = resolvePromise;
+      });
+      this.#waiter = null;
+    }
+  }
+
+  #wake(): void {
+    const waiter = this.#waiter;
+    this.#waiter = null;
+    waiter?.();
+  }
+}
+
 /**
  * Claude Code provider (`@anthropic-ai/claude-agent-sdk`). Spawns one
  * streaming-input `query()` per session; user prompts are pushed through an
@@ -235,101 +329,7 @@ export class ClaudeAgentClient implements AgentClient {
   }
 }
 
-class ClaudeAgentSession implements AgentSession {
-  readonly #query: Query;
-  readonly #queue: MessageQueue;
-  readonly #abortController: AbortController;
-  readonly #sessionId: () => string;
-
-  constructor(
-    query_: Query,
-    queue: MessageQueue,
-    abortController: AbortController,
-    sessionId: () => string,
-  ) {
-    this.#query = query_;
-    this.#queue = queue;
-    this.#abortController = abortController;
-    this.#sessionId = sessionId;
-  }
-
-  send(prompt: string, attachments?: unknown[]): Promise<void> {
-    void attachments;
-    this.#enqueue(prompt);
-    return Promise.resolve();
-  }
-
-  steer(prompt: string): Promise<void> {
-    this.#enqueue(prompt, "now");
-    return Promise.resolve();
-  }
-
-  #enqueue(prompt: string, priority?: SDKUserMessage["priority"]): void {
-    const message: SDKUserMessage = {
-      type: "user",
-      session_id: this.#sessionId(),
-      parent_tool_use_id: null,
-      message: { role: "user", content: prompt },
-      ...(priority ? { priority, origin: { kind: "human" } } : {}),
-    };
-    this.#queue.push(message);
-  }
-
-  async abort(): Promise<void> {
-    try {
-      await this.#query.interrupt();
-    } catch {
-      this.#abortController.abort();
-    }
-  }
-
-  dispose(): Promise<void> {
-    this.#queue.close();
-    this.#query.close();
-    this.#abortController.abort();
-    return Promise.resolve();
-  }
-}
-
 function resolvePermissionMode(modeId: string | undefined): PermissionMode {
   if (modeId === undefined) return "default";
   return MODE_TO_PERMISSION[modeId] ?? "default";
-}
-
-class MessageQueue {
-  readonly #pending: SDKUserMessage[] = [];
-  #waiter: (() => void) | null = null;
-  #closed = false;
-
-  push(message: SDKUserMessage): void {
-    if (this.#closed) return;
-    this.#pending.push(message);
-    this.#wake();
-  }
-
-  close(): void {
-    this.#closed = true;
-    this.#wake();
-  }
-
-  async *iterate(): AsyncIterable<SDKUserMessage> {
-    for (;;) {
-      const next = this.#pending.shift();
-      if (next !== undefined) {
-        yield next;
-        continue;
-      }
-      if (this.#closed) return;
-      await new Promise<void>((resolvePromise) => {
-        this.#waiter = resolvePromise;
-      });
-      this.#waiter = null;
-    }
-  }
-
-  #wake(): void {
-    const waiter = this.#waiter;
-    this.#waiter = null;
-    waiter?.();
-  }
 }

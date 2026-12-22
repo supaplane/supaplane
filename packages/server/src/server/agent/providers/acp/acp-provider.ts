@@ -44,6 +44,76 @@ export interface AcpAgentClientOptions {
   approval?: PermissionApproval;
 }
 
+export class AcpAgentSession implements AgentSession {
+  readonly #connection: ClientConnection;
+  readonly #active: ActiveSession;
+  readonly #child: ChildProcess;
+  readonly #emit: AgentEventSink;
+  readonly #gate: PermissionGate;
+
+  constructor(deps: {
+    connection: ClientConnection;
+    active: ActiveSession;
+    child: ChildProcess;
+    emit: AgentEventSink;
+    gate: PermissionGate;
+  }) {
+    this.#connection = deps.connection;
+    this.#active = deps.active;
+    this.#child = deps.child;
+    this.#emit = deps.emit;
+    this.#gate = deps.gate;
+  }
+
+  async send(prompt: string, attachments?: unknown[]): Promise<void> {
+    void attachments;
+    this.#emit({ type: "status", status: "running", ts: Date.now() });
+    await this.#active.prompt(prompt).catch((err: unknown) => {
+      this.#emit({
+        type: "error",
+        code: "provider_error",
+        message: err instanceof Error ? err.message : String(err),
+        ts: Date.now(),
+      });
+    });
+  }
+
+  async abort(): Promise<void> {
+    this.#gate.abortAll();
+    await this.#connection.agent
+      .notify("session/cancel", { sessionId: this.#active.sessionId })
+      .catch(() => undefined);
+  }
+
+  resolvePermission(requestId: string, decision: PermissionDecision): "resolved" | "absent" {
+    if (!this.#gate.has(requestId)) return "absent";
+    this.#gate.decide(requestId, decision);
+    return "resolved";
+  }
+
+  listPendingPermissions(): readonly {
+    requestId: string;
+    reason: string;
+    payload: unknown;
+    ts: number;
+  }[] {
+    return this.#gate.list().map(({ requestId, reason, payload, ts }) => ({
+      requestId,
+      reason,
+      payload,
+      ts,
+    }));
+  }
+
+  dispose(): Promise<void> {
+    this.#gate.cancelAll();
+    this.#active.dispose();
+    this.#connection.close();
+    this.#child.kill();
+    return Promise.resolve();
+  }
+}
+
 /**
  * Generic ACP provider: spawns the agent binary and speaks Agent Client
  * Protocol NDJSON over stdio. Cursor and user-defined `extends: "acp"`
@@ -247,76 +317,6 @@ export class AcpAgentClient implements AgentClient {
       default:
         return [];
     }
-  }
-}
-
-export class AcpAgentSession implements AgentSession {
-  readonly #connection: ClientConnection;
-  readonly #active: ActiveSession;
-  readonly #child: ChildProcess;
-  readonly #emit: AgentEventSink;
-  readonly #gate: PermissionGate;
-
-  constructor(deps: {
-    connection: ClientConnection;
-    active: ActiveSession;
-    child: ChildProcess;
-    emit: AgentEventSink;
-    gate: PermissionGate;
-  }) {
-    this.#connection = deps.connection;
-    this.#active = deps.active;
-    this.#child = deps.child;
-    this.#emit = deps.emit;
-    this.#gate = deps.gate;
-  }
-
-  async send(prompt: string, attachments?: unknown[]): Promise<void> {
-    void attachments;
-    this.#emit({ type: "status", status: "running", ts: Date.now() });
-    await this.#active.prompt(prompt).catch((err: unknown) => {
-      this.#emit({
-        type: "error",
-        code: "provider_error",
-        message: err instanceof Error ? err.message : String(err),
-        ts: Date.now(),
-      });
-    });
-  }
-
-  async abort(): Promise<void> {
-    this.#gate.abortAll();
-    await this.#connection.agent
-      .notify("session/cancel", { sessionId: this.#active.sessionId })
-      .catch(() => undefined);
-  }
-
-  resolvePermission(requestId: string, decision: PermissionDecision): "resolved" | "absent" {
-    if (!this.#gate.has(requestId)) return "absent";
-    this.#gate.decide(requestId, decision);
-    return "resolved";
-  }
-
-  listPendingPermissions(): readonly {
-    requestId: string;
-    reason: string;
-    payload: unknown;
-    ts: number;
-  }[] {
-    return this.#gate.list().map(({ requestId, reason, payload, ts }) => ({
-      requestId,
-      reason,
-      payload,
-      ts,
-    }));
-  }
-
-  dispose(): Promise<void> {
-    this.#gate.cancelAll();
-    this.#active.dispose();
-    this.#connection.close();
-    this.#child.kill();
-    return Promise.resolve();
   }
 }
 
