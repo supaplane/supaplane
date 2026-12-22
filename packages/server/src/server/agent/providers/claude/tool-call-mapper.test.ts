@@ -111,3 +111,45 @@ describe("ClaudeToolCallMapper", () => {
     expect(mapper.map(other)).toEqual([]);
   });
 });
+
+it("interleaves successful visuals without exposing raw tool inputs", () => {
+  const mapper = new ClaudeToolCallMapper();
+  const messages = ["Costs", "Chart", "Savings", "Calculator", "Done"].flatMap((text, index) => {
+    const id = String(index);
+    if (index % 2 === 0)
+      return mapper.map({ ...assistantMessage([{ type: "text", text }]), uuid: id } as SDKMessage);
+    const input = { title: text, html: "<button>Run</button>", fallback: text };
+    expect(
+      mapper.map(
+        assistantMessage([{ type: "tool_use", name: "mcp__supaplane__html_render", id, input }]),
+      ),
+    ).toEqual([]);
+    return mapper.map({
+      type: "user",
+      message: { content: [{ type: "tool_result", tool_use_id: id, content: "ok" }] },
+    } as unknown as SDKMessage);
+  });
+  expect(
+    messages.map((m) => (m.type === "message.final" ? (m.render?.title ?? m.text) : null)),
+  ).toEqual(["Costs", "Chart", "Savings", "Calculator", "Done"]);
+});
+
+it("does not render a denied visual", () => {
+  const mapper = new ClaudeToolCallMapper();
+  mapper.map(
+    assistantMessage([
+      {
+        type: "tool_use",
+        name: "mcp__supaplane__html_render",
+        id: "a",
+        input: { title: "Chart", html: "<b>1</b>", fallback: "1" },
+      },
+    ]),
+  );
+  const events = mapper.map({
+    type: "user",
+    message: { content: [{ type: "tool_result", tool_use_id: "a", is_error: true }] },
+  } as unknown as SDKMessage);
+  expect(events[0]).toMatchObject({ type: "message.final", text: "Visual unavailable." });
+  expect(events[0]).not.toHaveProperty("render");
+});

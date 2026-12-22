@@ -15,7 +15,10 @@ export interface RpcRouterOptions {
 
 const ProviderArgsSchema = z.object({ providerId: z.string().min(1) });
 const WorkspaceArgsSchema = z.object({ workspaceId: z.string().min(1) });
-const SessionListArgsSchema = z.object({ workspaceId: z.string().optional() });
+const SessionListArgsSchema = z.object({
+  includeVisuals: z.boolean().optional(),
+  workspaceId: z.string().optional(),
+});
 
 /**
  * Answers one-shot client RPCs (`SupaplaneClient.rpc()`). Read-only views
@@ -71,7 +74,13 @@ export class RpcRouter {
       }
       case "session.list": {
         const args = SessionListArgsSchema.parse(req.args ?? {});
-        return { sessions: this.#agents.listSessions(args.workspaceId) };
+        const sessions = this.#agents.listSessions(args.workspaceId);
+        if (!args.includeVisuals) return { sessions };
+        const replies = [...sessions]
+          .sort((a, b) => b.updatedAt - a.updatedAt)
+          .slice(0, 8)
+          .flatMap((s) => this.#agents.visualReply(s.sessionId));
+        return { sessions, replies };
       }
       default:
         throw new SupaplaneError({ code: "not_found", message: `Unknown rpc: ${req.rpc}` });

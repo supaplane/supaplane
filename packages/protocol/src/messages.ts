@@ -134,6 +134,30 @@ export type SessionState = z.infer<typeof SessionStateSchema>;
 /**
  * Discriminated union of agent events streamed to subscribed clients.
  */
+export const HtmlRenderSchema = z
+  .object({
+    title: z.string().trim().min(1).max(200),
+    html: z
+      .string()
+      .trim()
+      .min(1)
+      .max(65536)
+      .refine((value) => new TextEncoder().encode(value).length <= 65536, "Maximum 64 KiB"),
+    fallback: z.string().trim().min(1).max(2000),
+    height: z.number().int().min(80).max(2000).optional(),
+  })
+  .strict();
+export type HtmlRender = z.infer<typeof HtmlRenderSchema>;
+
+export const MessageFinalSchema = z.object({
+  type: z.literal("message.final"),
+  render: HtmlRenderSchema.optional(),
+  sessionId: z.string(),
+  partId: z.string(),
+  text: z.string(),
+  ts: z.number().int(),
+});
+export type MessageFinal = z.infer<typeof MessageFinalSchema>;
 export const AgentEventSchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("message.delta"),
@@ -143,13 +167,7 @@ export const AgentEventSchema = z.discriminatedUnion("type", [
     reasoning: z.boolean().optional(),
     ts: z.number().int(),
   }),
-  z.object({
-    type: z.literal("message.final"),
-    sessionId: z.string(),
-    partId: z.string(),
-    text: z.string(),
-    ts: z.number().int(),
-  }),
+  MessageFinalSchema,
   z.object({
     type: z.literal("tool.start"),
     sessionId: z.string(),

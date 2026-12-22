@@ -1,3 +1,4 @@
+import { HtmlRenderSchema, type HtmlRender } from "@echohello/protocol";
 import type { SDKMessage } from "@anthropic-ai/claude-agent-sdk";
 
 import type { SessionScopedEvent } from "../../agent-sdk-types.js";
@@ -30,6 +31,7 @@ type ContentBlock = TextBlock | ThinkingBlock | ToolUseBlock | ToolResultBlock;
  * `tool.result` events can carry `durationMs`.
  */
 export class ClaudeToolCallMapper {
+  readonly #visuals = new Map<string, HtmlRender | null>();
   readonly #toolStarts = new Map<string, number>();
 
   map(message: SDKMessage): SessionScopedEvent[] {
@@ -65,6 +67,11 @@ export class ClaudeToolCallMapper {
               ts,
             });
           } else if (block.type === "tool_use") {
+            if (block.name === "mcp__supaplane__html_render") {
+              const parsed = HtmlRenderSchema.safeParse(block.input);
+              this.#visuals.set(block.id, parsed.success ? parsed.data : null);
+              return;
+            }
             this.#toolStarts.set(block.id, ts);
             events.push({
               type: "tool.start",
@@ -84,6 +91,19 @@ export class ClaudeToolCallMapper {
         const events: SessionScopedEvent[] = [];
         for (const block of blocks) {
           if (block.type !== "tool_result") continue;
+          const visual = this.#visuals.get(block.tool_use_id);
+          if (visual !== undefined) {
+            this.#visuals.delete(block.tool_use_id);
+            const render = block.is_error ? null : visual;
+            events.push({
+              type: "message.final",
+              partId: "visual:" + block.tool_use_id,
+              ts,
+              text: render?.fallback ?? "Visual unavailable.",
+              ...(render ? { render } : {}),
+            });
+            continue;
+          }
           const startedAt = this.#toolStarts.get(block.tool_use_id);
           this.#toolStarts.delete(block.tool_use_id);
           events.push({
@@ -97,6 +117,7 @@ export class ClaudeToolCallMapper {
         return events;
       }
       case "result": {
+        this.#visuals.clear();
         if (message.subtype === "success") {
           return [{ type: "status", status: "idle", ts }];
         }

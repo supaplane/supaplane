@@ -1,4 +1,6 @@
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { createHash, randomUUID } from "node:crypto";
+import { MessageFinalSchema, type MessageFinal } from "@echohello/protocol";
+import { rename, mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import type { PersistenceHandle } from "./agent-sdk-types.js";
@@ -40,6 +42,26 @@ export class HandleStore {
     return handle;
   }
 
+  #replyPath(cwd: string, handle: PersistenceHandle) {
+    const key = createHash("sha256")
+      .update(JSON.stringify([cwd, handle.provider, handle.sessionId]))
+      .digest("hex");
+    return join(this.#home, "visual-replies", key + ".json");
+  }
+  async saveReply(cwd: string, handle: PersistenceHandle, reply: MessageFinal[]) {
+    await mkdir(join(this.#home, "visual-replies"), { recursive: true, mode: 0o700 });
+    const target = this.#replyPath(cwd, handle);
+    const temp = target + "." + randomUUID();
+    await writeFile(temp, JSON.stringify(reply), { mode: 0o600, flag: "wx" });
+    await rename(temp, target);
+  }
+  async loadReply(cwd: string, handle: PersistenceHandle, sessionId: string) {
+    const raw = await readFile(this.#replyPath(cwd, handle), "utf8");
+    return MessageFinalSchema.array()
+      .max(128)
+      .parse(JSON.parse(raw))
+      .map((event) => ({ ...event, sessionId }));
+  }
   #dirFor(cwd: string): string {
     return join(this.#home, "agents", sanitizeCwd(cwd));
   }

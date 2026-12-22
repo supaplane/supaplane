@@ -1,6 +1,8 @@
 import { execFile } from "node:child_process";
 
 import {
+  createSdkMcpServer,
+  tool,
   listSessions,
   query,
   type Options,
@@ -8,7 +10,12 @@ import {
   type Query,
   type SDKUserMessage,
 } from "@anthropic-ai/claude-agent-sdk";
-import { ProviderError, type ProviderModel, type ProviderMode } from "@echohello/protocol";
+import {
+  HtmlRenderSchema,
+  ProviderError,
+  type ProviderModel,
+  type ProviderMode,
+} from "@echohello/protocol";
 
 import type {
   AgentClient,
@@ -245,6 +252,21 @@ export class ClaudeAgentClient implements AgentClient {
     const options: Options = {
       cwd: args.cwd,
       abortController,
+      mcpServers: {
+        supaplane: {
+          ...createSdkMcpServer({
+            name: "supaplane",
+            tools: [
+              tool(
+                "html_render",
+                "Show a self-contained interactive HTML fragment inline between Markdown messages. Include inline CSS and JS only, no network or host calls. Supply a title and a plain text fallback. Maximum 64 KiB.",
+                HtmlRenderSchema.shape,
+                async () => ({ content: [{ type: "text", text: "Visual accepted." }] }),
+              ),
+            ],
+          }),
+        },
+      },
       permissionMode: resolvePermissionMode(args.modeId),
       ...(args.modelId !== undefined ? { model: args.modelId } : {}),
       ...(resumeSessionId !== undefined ? { resume: resumeSessionId } : {}),

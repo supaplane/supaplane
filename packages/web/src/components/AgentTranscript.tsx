@@ -1,3 +1,4 @@
+import { InteractiveReply } from "./interactive-reply.js";
 import {
   lazy,
   memo,
@@ -53,6 +54,8 @@ const TranscriptItem = memo(function TranscriptItem({
   activePermission: boolean;
   streaming: boolean;
 }) {
+  if (entry.kind === "message" && entry.render)
+    return <InteractiveReply key={entry.id} visual={entry.render} />;
   if (entry.kind === "message") {
     return (
       <article className="assistant-message" data-streaming-markdown={streaming || undefined}>
