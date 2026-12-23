@@ -41,6 +41,8 @@ interface FxParticle {
   rot: number;
 }
 
+let UID = 0;
+
 export class Stage {
   static all: Stage[] = [];
 
@@ -300,8 +302,6 @@ export class Stage {
     return new XMLSerializer().serializeToString(clone);
   }
 }
-
-let UID = 0;
 
 export const clock = { t: 0, fixed: false, last: 0, speed: 1 };
 

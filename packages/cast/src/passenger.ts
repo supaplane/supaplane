@@ -43,6 +43,7 @@ const TAU = Math.PI * 2;
 
 /** Outline thickness (local units) drawn behind each passenger to separate overlapping ones. */
 export const HALO = 3.4;
+const FX_SPARK = "M0-8L2-2L8 0L2 2L0 8L-2 2L-8 0L-2-2Z";
 
 /** How the current yaw maps rest coordinates onto the page, plus face/eye visibility. */
 export interface View {
@@ -973,5 +974,3 @@ export class Passenger implements ActionHost {
     };
   }
 }
-
-const FX_SPARK = "M0-8L2-2L8 0L2 2L0 8L-2 2L-8 0L-2-2Z";
