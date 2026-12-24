@@ -69,29 +69,11 @@ export class SupaplaneError extends Error {
   }
 }
 
-const LAYER_DEFAULT_CODE: Record<string, ErrorCode> = {
-  DaemonError: "internal",
-  AgentError: "internal",
-  ProviderError: "provider_error",
-};
-
 interface LayerErrorOptions {
   message: string;
   code?: ErrorCode;
   details?: unknown;
   cause?: unknown;
-}
-
-function makeLayerError(
-  layer: "DaemonError" | "AgentError" | "ProviderError",
-): new (args: LayerErrorOptions) => SupaplaneError {
-  return class extends SupaplaneError {
-    constructor(args: LayerErrorOptions) {
-      const code = args.code ?? LAYER_DEFAULT_CODE[layer] ?? "unknown";
-      super({ ...args, code });
-      this.name = layer;
-    }
-  };
 }
 
 export class DaemonError extends SupaplaneError {
@@ -114,7 +96,3 @@ export class ProviderError extends SupaplaneError {
     this.name = "ProviderError";
   }
 }
-
-// `makeLayerError` is kept available for future layers that need the pattern
-// in a less repetitive way.
-void makeLayerError;
