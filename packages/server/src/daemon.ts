@@ -153,8 +153,17 @@ export async function startDaemon(args?: {
       logger.info("stopping daemon");
       await agentManager.disposeAll();
       wsServer.close();
+      // Bun keeps sockets from terminated WebSocket upgrades open, so close() would wait forever.
+      // Dropping them first makes Bun report ERR_SERVER_NOT_RUNNING, which means already closed.
+      httpServer.closeAllConnections();
       await new Promise<void>((resolve, reject) => {
-        httpServer.close((err) => (err ? reject(err) : resolve()));
+        httpServer.close((err) => {
+          if (err && (err as NodeJS.ErrnoException).code !== "ERR_SERVER_NOT_RUNNING") {
+            reject(err);
+            return;
+          }
+          resolve();
+        });
       });
     },
   };
