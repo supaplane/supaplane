@@ -1,0 +1,21 @@
+name: desktop package check
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  macos:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+      - uses: jdx/mise-action@dad1bfd3df957f44999b559dd69dc1671cb4e9ea # v4.2.1
+        with:
+          install: true
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - name: Build unsigned app
+        run: node scripts/desktop/package-macos.mjs --dir --out "$RUNNER_TEMP/supaplane-desktop"
+      - name: Verify packaged app
+        run: node scripts/desktop/verify-macos.mjs "$RUNNER_TEMP/supaplane-desktop/mac-$(uname -m | sed 's/x86_64/x64/')/Supaplane.app"
