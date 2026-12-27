@@ -113,6 +113,16 @@ export const PendingPermissionSnapshotSchema = z.object({
 });
 export type PendingPermissionSnapshot = z.infer<typeof PendingPermissionSnapshotSchema>;
 
+// A binding identifies a native conversation, even when two use the same provider.
+export const ProviderBindingSummarySchema = z.object({
+  bindingId: z.string().min(1),
+  providerId: z.string().min(1),
+  participating: z.boolean(),
+  working: z.boolean(),
+  approvals: z.number().int().nonnegative(),
+  recoverable: z.boolean(),
+});
+
 export const SessionStateSchema = z.object({
   sessionId: z.string().min(1),
   workspaceId: z.string().min(1),
@@ -128,6 +138,14 @@ export const SessionStateSchema = z.object({
   title: z.string().optional(),
   summary: z.string().optional(),
   pendingPermission: PendingPermissionSnapshotSchema.optional(),
+  pendingPermissionCount: z.number().int().nonnegative().optional(),
+  // Absent on single-provider daemons. A null selection routes to a new binding.
+  providerActivity: z
+    .object({
+      selectedBindingId: z.string().min(1).nullable(),
+      bindings: ProviderBindingSummarySchema.array(),
+    })
+    .optional(),
 });
 export type SessionState = z.infer<typeof SessionStateSchema>;
 

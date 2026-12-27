@@ -1,3 +1,6 @@
+import { providerActivity, providerBrand } from "@echohello/client";
+import { useState } from "react";
+import { ProviderMark } from "./provider-mark.js";
 import Feather from "@expo/vector-icons/Feather";
 import type { SessionStatus } from "@echohello/protocol";
 import { Pressable, StyleSheet, Text, View } from "react-native";
@@ -5,7 +8,6 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 import { chatModel } from "../chat-model.js";
 import type { SessionRow } from "../session-search.js";
 import { colors, radius, spacing, typography } from "../theme.js";
-import { ModelIcon } from "./model-mark.js";
 
 const rowStates = {
   idle: { label: "Ready", color: colors.textMuted },
@@ -18,6 +20,7 @@ const rowStates = {
 
 const noSession = { label: "No active session", color: colors.textMuted };
 const blocked = { label: "Workspace blocked", color: colors.accentSoft };
+const STACK_WIDTH = 61;
 const MARK_SIZE = 40;
 const ICON_SIZE = 20;
 const LARGE_ICON_SIZE = 26;
@@ -51,24 +54,51 @@ export function SessionListRow({
       )
     : undefined;
   const iconSize = largeText ? LARGE_ICON_SIZE : ICON_SIZE;
-  const mark = (
-    <View
-      accessibilityElementsHidden
-      importantForAccessibility="no-hide-descendants"
-      style={styles.mark}
+  const [open, setOpen] = useState(false);
+  const activity = session ? providerActivity(session) : null;
+  const mark = activity ? (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`Agent activity for ${title}`}
+      accessibilityState={{ expanded: open }}
+      onPress={() => setOpen(!open)}
+      onAccessibilityEscape={() => setOpen(false)}
+      style={styles.stack}
     >
-      {model ? (
-        <ModelIcon mark={model.mark} size={iconSize} />
-      ) : (
-        <Feather
-          allowFontScaling={false}
-          name="folder"
-          size={iconSize}
-          color={colors.textSecondary}
-        />
-      )}
+      {activity.visible.map((item, index) => (
+        <View
+          key={item.bindingId}
+          style={[
+            styles.coin,
+            index > 0 && styles.overlap,
+            { backgroundColor: item.past ? "#4c4946" : providerBrand(item.providerId).dark },
+          ]}
+        >
+          {activity.extra > 0 && index === activity.visible.length - 1 ? (
+            <Text allowFontScaling={false} style={styles.count}>
+              +{activity.extra}
+            </Text>
+          ) : (
+            <ProviderMark id={item.providerId} size={14} color={item.past ? "#d1c8bf" : "white"} />
+          )}
+        </View>
+      ))}
+    </Pressable>
+  ) : (
+    <View style={styles.mark}>
+      <Feather
+        accessible={false}
+        allowFontScaling={false}
+        name="folder"
+        size={iconSize}
+        color={colors.textSecondary}
+      />
     </View>
   );
+  const working = activity?.working ?? 0;
+  const approvals = activity?.approvals ?? 0;
+  const statusColor = working ? "#7ad3a6" : state.color;
+  const statusLabel = working ? `${working} working` : state.label;
   const context = metadata ? (
     <Text
       style={[styles.context, largeText && styles.largeContext]}
@@ -79,49 +109,82 @@ export function SessionListRow({
   ) : null;
 
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={[title, metadata, model?.label, state.label, when]
-        .filter(Boolean)
-        .join(", ")}
-      onPress={onPress}
-      style={({ pressed }) => [styles.row, largeText && styles.largeRow, pressed && styles.pressed]}
-    >
-      {largeText ? null : mark}
-      <View style={styles.copy}>
-        <Text style={styles.title} numberOfLines={largeText ? 0 : 2}>
-          {title}
-        </Text>
-        {largeText ? (
-          <View style={styles.contextLine}>
-            {mark}
-            {context}
-          </View>
-        ) : (
-          context
-        )}
-        <View style={styles.detail}>
-          <View style={[styles.status, largeText && styles.largeStatus]}>
-            <View
-              style={[styles.dot, largeText && styles.largeDot, { backgroundColor: state.color }]}
-            />
-            <Text style={[typography.caption, styles.stateLabel, { color: state.color }]}>
-              {state.label}
+    <View>
+      <View style={[styles.row, largeText && styles.largeRow]}>
+        {!largeText && activity ? mark : null}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={[
+            title,
+            metadata,
+            model?.label,
+            statusLabel,
+            approvals ? `${approvals} awaiting approval` : undefined,
+            when,
+          ]
+            .filter(Boolean)
+            .join(", ")}
+          onPress={onPress}
+          style={({ pressed }) => [
+            styles.link,
+            largeText && { flex: 0 },
+            pressed && styles.pressed,
+          ]}
+        >
+          {!activity && !largeText ? mark : null}
+          <View style={styles.copy}>
+            <Text style={styles.title} numberOfLines={largeText ? 0 : 2}>
+              {title}
             </Text>
+            {largeText ? (
+              <View style={styles.contextLine}>
+                {!activity ? mark : null}
+                {context}
+              </View>
+            ) : (
+              context
+            )}
+            <View style={styles.detail}>
+              <View style={[styles.status, largeText && styles.largeStatus]}>
+                <View
+                  style={[
+                    styles.dot,
+                    largeText && styles.largeDot,
+                    { backgroundColor: statusColor },
+                  ]}
+                />
+                <Text style={[typography.caption, styles.stateLabel, { color: statusColor }]}>
+                  {statusLabel}
+                </Text>
+              </View>
+              {approvals > 0 ? <Text style={styles.approval}>! {approvals}</Text> : null}
+              {when ? <Text style={styles.time}>{when}</Text> : null}
+            </View>
           </View>
-          {when ? <Text style={styles.time}>{when}</Text> : null}
-        </View>
+          {largeText ? null : (
+            <Feather
+              accessible={false}
+              allowFontScaling={false}
+              name="chevron-right"
+              size={16}
+              color={colors.textDim}
+            />
+          )}
+        </Pressable>
+        {largeText && activity ? mark : null}
       </View>
-      {largeText ? null : (
-        <Feather
-          accessible={false}
-          allowFontScaling={false}
-          name="chevron-right"
-          size={16}
-          color={colors.textDim}
-        />
-      )}
-    </Pressable>
+      {open && activity
+        ? activity.items.map((item) => (
+            <View key={item.bindingId} style={styles.agent}>
+              <ProviderMark id={item.providerId} size={15} />
+              <Text style={[typography.caption, styles.stateLabel]}>
+                {providerBrand(item.providerId).label} {session?.providerActivity && item.bindingId}{" "}
+                · {item.details}
+              </Text>
+            </View>
+          ))
+        : null}
+    </View>
   );
 }
 
@@ -140,8 +203,29 @@ const styles = StyleSheet.create({
     borderRadius: spacing.lg,
     borderCurve: "continuous",
   },
+  stack: {
+    width: STACK_WIDTH,
+    minHeight: 44,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  coin: {
+    width: 29,
+    height: 29,
+    borderRadius: radius.pill,
+    borderWidth: 2,
+    borderColor: colors.bg,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  overlap: { marginStart: -12 },
+  count: { fontSize: 11, color: "white" },
+  approval: { ...typography.caption, color: "#f0c065" },
+  agent: { flexDirection: "row", alignItems: "center", gap: spacing.sm, padding: spacing.sm },
+  link: { flex: 1, minHeight: 44, flexDirection: "row", gap: spacing.md, alignItems: "center" },
   pressed: { backgroundColor: colors.surface },
-  largeRow: { paddingVertical: spacing.lg },
+  largeRow: { paddingVertical: spacing.lg, flexDirection: "column", alignItems: "stretch" },
   mark: {
     width: MARK_SIZE,
     height: MARK_SIZE,
@@ -170,7 +254,7 @@ const styles = StyleSheet.create({
   largeDot: { width: 8, height: 8 },
   time: { ...typography.caption, fontVariant: ["tabular-nums"] },
   separator: {
-    marginStart: spacing.sm + MARK_SIZE + spacing.md,
+    marginStart: spacing.sm + STACK_WIDTH + spacing.md,
     marginEnd: spacing.sm,
     height: StyleSheet.hairlineWidth,
     backgroundColor: colors.borderSubtle,

@@ -1,3 +1,4 @@
+import { SessionRow } from "./provider-coins.js";
 import { useState } from "react";
 import type { SessionState, WorkspaceState } from "@echohello/protocol";
 import { workspaceLabel } from "../state/workbench.js";
@@ -106,28 +107,13 @@ export function WorkspaceSidebar({
                       </button>
                       {selectedWorkspaceId === workspace.workspaceId &&
                         workspaceSessions.map((session) => (
-                          <button
-                            type="button"
-                            className={`session-row ${selectedSessionId === session.sessionId ? "selected" : ""}`}
+                          <SessionRow
                             key={session.sessionId}
-                            onClick={() => onSelectSession(session.sessionId)}
-                            title={session.title ?? `${session.providerId} session`}
-                            aria-current={
-                              selectedSessionId === session.sessionId ? "page" : undefined
-                            }
-                          >
-                            <span className={`status-dot tone-${session.status}`} />
-                            <span>{session.title ?? session.providerId}</span>
-                            <small
-                              className={
-                                session.status === "idle" || session.status === "done"
-                                  ? "sr-only"
-                                  : undefined
-                              }
-                            >
-                              {session.status}
-                            </small>
-                          </button>
+                            session={session}
+                            theme={theme}
+                            selected={selectedSessionId === session.sessionId}
+                            onSelect={() => onSelectSession(session.sessionId)}
+                          />
                         ))}
                     </div>
                   );

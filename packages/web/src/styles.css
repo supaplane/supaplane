@@ -363,7 +363,7 @@ kbd {
 .repository-heading > span:first-child,
 .workspace-title,
 .sidebar-branch,
-.session-row > span:nth-child(2) {
+.session-title {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -415,17 +415,134 @@ kbd {
   white-space: nowrap;
 }
 .session-row {
-  width: calc(100% - var(--fold-space-7));
-  margin-inline-start: var(--fold-space-7);
-  padding-inline: var(--fold-space-5);
-  color: var(--fold-text-muted);
+  --coin-history: #4c4946;
+  --coin-green: #7ad3a6;
+  --coin-amber: #f0c065;
+  min-height: 47px;
+  gap: 4px;
+  margin-inline-start: var(--fold-space-4);
+  padding-inline: 2px 6px;
+  color: var(--fold-text-secondary);
   font-size: 12px;
 }
-.session-row > span:nth-child(2) {
+[data-theme="light"] .session-row {
+  --coin-history: #d6cfc5;
+  --coin-green: #237252;
+  --coin-amber: #855705;
+}
+.provider-stack,
+.session-link,
+.provider-options label,
+.agent-details > div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.session-link {
+  flex: 1;
+  min-width: 0;
+  min-height: 39px;
+  text-align: start;
+  gap: 5px;
+}
+.session-title {
   flex: 1;
 }
-.session-row small {
-  font-size: 10px;
+.session-link small {
+  white-space: nowrap;
+  font-size: 11px;
+}
+.coin-working {
+  color: var(--coin-green);
+}
+.coin-approval {
+  color: var(--coin-amber);
+}
+.provider-stack {
+  flex: 0 0 61px;
+  min-height: 39px;
+  gap: 0;
+  justify-content: center;
+}
+.provider-coin {
+  width: 25px;
+  height: 25px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  outline: 2px solid var(--fold-bg-panel);
+  color: white;
+  font-size: 11px;
+}
+.session-row:hover .provider-coin {
+  outline-color: var(--fold-bg-hover);
+}
+.session-row.selected .provider-coin {
+  outline-color: var(--fold-bg-selected);
+}
+.provider-coin[data-history="true"] {
+  color: #d1c8bf;
+}
+[data-theme="light"] .provider-coin[data-history="true"] {
+  color: #665f59;
+}
+.provider-coin + .provider-coin {
+  margin-left: -8px;
+}
+.provider-mark {
+  display: inline-block;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  background: currentColor;
+  mask-size: contain;
+  mask-repeat: no-repeat;
+}
+.provider-coin .provider-mark {
+  width: 14px;
+  height: 14px;
+}
+.provider-options {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+.provider-options label {
+  min-height: 37px;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.provider-options input {
+  margin-inline-start: auto;
+  width: auto;
+}
+.provider-options .claude,
+.agent-details .claude {
+  color: #da7756;
+}
+.agent-details {
+  padding: 4px 10px 8px 22px;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+  color: var(--fold-text-secondary);
+}
+.agent-details > div {
+  padding-block: 4px;
+}
+.agent-details .provider-mark {
+  width: 15px;
+  height: 15px;
+}
+@media (pointer: coarse), (max-width: 635px) {
+  .session-row {
+    min-height: 54px;
+  }
+  .provider-stack,
+  .session-link,
+  .provider-options label {
+    min-height: 44px;
+  }
 }
 .sidebar-footer {
   display: flex;

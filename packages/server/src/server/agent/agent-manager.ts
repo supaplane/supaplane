@@ -255,7 +255,10 @@ export class AgentManager {
     for (const managed of this.#sessions.values()) {
       if (managed.session.resolvePermission === undefined) continue;
       const result = managed.session.resolvePermission(requestId, decision);
-      if (result === "resolved") return;
+      if (result === "resolved") {
+        this.#emitSessionState(managed);
+        return;
+      }
     }
     throw new AgentError({
       code: "not_found",
@@ -331,7 +334,10 @@ export class AgentManager {
       }
       managed.current = [];
     }
-    if (managed.state.status === status) return;
+    if (managed.state.status === status) {
+      if (status === "waiting") this.#emitSessionState(managed);
+      return;
+    }
     managed.state = { ...managed.state, status, updatedAt: Date.now() };
     this.#emitSessionState(managed);
   }
@@ -353,10 +359,12 @@ export class AgentManager {
   }
 
   #publicState(managed: ManagedSession): SessionState {
-    const pending = managed.session.listPendingPermissions?.()[0];
+    const requests = managed.session.listPendingPermissions?.() ?? [];
+    const pending = requests[0];
     if (pending === undefined) return managed.state;
     return {
       ...managed.state,
+      pendingPermissionCount: requests.length,
       pendingPermission: {
         requestId: pending.requestId,
         reason: pending.reason,

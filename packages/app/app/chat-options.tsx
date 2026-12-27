@@ -1,3 +1,5 @@
+import { ProviderMark } from "../src/components/provider-mark.js";
+import { providerBrand } from "@echohello/client";
 import { useEffect, useRef, useState } from "react";
 import Feather from "@expo/vector-icons/Feather";
 import {
@@ -80,7 +82,7 @@ export default function ChatOptions() {
   const activeSession = fromDock ? sessions.get(workspace?.activeSessionId ?? "") : undefined;
   const hostProvider = fromDock ? client?.helloAck?.capabilities.providers[0] : undefined;
   const providerId = session?.providerId ?? activeSession?.providerId ?? hostProvider ?? "claude";
-  const provider = chatModel({ providerId });
+  const provider = providerBrand(providerId);
   // OpenCode advertises modes but its adapter does not apply the mode when starting a session.
   const canSelectMode = providerId === "claude";
   const model =
@@ -229,10 +231,7 @@ export default function ChatOptions() {
             {page === "new" ? (
               <>
                 <View style={styles.provider}>
-                  <ModelIcon
-                    mark={provider.mark}
-                    size={largeText ? LARGE_ICON_SIZE : MODEL_ICON_SIZE}
-                  />
+                  <ProviderMark id={providerId} size={largeText ? LARGE_ICON_SIZE : 18} />
                   <Text style={styles.rowTitle}>{provider.label}</Text>
                 </View>
                 {fromDock && workspace ? (
