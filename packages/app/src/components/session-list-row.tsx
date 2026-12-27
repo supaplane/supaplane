@@ -23,7 +23,7 @@ const blocked = { label: "Workspace blocked", color: colors.accentSoft };
 const STACK_WIDTH = 61;
 const MARK_SIZE = 40;
 const ICON_SIZE = 20;
-const LARGE_ICON_SIZE = 26;
+const LARGE_ICON_SIZE = 32;
 const timeFormat = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });
 const dateFormat = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" });
 
@@ -63,13 +63,14 @@ export function SessionListRow({
       accessibilityState={{ expanded: open }}
       onPress={() => setOpen(!open)}
       onAccessibilityEscape={() => setOpen(false)}
-      style={styles.stack}
+      style={[styles.stack, largeText && styles.largeStack]}
     >
       {activity.visible.map((item, index) => (
         <View
           key={item.bindingId}
           style={[
             styles.coin,
+            largeText && styles.largeMark,
             index > 0 && styles.overlap,
             { backgroundColor: item.past ? "#4c4946" : providerBrand(item.providerId).dark },
           ]}
@@ -79,13 +80,17 @@ export function SessionListRow({
               +{activity.extra}
             </Text>
           ) : (
-            <ProviderMark id={item.providerId} size={14} color={item.past ? "#d1c8bf" : "white"} />
+            <ProviderMark
+              id={item.providerId}
+              size={largeText ? LARGE_ICON_SIZE : 14}
+              color={item.past ? "#d1c8bf" : "white"}
+            />
           )}
         </View>
       ))}
     </Pressable>
   ) : (
-    <View style={styles.mark}>
+    <View style={[styles.mark, largeText && styles.largeMark]}>
       <Feather
         accessible={false}
         allowFontScaling={false}
@@ -99,11 +104,24 @@ export function SessionListRow({
   const approvals = activity?.approvals ?? 0;
   const statusColor = working ? "#7ad3a6" : state.color;
   const statusLabel = working ? `${working} working` : state.label;
-  const context = metadata ? (
-    <Text
-      style={[styles.context, largeText && styles.largeContext]}
-      numberOfLines={largeText ? 0 : 2}
-    >
+  const context = largeText ? (
+    <View style={styles.contextLine}>
+      {!activity ? mark : null}
+      <View style={styles.copy}>
+        {session ? (
+          <Text maxFontSizeMultiplier={2} style={styles.repo}>
+            {name}
+          </Text>
+        ) : null}
+        {workspace.branch ? (
+          <Text maxFontSizeMultiplier={2} style={styles.context}>
+            {workspace.branch}
+          </Text>
+        ) : null}
+      </View>
+    </View>
+  ) : metadata ? (
+    <Text style={styles.context} numberOfLines={2}>
       {metadata}
     </Text>
   ) : null;
@@ -132,18 +150,15 @@ export function SessionListRow({
           ]}
         >
           {!activity && !largeText ? mark : null}
-          <View style={styles.copy}>
-            <Text style={styles.title} numberOfLines={largeText ? 0 : 2}>
+          <View style={[styles.copy, largeText && styles.largeCopy]}>
+            <Text
+              maxFontSizeMultiplier={2.1}
+              style={styles.title}
+              numberOfLines={largeText ? 0 : 2}
+            >
               {title}
             </Text>
-            {largeText ? (
-              <View style={styles.contextLine}>
-                {!activity ? mark : null}
-                {context}
-              </View>
-            ) : (
-              context
-            )}
+            {context}
             <View style={styles.detail}>
               <View style={[styles.status, largeText && styles.largeStatus]}>
                 <View
@@ -153,12 +168,23 @@ export function SessionListRow({
                     { backgroundColor: statusColor },
                   ]}
                 />
-                <Text style={[typography.caption, styles.stateLabel, { color: statusColor }]}>
+                <Text
+                  maxFontSizeMultiplier={2}
+                  style={[typography.caption, styles.stateLabel, { color: statusColor }]}
+                >
                   {statusLabel}
                 </Text>
               </View>
-              {approvals > 0 ? <Text style={styles.approval}>! {approvals}</Text> : null}
-              {when ? <Text style={styles.time}>{when}</Text> : null}
+              {approvals > 0 ? (
+                <Text maxFontSizeMultiplier={2} style={styles.approval}>
+                  ! {approvals}
+                </Text>
+              ) : null}
+              {when ? (
+                <Text maxFontSizeMultiplier={2} style={styles.time}>
+                  {when}
+                </Text>
+              ) : null}
             </View>
           </View>
           {largeText ? null : (
@@ -210,6 +236,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
+  largeStack: { width: "auto", justifyContent: "flex-start" },
   coin: {
     width: 29,
     height: 29,
@@ -225,7 +252,14 @@ const styles = StyleSheet.create({
   agent: { flexDirection: "row", alignItems: "center", gap: spacing.sm, padding: spacing.sm },
   link: { flex: 1, minHeight: 44, flexDirection: "row", gap: spacing.md, alignItems: "center" },
   pressed: { backgroundColor: colors.surface },
-  largeRow: { paddingVertical: spacing.lg, flexDirection: "column", alignItems: "stretch" },
+  largeRow: {
+    flexDirection: "column",
+    alignItems: "stretch",
+    paddingVertical: spacing.lg,
+    paddingHorizontal: 0,
+  },
+  largeCopy: { gap: spacing.md },
+  largeMark: { width: 48, height: 48 },
   mark: {
     width: MARK_SIZE,
     height: MARK_SIZE,
@@ -237,8 +271,8 @@ const styles = StyleSheet.create({
   copy: { flex: 1, minWidth: 0, gap: spacing.xs },
   title: { ...typography.body, fontSize: 17, fontWeight: "600" },
   context: { ...typography.caption, fontSize: 13 },
-  contextLine: { flexDirection: "row", alignItems: "flex-start", gap: spacing.sm },
-  largeContext: { flex: 1 },
+  contextLine: { flexDirection: "row", alignItems: "center", gap: spacing.md },
+  repo: { ...typography.body, fontWeight: "500" },
   detail: {
     flexDirection: "row",
     flexWrap: "wrap",
@@ -251,7 +285,7 @@ const styles = StyleSheet.create({
   largeStatus: { gap: spacing.sm },
   stateLabel: { flexShrink: 1 },
   dot: { width: 5, height: 5, borderRadius: radius.pill },
-  largeDot: { width: 8, height: 8 },
+  largeDot: { width: 10, height: 10 },
   time: { ...typography.caption, fontVariant: ["tabular-nums"] },
   separator: {
     marginStart: spacing.sm + STACK_WIDTH + spacing.md,
@@ -259,5 +293,5 @@ const styles = StyleSheet.create({
     height: StyleSheet.hairlineWidth,
     backgroundColor: colors.borderSubtle,
   },
-  largeSeparator: { marginStart: spacing.sm },
+  largeSeparator: { marginStart: 0, marginEnd: 0 },
 });

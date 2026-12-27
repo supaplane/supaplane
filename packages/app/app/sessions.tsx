@@ -165,11 +165,17 @@ export default function SessionsScreen() {
         style={styles.fill}
       >
         <View style={styles.fill}>
-          <View style={styles.headerRow}>
-            <Text accessibilityRole="header" maxFontSizeMultiplier={2} style={typography.display}>
-              {destination === "sessions" ? "Sessions" : "Hosts"}
-            </Text>
-          </View>
+          {largeText && searchOpen ? null : (
+            <View style={styles.headerRow}>
+              <Text
+                accessibilityRole="header"
+                maxFontSizeMultiplier={1.6}
+                style={typography.display}
+              >
+                {destination === "sessions" ? "Sessions" : "Hosts"}
+              </Text>
+            </View>
+          )}
           <ConnectionBanner />
           {destination === "sessions" ? (
             <FlatList
