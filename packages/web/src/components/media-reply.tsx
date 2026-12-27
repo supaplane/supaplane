@@ -128,7 +128,7 @@ function MediaTile({ item }: { item: MediaItem }) {
               default={!!item.captions}
             />
           </video>
-          <span>{item.alt}</span>
+          <span style={{ display: "inline-block", paddingBlock: 6 }}>{item.alt}</span>
         </>
       ) : (
         <>
@@ -140,10 +140,14 @@ function MediaTile({ item }: { item: MediaItem }) {
               default={!!item.captions}
             />
           </audio>
-          <span>{item.alt}</span>
+          <span style={{ display: "inline-block", paddingBlock: 6 }}>{item.alt}</span>
         </>
       )}
-      <a href={url} download={"media-" + item.id + "." + item.mime.split("/")[1]}>
+      <a
+        style={{ display: "inline-block", marginInlineStart: 12, paddingBlock: 6 }}
+        href={url}
+        download={"media-" + item.id + "." + item.mime.split("/")[1]}
+      >
         Download
       </a>
     </div>
@@ -163,7 +167,7 @@ export function MediaReply({ items, caption }: { items: MediaItem[]; caption: st
           <MediaTile key={item.id} item={item} />
         ))}
       </div>
-      <figcaption>{caption}</figcaption>
+      <figcaption style={{ marginTop: 10 }}>{caption}</figcaption>
     </figure>
   );
 }
