@@ -1,9 +1,11 @@
-import { randomBytes } from "node:crypto";
+import { randomUUID, randomBytes } from "node:crypto";
 
 import type { Logger } from "pino";
 import {
   AgentError,
   type AgentEvent,
+  MediaPostSchema,
+  type MediaPost,
   type MessageFinal,
   type ProviderMode,
   type ProviderModel,
@@ -124,6 +126,7 @@ export class AgentManager {
     const { session, handle } = await provider.createSession(
       {
         cwd: args.cwd,
+        postMedia: this.#poster(sessionId, emit),
         ...(args.modelId !== undefined ? { modelId: args.modelId } : {}),
         ...(args.modeId !== undefined ? { modeId: args.modeId } : {}),
       },
@@ -182,6 +185,7 @@ export class AgentManager {
           ...(metadata !== undefined && Object.keys(metadata).length > 0 ? { metadata } : {}),
         },
         cwd: args.cwd,
+        postMedia: this.#poster(sessionId, emit),
         ...(args.overrides !== undefined ? { overrides: args.overrides } : {}),
       },
       emit,
@@ -288,9 +292,27 @@ export class AgentManager {
     return workspaceId === undefined ? all : all.filter((s) => s.workspaceId === workspaceId);
   }
 
+  mediaStore(sessionId: string) {
+    const { cwd, handle } = this.#requireSession(sessionId);
+    return this.#handleStore.media(cwd, handle);
+  }
+  #poster(sessionId: string, emit: AgentEventSink) {
+    return async (input: MediaPost) => {
+      const post = MediaPostSchema.parse(input);
+      const media = await this.mediaStore(sessionId).post(post);
+      if (this.#sessions.has(sessionId))
+        emit({
+          type: "message.final",
+          ts: Date.now(),
+          partId: "media:" + randomUUID(),
+          media,
+          text: post.caption ?? media.map((m) => m.alt).join(" · "),
+        });
+    };
+  }
   visualReply(sessionId: string) {
     const managed = this.#requireSession(sessionId);
-    return managed.current.some((e) => e.render) ? managed.current : managed.saved;
+    return managed.current.some((e) => e.render || e.media) ? managed.current : managed.saved;
   }
   async #saveReply(managed: ManagedSession, reply: MessageFinal[]) {
     try {
@@ -325,7 +347,7 @@ export class AgentManager {
     const managed = this.#sessions.get(sessionId);
     if (!managed) return;
     if (status === "idle" || status === "error") {
-      if (managed.current.some((e) => e.render)) {
+      if (managed.current.some((e) => e.render || e.media)) {
         managed.saved = managed.current;
         managed.writes = this.#saveReply(managed, managed.saved);
       }

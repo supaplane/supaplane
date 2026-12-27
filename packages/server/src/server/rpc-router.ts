@@ -1,6 +1,11 @@
 import { z } from "zod";
 import type { Logger } from "pino";
-import { SupaplaneError, type RpcRequest, type RpcResponse } from "@echohello/protocol";
+import {
+  MediaReadSchema,
+  SupaplaneError,
+  type RpcRequest,
+  type RpcResponse,
+} from "@echohello/protocol";
 
 import type { AgentManager } from "./agent/agent-manager.js";
 import type { WorkspaceRegistry } from "./workspace-registry.js";
@@ -58,6 +63,10 @@ export class RpcRouter {
 
   async #route(req: RpcRequest): Promise<unknown> {
     switch (req.rpc) {
+      case "media.read": {
+        const { sessionId, id } = MediaReadSchema.parse(req.args);
+        return this.#agents.mediaStore(sessionId).read(id);
+      }
       case "provider.list":
         return { providers: this.#agents.providerIds() };
       case "provider.models":

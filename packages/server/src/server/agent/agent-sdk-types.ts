@@ -1,4 +1,4 @@
-import type { AgentEvent, ProviderModel, ProviderMode } from "@echohello/protocol";
+import type { MediaPost, AgentEvent, ProviderModel, ProviderMode } from "@echohello/protocol";
 
 /**
  * The seam between the daemon and agent runtimes (see docs/providers.md).
@@ -65,6 +65,7 @@ export interface AgentSessionHandle {
 }
 
 export interface CreateSessionArgs {
+  postMedia?: (input: MediaPost) => Promise<void>;
   cwd: string;
   modelId?: string;
   modeId?: string;
@@ -72,6 +73,7 @@ export interface CreateSessionArgs {
 }
 
 export interface ResumeSessionArgs {
+  postMedia?: CreateSessionArgs["postMedia"];
   handle: PersistenceHandle;
   cwd: string;
   overrides?: {

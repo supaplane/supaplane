@@ -244,3 +244,21 @@ it("merges two restored visuals with live Markdown once", () => {
     "After",
   ]);
 });
+
+it("deduplicates a captured gallery on reconnect", () => {
+  const media = [{ id: crypto.randomUUID(), mime: "image/png" as const, alt: "Chart" }];
+  const event = {
+    type: "message.final" as const,
+    partId: "gallery",
+    text: "Frames",
+    sessionId: "s",
+    ts: 1,
+    media,
+  };
+  const state = reduceWorkbench(initialWorkbench(), { type: "event", event });
+  expect(
+    reduceWorkbench(state, { type: "restore", replies: [event] }).transcripts.s?.map(
+      (e) => e.media,
+    ),
+  ).toEqual([media]);
+});

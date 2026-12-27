@@ -11,6 +11,7 @@ import {
   type SDKUserMessage,
 } from "@anthropic-ai/claude-agent-sdk";
 import {
+  MediaPostSchema,
   HtmlRenderSchema,
   ProviderError,
   type ProviderModel,
@@ -187,6 +188,7 @@ export class ClaudeAgentClient implements AgentClient {
     return this.#spawn(
       {
         cwd: args.cwd,
+        ...(args.postMedia ? { postMedia: args.postMedia } : {}),
         ...(modelId !== undefined ? { modelId } : {}),
         ...(modeId !== undefined ? { modeId } : {}),
       },
@@ -257,6 +259,30 @@ export class ClaudeAgentClient implements AgentClient {
           ...createSdkMcpServer({
             name: "supaplane",
             tools: [
+              tool(
+                "media_post",
+                "Display 1-4 relative workspace files inline. Supply alt text for each and optional WebVTT captions, plus an optional gallery caption. PNG, JPEG, GIF, WebP, WAV, MP4 or WebM up to 8 MiB each.",
+                MediaPostSchema.shape,
+                async (input) => {
+                  try {
+                    if (args.postMedia) {
+                      await args.postMedia(MediaPostSchema.parse(input));
+                      return { content: [{ type: "text", text: "Media displayed." }] };
+                    }
+                  } catch {
+                    /* Do not return local paths to the model. */
+                  }
+                  return {
+                    isError: true,
+                    content: [
+                      {
+                        type: "text",
+                        text: "Could not display media. Check file type, size and workspace path.",
+                      },
+                    ],
+                  };
+                },
+              ),
               tool(
                 "html_render",
                 "Show a self-contained interactive HTML fragment inline between Markdown messages. Include inline CSS and JS only, no network or host calls. Supply a title and a plain text fallback. Maximum 64 KiB.",

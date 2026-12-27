@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import markOnDark from "../../../brand/mark/brand-mark-on-dark.svg";
 import markOnLight from "../../../brand/mark/brand-mark-on-light.svg";
+import { MediaReader } from "./components/media-reply.js";
 import { AgentTranscript } from "./components/AgentTranscript.js";
 import { Composer } from "./components/Composer.js";
 import { ConnectionBanner } from "./components/ConnectionBanner.js";
@@ -30,6 +31,7 @@ export function App() {
     connection,
     operation,
     stoppingSessionId,
+    readMedia,
     dispatch,
     send,
     stop,
@@ -434,11 +436,13 @@ export function App() {
                   </button>
                 </div>
               )}
-              <AgentTranscript
-                entries={state.transcripts[session.sessionId] ?? []}
-                sessionId={session.sessionId}
-                status={session.status}
-              />
+              <MediaReader.Provider value={{ readMedia, sessionId: session.sessionId }}>
+                <AgentTranscript
+                  entries={state.transcripts[session.sessionId] ?? []}
+                  sessionId={session.sessionId}
+                  status={session.status}
+                />
+              </MediaReader.Provider>
             </>
           ) : (
             <EmptyState

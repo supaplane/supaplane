@@ -1,3 +1,4 @@
+import { MediaReply } from "./media-reply.js";
 import { InteractiveReply } from "./interactive-reply.js";
 import {
   lazy,
@@ -54,6 +55,8 @@ const TranscriptItem = memo(function TranscriptItem({
   activePermission: boolean;
   streaming: boolean;
 }) {
+  if (entry.kind === "message" && entry.media)
+    return <MediaReply items={entry.media} caption={entry.text} />;
   if (entry.kind === "message" && entry.render)
     return <InteractiveReply key={entry.id} visual={entry.render} />;
   if (entry.kind === "message") {

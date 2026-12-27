@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { SupaplaneClient } from "@echohello/client";
 import {
+  MediaDataSchema,
   MessageFinalSchema,
   SessionStateSchema,
   SupaplaneError,
@@ -30,6 +31,7 @@ interface WorkbenchController {
   connection: RendererConnection | null;
   operation: "workspace" | "session" | null;
   stoppingSessionId: string | null;
+  readMedia: (sessionId: string, id: string) => Promise<z.infer<typeof MediaDataSchema>>;
   dispatch: (action: WorkbenchAction) => void;
   send: () => void;
   stop: () => void;
@@ -363,6 +365,11 @@ export function useWorkbench(): WorkbenchController {
     connection,
     operation,
     stoppingSessionId,
+    readMedia: useCallback(
+      async (sessionId: string, id: string) =>
+        MediaDataSchema.parse(await connectedClient().rpc("media.read", { sessionId, id })),
+      [],
+    ),
     dispatch,
     send,
     stop,

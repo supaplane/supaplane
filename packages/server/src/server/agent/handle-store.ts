@@ -1,3 +1,4 @@
+import { MediaStore } from "./media-store.js";
 import { createHash, randomUUID } from "node:crypto";
 import { MessageFinalSchema, type MessageFinal } from "@echohello/protocol";
 import { rename, mkdir, readFile, writeFile } from "node:fs/promises";
@@ -16,6 +17,9 @@ export class HandleStore {
     this.#home = supaplaneHome;
   }
 
+  media(cwd: string, handle: PersistenceHandle) {
+    return new MediaStore(this.#home, cwd, handle);
+  }
   async save(cwd: string, handle: PersistenceHandle): Promise<void> {
     const dir = this.#dirFor(cwd);
     await mkdir(dir, { recursive: true });

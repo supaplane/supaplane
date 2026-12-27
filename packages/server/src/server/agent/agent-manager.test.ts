@@ -1,4 +1,4 @@
-import { mkdtemp } from "node:fs/promises";
+import { mkdtemp, writeFile, unlink, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -60,11 +60,13 @@ class HoldingClient implements AgentClient {
   readonly providerId = "fake";
   last: HoldingSession | undefined;
   emit?: AgentEventSink;
+  post?: CreateSessionArgs["postMedia"];
 
   createSession(_args: CreateSessionArgs, _emit: AgentEventSink): Promise<AgentSessionHandle> {
     const session = new HoldingSession();
     this.last = session;
     this.emit = _emit;
+    this.post = _args.postMedia;
     return Promise.resolve({
       session,
       handle: { provider: this.providerId, sessionId: "upstream" },
@@ -145,4 +147,40 @@ it("restores a visual reply under the resumed session ID", async () => {
   const parts = manager.visualReply(resumed.sessionId);
   expect(parts.map((p) => p.text)).toEqual(["Before", "42", "After"]);
   expect(parts[1]).toMatchObject({ sessionId: resumed.sessionId, render });
+});
+
+it("keeps captured media scoped across reconnect and resume", async () => {
+  const cwd = await mkdtemp(join(tmpdir(), "media-"));
+  const manager = new AgentManager({ handleStore: new HandleStore(cwd), logger: silentLogger });
+  const provider = new HoldingClient();
+  manager.registerProvider(provider);
+  const first = await manager.startSession({ workspaceId: "ws", cwd, providerId: "fake" });
+  const png =
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
+  const path = join(cwd, "chart.png");
+  await writeFile(path, Buffer.from(png, "base64"));
+  await symlink(path, join(cwd, "alias.png"));
+  await writeFile(join(cwd, "fake.png"), "<svg>not a PNG</svg>");
+  for (const input of ["../chart.png", path, "alias.png", "fake.png"]) {
+    await expect(provider.post?.({ items: [{ path: input, alt: "Chart" }] })).rejects.toThrow();
+  }
+  await provider.post?.({ items: [{ path: "chart.png", alt: "Chart" }] });
+  await unlink(path);
+  provider.emit?.({ type: "status", status: "idle", ts: 4 });
+  const id = manager.visualReply(first.sessionId)[0]?.media?.[0]?.id ?? "";
+  expect(await manager.mediaStore(first.sessionId).read(id)).toEqual({
+    base64: png,
+    mime: "image/png",
+  });
+  await expect(
+    new HandleStore(cwd).media(cwd, { sessionId: "other", provider: "fake" }).read(id),
+  ).rejects.toThrow();
+  await manager.disposeSession(first.sessionId);
+  const resumed = await manager.resumeSession({
+    workspaceId: "ws",
+    cwd,
+    handle: { provider: "fake", sessionId: "upstream" },
+  });
+  expect(manager.visualReply(resumed.sessionId)[0]?.media?.[0]?.id).toBe(id);
+  expect((await manager.mediaStore(resumed.sessionId).read(id)).base64).toBe(png);
 });
