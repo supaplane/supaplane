@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { execFile } from "node:child_process";
 
 import {
@@ -27,6 +28,7 @@ import type {
   ImportableSession,
   ResumeSessionArgs,
 } from "../../agent-sdk-types.js";
+import { VisualPermissions } from "./visual-permissions.js";
 import { ClaudeToolCallMapper } from "./tool-call-mapper.js";
 
 const CLAUDE_MODELS: ProviderModel[] = [
@@ -71,6 +73,7 @@ class ClaudeAgentSession implements AgentSession {
   readonly #sessionId: () => string;
 
   constructor(
+    readonly permissions: VisualPermissions,
     query_: Query,
     queue: MessageQueue,
     abortController: AbortController,
@@ -104,7 +107,14 @@ class ClaudeAgentSession implements AgentSession {
     this.#queue.push(message);
   }
 
+  listPendingPermissions() {
+    return this.permissions.list();
+  }
+  resolvePermission(id: string, decision: import("../../agent-sdk-types.js").PermissionDecision) {
+    return this.permissions.decide(id, decision);
+  }
   async abort(): Promise<void> {
+    this.permissions.cancel();
     try {
       await this.#query.interrupt();
     } catch {
@@ -113,6 +123,7 @@ class ClaudeAgentSession implements AgentSession {
   }
 
   dispose(): Promise<void> {
+    this.permissions.cancel();
     this.#queue.close();
     this.#query.close();
     this.#abortController.abort();
@@ -251,7 +262,10 @@ export class ClaudeAgentClient implements AgentClient {
   ): Promise<AgentSessionHandle> {
     const queue = new MessageQueue();
     const abortController = new AbortController();
+    const sessionId = resumeSessionId ?? randomUUID();
+    const permissions = new VisualPermissions(emit);
     const options: Options = {
+      canUseTool: permissions.request,
       cwd: args.cwd,
       abortController,
       mcpServers: {
@@ -295,20 +309,10 @@ export class ClaudeAgentClient implements AgentClient {
       },
       permissionMode: resolvePermissionMode(args.modeId),
       ...(args.modelId !== undefined ? { model: args.modelId } : {}),
-      ...(resumeSessionId !== undefined ? { resume: resumeSessionId } : {}),
+      ...(resumeSessionId !== undefined ? { resume: resumeSessionId } : { sessionId }),
     };
 
-    let upstreamSessionId: string | undefined;
-    let upstreamModel: string | undefined;
     const mapper = new ClaudeToolCallMapper();
-
-    let resolveInit!: () => void;
-    let rejectInit!: (err: unknown) => void;
-    const initSeen = new Promise<void>((resolvePromise, rejectPromise) => {
-      resolveInit = resolvePromise;
-      rejectInit = rejectPromise;
-    });
-
     let queryHandle: Query;
     try {
       queryHandle = query({ prompt: queue.iterate(), options });
@@ -319,11 +323,6 @@ export class ClaudeAgentClient implements AgentClient {
     const consume = async (): Promise<void> => {
       try {
         for await (const message of queryHandle) {
-          if (message.type === "system" && message.subtype === "init") {
-            upstreamSessionId = message.session_id;
-            upstreamModel = message.model;
-            resolveInit();
-          }
           for (const event of mapper.map(message)) {
             emit(event);
           }
@@ -332,7 +331,7 @@ export class ClaudeAgentClient implements AgentClient {
         const error =
           err instanceof Error ? err : new ProviderError({ message: String(err), cause: err });
         if (abortController.signal.aborted) return;
-        rejectInit(error);
+
         emit({
           type: "error",
           code: "provider_error",
@@ -343,11 +342,18 @@ export class ClaudeAgentClient implements AgentClient {
     };
     void consume();
 
-    const timeout = setTimeout(() => {
-      rejectInit(new ProviderError({ code: "timeout", message: "claude init timed out" }));
-    }, INIT_TIMEOUT_MS);
+    // Streaming input only yields a system init message after the first prompt.
+    let timeout: ReturnType<typeof setTimeout> | undefined;
     try {
-      await initSeen;
+      await Promise.race([
+        queryHandle.initializationResult(),
+        new Promise<never>((_, reject) => {
+          timeout = setTimeout(
+            () => reject(new ProviderError({ code: "timeout", message: "claude init timed out" })),
+            INIT_TIMEOUT_MS,
+          );
+        }),
+      ]);
     } catch (err) {
       queue.close();
       queryHandle.close();
@@ -355,12 +361,13 @@ export class ClaudeAgentClient implements AgentClient {
     } finally {
       clearTimeout(timeout);
     }
-
-    if (upstreamSessionId === undefined) {
-      throw new ProviderError({ message: "claude init did not yield a session id" });
-    }
-    const sessionId = upstreamSessionId;
-    const session = new ClaudeAgentSession(queryHandle, queue, abortController, () => sessionId);
+    const session = new ClaudeAgentSession(
+      permissions,
+      queryHandle,
+      queue,
+      abortController,
+      () => sessionId,
+    );
 
     return {
       session,
@@ -369,7 +376,7 @@ export class ClaudeAgentClient implements AgentClient {
         sessionId,
         metadata: {
           cwd: args.cwd,
-          ...(upstreamModel !== undefined ? { modelId: upstreamModel } : {}),
+          ...(args.modelId !== undefined ? { modelId: args.modelId } : {}),
           ...(args.modeId !== undefined ? { modeId: args.modeId } : {}),
         },
       },

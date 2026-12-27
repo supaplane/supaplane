@@ -33,6 +33,7 @@ interface WorkbenchController {
   stoppingSessionId: string | null;
   readMedia: (sessionId: string, id: string) => Promise<z.infer<typeof MediaDataSchema>>;
   dispatch: (action: WorkbenchAction) => void;
+  decideVisual: (requestId: string, decision: "allow" | "deny") => void;
   send: () => void;
   stop: () => void;
   openWorkspace: (cwd: string) => void;
@@ -371,6 +372,13 @@ export function useWorkbench(): WorkbenchController {
       [],
     ),
     dispatch,
+    decideVisual: (requestId, decision) => {
+      try {
+        connectedClient().sendCommand({ type: "permission.resolve", requestId, decision });
+      } catch (error) {
+        dispatch({ type: "error", message: errorMessage(error) });
+      }
+    },
     send,
     stop,
     openWorkspace,
