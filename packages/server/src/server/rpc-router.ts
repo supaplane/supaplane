@@ -81,6 +81,11 @@ export class RpcRouter {
         const args = WorkspaceArgsSchema.parse(req.args);
         return { worktrees: await this.#worktrees.listWorktrees(args.workspaceId) };
       }
+      case "app.status": {
+        return this.#agents.apps.status(req.args);
+      }
+      case "app.call":
+        return this.#agents.apps.call(req.args);
       case "session.list": {
         const args = SessionListArgsSchema.parse(req.args ?? {});
         const sessions = this.#agents.listSessions(args.workspaceId);

@@ -8,6 +8,7 @@ import { createHttpApp } from "./http-app.js";
 import { createLogger } from "./logger.js";
 import { resolveSupaplaneHome, SUPAPLANE_VERSION } from "./paths.js";
 import { AgentManager } from "./server/agent/agent-manager.js";
+import { AppHost } from "./server/agent/app-host.js";
 import { loadConfigOverlay, providerOverridesFromOverlay } from "./server/agent/config-overlay.js";
 import { HandleStore } from "./server/agent/handle-store.js";
 import { buildProviders } from "./server/agent/provider-factory.js";
@@ -71,8 +72,12 @@ export async function startDaemon(args?: {
   const httpServer = createServer(httpApp);
 
   const handleStore = new HandleStore(supaplaneHome);
-  const agentManager = new AgentManager({ handleStore, logger });
   const overlay = await loadConfigOverlay(supaplaneHome);
+  const agentManager = new AgentManager({
+    handleStore,
+    logger,
+    apps: new AppHost(overlay.mcpApps),
+  });
   for (const provider of buildProviders(providerOverridesFromOverlay(overlay), logger)) {
     agentManager.registerProvider(provider);
   }

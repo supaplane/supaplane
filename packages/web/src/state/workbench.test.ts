@@ -223,6 +223,30 @@ describe("workbench user flows", () => {
   });
 });
 
+it("replays a saved app once without invoking its entry tool", () => {
+  const app = {
+    id: crypto.randomUUID(),
+    server: "tasks",
+    uri: "ui://tasks/list",
+    html: "<b>Tasks</b>",
+    entry: "list",
+    actions: ["complete"],
+    arguments: {},
+    result: { content: [], structuredContent: { tasks: ["Check charts"] } },
+  };
+  const event = {
+    type: "message.final" as const,
+    partId: app.id,
+    text: "Tasks",
+    sessionId: "s",
+    ts: 1,
+    app,
+  };
+  const restored = reduceWorkbench(initialWorkbench(), { type: "restore", replies: [event] });
+  const state = reduceWorkbench(restored, { type: "event", event });
+  expect(state.transcripts.s?.map((e) => e.app)).toEqual([app]);
+});
+
 it("merges two restored visuals with live Markdown once", () => {
   const replies = ["Before", "Chart", "Between", "Calculator", "After"].map((text, ts) => ({
     type: "message.final" as const,

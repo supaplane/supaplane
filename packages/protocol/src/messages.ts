@@ -1,3 +1,4 @@
+import { McpAppSchema } from "./mcp-app.js";
 import { z } from "zod";
 
 import { ErrorCodeSchema } from "./errors.js";
@@ -189,6 +190,7 @@ const MediaItemSchema = z.object({
 });
 export type MediaItem = z.infer<typeof MediaItemSchema>;
 export const MessageFinalSchema = z.object({
+  app: McpAppSchema.optional(),
   type: z.literal("message.final"),
   render: HtmlRenderSchema.optional(),
   media: z.array(MediaItemSchema).min(1).max(4).optional(),
