@@ -312,7 +312,7 @@ export class AgentManager {
   }
   visualReply(sessionId: string) {
     const managed = this.#requireSession(sessionId);
-    return managed.current.some((e) => e.render || e.media) ? managed.current : managed.saved;
+    return managed.current.some(isVisual) ? managed.current : managed.saved;
   }
   async #saveReply(managed: ManagedSession, reply: MessageFinal[]) {
     try {
@@ -347,7 +347,7 @@ export class AgentManager {
     const managed = this.#sessions.get(sessionId);
     if (!managed) return;
     if (status === "idle" || status === "error") {
-      if (managed.current.some((e) => e.render || e.media)) {
+      if (managed.current.some(isVisual)) {
         managed.saved = managed.current;
         managed.writes = this.#saveReply(managed, managed.saved);
       }
@@ -394,6 +394,10 @@ export class AgentManager {
 }
 
 const SESSION_ID_BYTES = 9;
+
+function isVisual(part: MessageFinal): boolean {
+  return !!part.render || "media" in part || "app" in part;
+}
 
 function newSessionId(): string {
   return `ses_${randomBytes(SESSION_ID_BYTES).toString("base64url")}`;
