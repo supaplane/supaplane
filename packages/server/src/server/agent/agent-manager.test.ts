@@ -110,7 +110,13 @@ describe("AgentManager permission resolution", () => {
       payload: { options },
       ts: 42,
     });
+    const second = session.gate.wait("perm_2", options, {
+      reason: "run",
+      payload: { options },
+      ts: 43,
+    });
     const listed = manager.listSessions();
+    expect(listed[0]?.pendingPermissionCount).toBe(2);
     expect(listed).toHaveLength(1);
     expect(listed[0]?.pendingPermission).toEqual({
       requestId: "perm_1",
@@ -120,6 +126,9 @@ describe("AgentManager permission resolution", () => {
     });
     manager.resolvePermission("perm_1", "deny");
     await expect(pending).resolves.toEqual({ outcome: "selected", optionId: "no" });
+    expect(manager.listSessions()[0]?.pendingPermissionCount).toBe(1);
+    manager.resolvePermission("perm_2", "deny");
+    await second;
     expect(manager.listSessions()[0]?.pendingPermission).toBeUndefined();
     expect(() => manager.resolvePermission("perm_1", "allow")).toThrow(
       /Unknown permission request/,

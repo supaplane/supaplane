@@ -25,6 +25,35 @@ const meta = {
         workspaceId: "workbench",
         providerId: "claude",
         title: "Fold design system",
+        providerActivity: {
+          selectedBindingId: "H1",
+          bindings: [
+            {
+              bindingId: "C1",
+              providerId: "codex",
+              participating: true,
+              working: false,
+              approvals: 1,
+              recoverable: false,
+            },
+            {
+              bindingId: "H1",
+              providerId: "claude",
+              participating: true,
+              working: true,
+              approvals: 0,
+              recoverable: false,
+            },
+            {
+              bindingId: "O1",
+              providerId: "opencode",
+              participating: false,
+              working: false,
+              approvals: 0,
+              recoverable: true,
+            },
+          ],
+        },
         status: "running",
         startedAt: 0,
         updatedAt: 0,
@@ -57,7 +86,7 @@ const meta = {
     const [workspaceId, setWorkspaceId] = useState(args.selectedWorkspaceId);
     const [sessionId, setSessionId] = useState(args.selectedSessionId);
     return (
-      <div className="h-96 w-[var(--fold-layout-sidebar-w)] max-w-full overflow-hidden rounded-xl border border-fold-border">
+      <div className="h-[520px] w-[var(--fold-layout-sidebar-w)] max-w-full overflow-hidden rounded-xl border border-fold-border">
         <WorkspaceSidebar
           {...args}
           selectedWorkspaceId={workspaceId}

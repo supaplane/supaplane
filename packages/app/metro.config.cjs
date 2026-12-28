@@ -1,6 +1,8 @@
+const path = require("node:path");
 const { getDefaultConfig } = require("expo/metro-config");
 
 const config = getDefaultConfig(__dirname);
+config.watchFolders.push(path.resolve(__dirname, "../../brand/providers"));
 const javascriptExtension = ".js";
 
 // Keep explicit ESM specifiers while Metro bundles the TypeScript sources.

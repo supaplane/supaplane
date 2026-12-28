@@ -1,3 +1,5 @@
+import { providerBrand } from "@echohello/client";
+import { ProviderMark } from "./components/provider-coins.js";
 import { useEffect, useRef, useState } from "react";
 import markOnDark from "../../../brand/mark/brand-mark-on-dark.svg";
 import markOnLight from "../../../brand/mark/brand-mark-on-light.svg";
@@ -591,20 +593,22 @@ export function App() {
               />
             ) : (
               <>
-                <label className="select-label" htmlFor="provider">
-                  Agent provider
-                </label>
-                <select
-                  id="provider"
-                  value={provider}
-                  onChange={(event) => setProvider(event.target.value)}
-                >
+                <fieldset className="provider-options">
+                  <legend>Agent provider</legend>
                   {state.hello?.capabilities.providers.map((id) => (
-                    <option key={id} value={id}>
-                      {id}
-                    </option>
+                    <label key={id}>
+                      <ProviderMark id={id} />
+                      {providerBrand(id).label}
+                      <input
+                        type="radio"
+                        name="provider"
+                        value={id}
+                        checked={provider === id}
+                        onChange={() => setProvider(id)}
+                      />
+                    </label>
                   ))}
-                </select>
+                </fieldset>
                 <p className="muted">
                   The provider uses its existing CLI configuration and credentials on your computer.
                   Model and mode changes are not available here yet.
