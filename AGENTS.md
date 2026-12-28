@@ -30,6 +30,7 @@ bun run typecheck     # check cast, protocol, client, server, CLI and web
 bun run lint          # oxlint
 bun run format        # oxfmt
 bun run test          # Vitest suite used by CI, including workflow tests
+bun test              # Full suite discovered by Bun's own test runner
 
 # Dev loops
 mise run dev          # daemon with watch
@@ -86,7 +87,8 @@ Never import backwards — if you find yourself needing to import `@echohello/we
 ## Git
 
 - Branch from `main`. Use conventional commits for readability. See [Development](docs/development.md#releases) for nightly and manual stable releases.
-- PRs target `main`. CI runs typecheck + lint + test.
+- PRs target `main`. The required `all checks pass` status gates lint, formatting, typecheck, build, Vitest, and the full `bun test` suite. CI also runs the focused daemon envelope test under Bun. Run both test suites and the focused checks for your change before opening a PR.
+- Publish a native GitHub PR artifact tied to the tested commit. Include commands, results, and any skipped checks. Attach shareable screenshots or clips directly with `gh` when the change has visual behaviour. Use text evidence for nonvisual changes and verify the artifact and required checks against the latest PR head.
 - Never commit `.env`, `dist/`, `node_modules/`, `*.log`, `daemon-keypair.json`, `server-id`.
 
 ## Skill system
