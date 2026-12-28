@@ -9,6 +9,7 @@ import {
   type Options,
   type PermissionMode,
   type Query,
+  type SDKMessage,
   type SDKUserMessage,
 } from "@anthropic-ai/claude-agent-sdk";
 import {
@@ -60,22 +61,30 @@ const MODE_TO_PERMISSION: Record<string, PermissionMode> = {
 
 const INIT_TIMEOUT_MS = 30_000;
 
+type ClaudeQuery = Pick<Query, "close" | "interrupt"> &
+  AsyncIterable<SDKMessage> & {
+    initializationResult(): Promise<unknown>;
+  };
+
+type StartClaudeQuery = (...args: Parameters<typeof query>) => ClaudeQuery;
+
 export interface ClaudeAgentClientOptions {
   /** Override the provider id (used by config overlays that alias the provider). */
   id?: string;
   /** Provider binary + args, e.g. `["claude"]`. */
   command?: string[];
+  query?: StartClaudeQuery;
 }
 
 class ClaudeAgentSession implements AgentSession {
-  readonly #query: Query;
+  readonly #query: ClaudeQuery;
   readonly #queue: MessageQueue;
   readonly #abortController: AbortController;
   readonly #sessionId: () => string;
 
   constructor(
     readonly permissions: VisualPermissions,
-    query_: Query,
+    query_: ClaudeQuery,
     queue: MessageQueue,
     abortController: AbortController,
     sessionId: () => string,
@@ -178,10 +187,12 @@ class MessageQueue {
 export class ClaudeAgentClient implements AgentClient {
   readonly providerId: string;
   readonly #command: string[];
+  readonly #query: StartClaudeQuery;
 
   constructor(options: ClaudeAgentClientOptions = {}) {
     this.providerId = options.id ?? "claude";
     this.#command = options.command ?? ["claude"];
+    this.#query = options.query ?? query;
   }
 
   createSession(args: CreateSessionArgs, emit: AgentEventSink): Promise<AgentSessionHandle> {
@@ -336,9 +347,9 @@ export class ClaudeAgentClient implements AgentClient {
     };
 
     const mapper = new ClaudeToolCallMapper();
-    let queryHandle: Query;
+    let queryHandle: ClaudeQuery;
     try {
-      queryHandle = query({ prompt: queue.iterate(), options });
+      queryHandle = this.#query({ prompt: queue.iterate(), options });
     } catch (err) {
       throw new ProviderError({ message: "failed to start claude session", cause: err });
     }

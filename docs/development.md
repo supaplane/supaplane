@@ -67,7 +67,7 @@ bun run test         # Vitest suite used by CI, including workflow tests
 bun run knip         # dead-code detection
 ```
 
-`bun test` invokes Bun's own test runner. It currently skips the workflow tests under `.github/`, so use `bun run test` for the full configured suite. CI also runs the daemon envelope tests under Bun to cover runtime-specific behaviour such as WebSocket shutdown. Lefthook runs Vitest and Knip before pushes.
+`bun test` invokes Bun's own test runner. The required `all checks pass` status gates both the full Bun run and `bun run test` (Vitest), which includes the workflow tests under `.github/`. CI also runs the focused daemon envelope tests under Bun to cover runtime-specific behaviour such as WebSocket shutdown. Lefthook runs Vitest and Knip before pushes.
 
 ## Dev loops
 
