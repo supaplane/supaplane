@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import markOnDark from "../../../brand/mark/brand-mark-on-dark.svg";
 import markOnLight from "../../../brand/mark/brand-mark-on-light.svg";
+import { MediaReader } from "./components/media-reply.js";
 import { AgentTranscript } from "./components/AgentTranscript.js";
 import { Composer } from "./components/Composer.js";
 import { ConnectionBanner } from "./components/ConnectionBanner.js";
@@ -30,7 +31,9 @@ export function App() {
     connection,
     operation,
     stoppingSessionId,
+    readMedia,
     dispatch,
+    decideVisual,
     send,
     stop,
     openWorkspace,
@@ -57,6 +60,7 @@ export function App() {
   const connected = state.connection === "connected";
   const ready = connected && state.synchronised && !operation;
   const workspaceName = workspace ? workspaceLabel(workspace) : "Workspaces";
+  const approval = session?.pendingPermission;
   const sessionName = session ? (session.title ?? `${session.providerId} session`) : null;
   const workspaceSessions = state.sessions.filter(
     (value) => value.workspaceId === workspace?.workspaceId,
@@ -434,11 +438,13 @@ export function App() {
                   </button>
                 </div>
               )}
-              <AgentTranscript
-                entries={state.transcripts[session.sessionId] ?? []}
-                sessionId={session.sessionId}
-                status={session.status}
-              />
+              <MediaReader.Provider value={{ readMedia, sessionId: session.sessionId }}>
+                <AgentTranscript
+                  entries={state.transcripts[session.sessionId] ?? []}
+                  sessionId={session.sessionId}
+                  status={session.status}
+                />
+              </MediaReader.Provider>
             </>
           ) : (
             <EmptyState
@@ -457,24 +463,49 @@ export function App() {
               <p className="mono detail-path">{workspace.cwd}</p>
             </EmptyState>
           )}
-          {session && (
-            <Composer
-              session={session}
-              draft={session ? (state.drafts[session.sessionId] ?? "") : ""}
-              connected={connected}
-              synchronised={state.synchronised}
-              stopping={!!session && stoppingSessionId === session.sessionId}
-              enabled={canSend(state) && !operation}
-              pending={session ? (state.pending[session.sessionId]?.phase ?? null) : null}
-              onChange={(value) => {
-                if (session) dispatch({ type: "draft", sessionId: session.sessionId, value });
-              }}
-              onSend={send}
-              onStop={stop}
-              onDismissUncertain={() => {
-                if (session) dispatch({ type: "dismiss-uncertain", sessionId: session.sessionId });
-              }}
-            />
+          {approval &&
+          typeof approval.payload === "object" &&
+          approval.payload !== null &&
+          "visualTool" in approval.payload ? (
+            <section className="permission-card" aria-label="Visual permission">
+              <strong>{approval.reason}</strong>
+              <pre style={{ maxHeight: 140, overflow: "auto", whiteSpace: "pre-wrap" }}>
+                {JSON.stringify(approval.payload, null, 2)}
+              </pre>
+              <div className="permission-actions">
+                <Button
+                  variant="secondary"
+                  disabled={!ready}
+                  onClick={() => decideVisual(approval.requestId, "deny")}
+                >
+                  Deny
+                </Button>
+                <Button disabled={!ready} onClick={() => decideVisual(approval.requestId, "allow")}>
+                  Allow once
+                </Button>
+              </div>
+            </section>
+          ) : (
+            session && (
+              <Composer
+                session={session}
+                draft={session ? (state.drafts[session.sessionId] ?? "") : ""}
+                connected={connected}
+                synchronised={state.synchronised}
+                stopping={!!session && stoppingSessionId === session.sessionId}
+                enabled={canSend(state) && !operation}
+                pending={session ? (state.pending[session.sessionId]?.phase ?? null) : null}
+                onChange={(value) => {
+                  if (session) dispatch({ type: "draft", sessionId: session.sessionId, value });
+                }}
+                onSend={send}
+                onStop={stop}
+                onDismissUncertain={() => {
+                  if (session)
+                    dispatch({ type: "dismiss-uncertain", sessionId: session.sessionId });
+                }}
+              />
+            )
           )}
         </main>
         <div className="inspection-slot" id="workspace-inspection" hidden={!inspectionOpen}>

@@ -149,9 +149,49 @@ export const HtmlRenderSchema = z
   .strict();
 export type HtmlRender = z.infer<typeof HtmlRenderSchema>;
 
+const MediaMimeSchema = z.enum([
+  "image/png",
+  "image/jpeg",
+  "image/gif",
+  "image/webp",
+  "audio/wav",
+  "video/mp4",
+  "video/webm",
+]);
+const CaptionsSchema = z.string().startsWith("WEBVTT").max(8000).optional();
+const AltSchema = z.string().trim().min(1).max(300);
+export const MediaPostSchema = z
+  .object({
+    items: z
+      .array(
+        z
+          .object({ path: z.string().min(1).max(1024), alt: AltSchema, captions: CaptionsSchema })
+          .strict(),
+      )
+      .min(1)
+      .max(4),
+    caption: z.string().trim().min(1).max(1000).optional(),
+  })
+  .strict();
+export type MediaPost = z.infer<typeof MediaPostSchema>;
+export const MediaReadSchema = z
+  .object({ sessionId: z.string().min(1), id: z.string().uuid() })
+  .strict();
+export const MediaDataSchema = z.object({
+  base64: z.string().max(11184812),
+  mime: MediaMimeSchema,
+});
+const MediaItemSchema = z.object({
+  id: z.string().uuid(),
+  mime: MediaMimeSchema,
+  alt: AltSchema,
+  captions: CaptionsSchema,
+});
+export type MediaItem = z.infer<typeof MediaItemSchema>;
 export const MessageFinalSchema = z.object({
   type: z.literal("message.final"),
   render: HtmlRenderSchema.optional(),
+  media: z.array(MediaItemSchema).min(1).max(4).optional(),
   sessionId: z.string(),
   partId: z.string(),
   text: z.string(),

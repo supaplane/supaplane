@@ -1,6 +1,7 @@
 import type {
   AgentEvent,
   HtmlRender,
+  MediaItem,
   MessageFinal,
   HelloAckMessage,
   SessionState,
@@ -14,6 +15,7 @@ export interface TranscriptEntry {
   ts: number;
   partId?: string;
   render?: HtmlRender;
+  media?: MediaItem[];
   streaming?: boolean;
   toolCallId?: string;
   detail?: unknown;
@@ -176,7 +178,12 @@ function appendEvent(state: WorkbenchState, event: AgentEvent): WorkbenchState {
       const index = entries.findIndex(
         (entry) => entry.partId === event.partId && entry.kind === kind,
       );
-      const visual = event.type === "message.final" && event.render ? { render: event.render } : {};
+      const visual =
+        event.type === "message.final" && event.media
+          ? { media: event.media }
+          : event.type === "message.final" && event.render
+            ? { render: event.render }
+            : {};
       if (index < 0) {
         entries.push({
           id,
@@ -464,6 +471,7 @@ export function reduceWorkbench(state: WorkbenchState, action: WorkbenchAction):
           text: event.text,
           ts: event.ts,
           ...(event.render ? { render: event.render } : {}),
+          ...(event.media ? { media: event.media } : {}),
         });
         transcripts[event.sessionId] = entries;
       }
