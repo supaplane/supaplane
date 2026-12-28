@@ -14,15 +14,18 @@ import {
 
 import type {
   AgentClient,
+  AppLauncher,
   AgentEventSink,
   AgentSession,
   PermissionDecision,
   PersistenceHandle,
   SessionScopedEvent,
 } from "./agent-sdk-types.js";
+import { AppHost } from "./app-host.js";
 import type { HandleStore } from "./handle-store.js";
 
 export interface AgentManagerOptions {
+  apps?: AppHost;
   handleStore: HandleStore;
   logger: Logger;
 }
@@ -72,7 +75,9 @@ export class AgentManager {
   onAgentEvent: ((event: AgentEvent) => void) | undefined;
   onSessionState: ((state: SessionState) => void) | undefined;
 
+  readonly apps: AppHost;
   constructor(options: AgentManagerOptions) {
+    this.apps = options.apps ?? new AppHost([]);
     this.#handleStore = options.handleStore;
     this.#logger = options.logger.child({ module: "agent-manager" });
   }
@@ -125,6 +130,7 @@ export class AgentManager {
 
     const { session, handle } = await provider.createSession(
       {
+        apps: this.#launcher(sessionId, emit),
         cwd: args.cwd,
         postMedia: this.#poster(sessionId, emit),
         ...(args.modelId !== undefined ? { modelId: args.modelId } : {}),
@@ -184,6 +190,7 @@ export class AgentManager {
           sessionId: args.handle.sessionId,
           ...(metadata !== undefined && Object.keys(metadata).length > 0 ? { metadata } : {}),
         },
+        apps: this.#launcher(sessionId, emit),
         cwd: args.cwd,
         postMedia: this.#poster(sessionId, emit),
         ...(args.overrides !== undefined ? { overrides: args.overrides } : {}),
@@ -271,6 +278,7 @@ export class AgentManager {
     const managed = this.#sessions.get(sessionId);
     if (!managed) return;
     this.#sessions.delete(sessionId);
+    await this.apps.dispose(sessionId);
     await managed.writes;
     await managed.session.dispose().catch((err: unknown) => {
       this.#logger.warn({ err, sessionId }, "session dispose failed");
@@ -322,6 +330,26 @@ export class AgentManager {
       this.#logger.warn({ err }, "Could not save visual reply");
     }
   }
+  #launcher(sessionId: string, emit: AgentEventSink): AppLauncher {
+    return {
+      servers: this.apps.servers,
+      open: async (input) => {
+        this.#requireSession(sessionId);
+        const app = await this.apps.open(sessionId, input);
+        if (!this.#sessions.has(sessionId)) {
+          await this.apps.dispose(sessionId);
+          return;
+        }
+        emit({
+          type: "message.final",
+          ts: Date.now(),
+          partId: "app:" + app.id,
+          app,
+          text: app.server + " · " + app.entry,
+        });
+      },
+    };
+  }
   #makeSink(sessionId: string): AgentEventSink {
     return (event: SessionScopedEvent) => {
       const stamped = { ...event, sessionId } as AgentEvent;
@@ -331,7 +359,7 @@ export class AgentManager {
         const index = parts.findIndex((e) => e.partId === stamped.partId);
         if (index < 0) parts.push(stamped);
         else parts[index] = stamped;
-        while (parts.length > 128 || Buffer.byteLength(JSON.stringify(parts)) > 262144)
+        while (parts.length > 128 || Buffer.byteLength(JSON.stringify(parts)) > 655360)
           parts.shift();
       }
       if (stamped.type === "status") {

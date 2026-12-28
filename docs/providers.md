@@ -89,3 +89,63 @@ Provider-native tool calls are mapped to `ToolCallDetail` via per-provider mappe
 
 - Protocol types: `packages/protocol/src/provider-manifest.ts`
 - Research notes (one-obsidian): `Notes/2026-06-26 - Spanner - Paseo Agent Runtime Integrations (provider map).md`
+
+## Inline MCP Apps in Claude sessions
+
+To enable an app, add an entry to the top-level `mcpApps` list in the daemon user’s
+`~/.supaplane/config.json` and restart the daemon. For example, for a trusted local
+stdio server with a read-only `today` tool and a `complete` action:
+
+```json
+{
+  "mcpApps": [
+    {
+      "id": "tasks",
+      "command": "/absolute/path/to/tasks-server",
+      "args": [],
+      "entry": "today",
+      "actions": ["complete"]
+    }
+  ]
+}
+```
+
+This grants the daemon permission to run the configured executable as the local
+user and to invoke the entry tool with model-supplied arguments. Only configure
+servers and entry tools you trust. The server's read-only annotation is a hint.
+Use a separate executable per trust boundary. Workspace files cannot register
+apps through the tool. No apps are configured by default.
+
+Claude can call `mcp_app_open({server: "tasks", arguments: {}})`. The entry must
+advertise a UI resource (`_meta.ui.resourceUri` or `_meta["ui/resourceUri"]`),
+allow model visibility and declare `readOnlyHint: true`. The daemon reads the
+matching `ui://` resource as `text/html;profile=mcp-app`. Use self-contained HTML
+(up to 524288 characters) and small tool results (32768 serialised characters).
+The combined snapshot is limited to 614400 bytes. The daemon holds up to 16
+active or opening app connections until server exit or session disposal.
+
+When Claude requests permission to open the app, review the server and arguments
+in the composer area. **Allow once** approves only that invocation. **Deny**,
+cancellation and session disposal grant no permission. The app's later tool
+calls require their own decisions.
+
+Choose **Open app** in the web transcript. This implements a subset of the
+[2026-01-26 MCP Apps protocol](https://modelcontextprotocol.io/extensions/apps/overview)
+with initialisation, tool input and result notifications, ping and tool calls.
+The scripts-only frame has an opaque origin, a restrictive CSP and no direct
+daemon credentials. The bridge does not offer file access, external links,
+model messages or resource reads. CSP limits subrequests and is not a general
+network firewall. Ordinary HTML replies have no bridge.
+
+The web host asks for confirmation outside the frame for each action. Trusted
+daemon clients can issue RPCs directly. The daemon independently restricts calls
+to the live session, original app and configured app-visible tool names. Leave
+`actions` empty for a read-only view.
+
+The latest visual reply stores the initial HTML, arguments and tool result,
+including result metadata, in the local session snapshot. Connected clients
+can receive these values. Keep secrets out of app content. A web reconnect
+checks the original connection. A resumed session can show the snapshot with
+actions disabled. Reopening does not replay calls or preserve DOM state.
+For a local simulation, try **Workbench / Agent transcript apps / Embedded Tasks**
+in Storybook.

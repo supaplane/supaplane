@@ -64,9 +64,14 @@ export interface AgentSessionHandle {
   handle: PersistenceHandle;
 }
 
+export interface AppLauncher {
+  servers: string[];
+  open: (input: import("@echohello/protocol").AppOpen) => Promise<void>;
+}
 export interface CreateSessionArgs {
   postMedia?: (input: MediaPost) => Promise<void>;
   cwd: string;
+  apps?: AppLauncher;
   modelId?: string;
   modeId?: string;
   signal?: AbortSignal;
@@ -76,6 +81,7 @@ export interface ResumeSessionArgs {
   postMedia?: CreateSessionArgs["postMedia"];
   handle: PersistenceHandle;
   cwd: string;
+  apps?: AppLauncher;
   overrides?: {
     modelId?: string | undefined;
     modeId?: string | undefined;

@@ -1,3 +1,4 @@
+import { AppConfigSchema } from "./app-host.js";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 
@@ -10,6 +11,7 @@ import { ProviderOverrideSchema, type ProviderOverride } from "@echohello/protoc
  * the overlay is read once at daemon boot.
  */
 export const ConfigOverlaySchema = z.object({
+  mcpApps: z.array(AppConfigSchema).max(16).default([]),
   agents: z
     .object({
       providers: z.record(z.string(), ProviderOverrideSchema.omit({ id: true })).default({}),

@@ -3,6 +3,7 @@ import markOnDark from "../../../brand/mark/brand-mark-on-dark.svg";
 import markOnLight from "../../../brand/mark/brand-mark-on-light.svg";
 import { MediaReader } from "./components/media-reply.js";
 import { AgentTranscript } from "./components/AgentTranscript.js";
+import { AppConnection } from "./components/mcp-app.js";
 import { Composer } from "./components/Composer.js";
 import { ConnectionBanner } from "./components/ConnectionBanner.js";
 import { WorkspaceSidebar } from "./components/WorkspaceSidebar.js";
@@ -39,6 +40,8 @@ export function App() {
     openWorkspace,
     startSession,
     reconnect,
+    appStatus,
+    callApp,
   } = useWorkbench();
   const [theme, setTheme] = useState(initialTheme);
   const [dockedPanels, setDockedPanels] = useState(() => window.matchMedia(DOCKED_PANELS).matches);
@@ -162,7 +165,7 @@ export function App() {
     document.querySelector<HTMLTextAreaElement>(".composer-box textarea")?.focus();
   }
 
-  return (
+  const workbench = (
     <div className={`app-shell ${desktop ? `native-shell platform-${desktop.platform}` : ""}`}>
       <a className="skip-link" href="#conversation">
         Skip to conversation
@@ -635,5 +638,21 @@ export function App() {
         </Modal>
       )}
     </div>
+  );
+  return (
+    <AppConnection.Provider
+      value={
+        session
+          ? {
+              appStatus,
+              callApp,
+              sessionId: session.sessionId,
+              ready: connected && state.synchronised,
+            }
+          : null
+      }
+    >
+      {workbench}
+    </AppConnection.Provider>
   );
 }

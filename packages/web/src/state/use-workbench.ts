@@ -5,6 +5,9 @@ import {
   MessageFinalSchema,
   SessionStateSchema,
   SupaplaneError,
+  AppStatusSchema,
+  AppResultSchema,
+  type AppCall,
   WorkspaceStateSchema,
   type SessionState,
   type WorkspaceState,
@@ -38,6 +41,8 @@ interface WorkbenchController {
   stop: () => void;
   openWorkspace: (cwd: string) => void;
   startSession: (workspaceId: string, providerId: string) => void;
+  appStatus: (sessionId: string, appId: string) => Promise<boolean>;
+  callApp: (request: AppCall) => Promise<z.infer<typeof AppResultSchema>>;
   reconnect: (endpoint?: string) => void;
 }
 
@@ -383,6 +388,17 @@ export function useWorkbench(): WorkbenchController {
     stop,
     openWorkspace,
     startSession,
+    appStatus: useCallback(
+      async (sessionId: string, appId: string) =>
+        AppStatusSchema.parse(await connectedClient().rpc("app.status", { sessionId, appId }))
+          .connected,
+      [],
+    ),
+    callApp: useCallback(
+      async (request: AppCall) =>
+        AppResultSchema.parse(await connectedClient().rpc("app.call", request)),
+      [],
+    ),
     reconnect,
   };
 }

@@ -14,6 +14,7 @@ import {
 import { defaultRangeExtractor, useVirtualizer } from "@tanstack/react-virtual";
 import type { SessionState } from "@echohello/protocol";
 import type { TranscriptEntry } from "../state/workbench.js";
+import { AppReply } from "./mcp-app.js";
 import { MarkdownView } from "./MarkdownView.js";
 import { ToolEntry } from "./tool-entry.js";
 import { createTranscriptMeasurements } from "./transcript-measurements.js";
@@ -60,6 +61,7 @@ const TranscriptItem = memo(function TranscriptItem({
   if (entry.kind === "message" && entry.render)
     return <InteractiveReply key={entry.id} visual={entry.render} />;
   if (entry.kind === "message") {
+    if (entry.app) return <AppReply key={entry.app.id} app={entry.app} />;
     return (
       <article className="assistant-message" data-streaming-markdown={streaming || undefined}>
         <span className="sr-only">Agent</span>

@@ -4,6 +4,7 @@ import type {
   MediaItem,
   MessageFinal,
   HelloAckMessage,
+  McpApp,
   SessionState,
   WorkspaceState,
 } from "@echohello/protocol";
@@ -17,6 +18,7 @@ export interface TranscriptEntry {
   render?: HtmlRender;
   media?: MediaItem[];
   streaming?: boolean;
+  app?: McpApp;
   toolCallId?: string;
   detail?: unknown;
   delivery?: "sending" | "sent" | "uncertain" | "failed";
@@ -189,6 +191,7 @@ function appendEvent(state: WorkbenchState, event: AgentEvent): WorkbenchState {
           id,
           kind,
           ...visual,
+          ...(event.type === "message.final" && event.app ? { app: event.app } : {}),
           partId: event.partId,
           text: event.text,
           ts: event.ts,
@@ -200,6 +203,7 @@ function appendEvent(state: WorkbenchState, event: AgentEvent): WorkbenchState {
         entries[index] = {
           ...prior,
           ...visual,
+          ...(event.type === "message.final" && event.app ? { app: event.app } : {}),
           text: streaming ? prior.text + event.text : event.text,
           streaming,
         };
@@ -465,6 +469,7 @@ export function reduceWorkbench(state: WorkbenchState, action: WorkbenchAction):
         if (entries.some((e) => e.partId === event.partId)) continue;
         const index = entries.findIndex((e) => e.ts > event.ts);
         entries.splice(index < 0 ? entries.length : index, 0, {
+          ...(event.app ? { app: event.app } : {}),
           id: "saved:" + event.partId,
           partId: event.partId,
           kind: "message",

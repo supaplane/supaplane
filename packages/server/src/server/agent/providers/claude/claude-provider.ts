@@ -14,6 +14,7 @@ import {
 import {
   MediaPostSchema,
   HtmlRenderSchema,
+  AppOpenSchema,
   ProviderError,
   type ProviderModel,
   type ProviderMode,
@@ -201,6 +202,7 @@ export class ClaudeAgentClient implements AgentClient {
         cwd: args.cwd,
         ...(args.postMedia ? { postMedia: args.postMedia } : {}),
         ...(modelId !== undefined ? { modelId } : {}),
+        ...(args.apps ? { apps: args.apps } : {}),
         ...(modeId !== undefined ? { modeId } : {}),
       },
       emit,
@@ -273,6 +275,27 @@ export class ClaudeAgentClient implements AgentClient {
           ...createSdkMcpServer({
             name: "supaplane",
             tools: [
+              ...(args.apps?.servers.length
+                ? [
+                    tool(
+                      "mcp_app_open",
+                      "Display a configured read-only MCP App inline. Supply server and arguments object. Available servers: " +
+                        args.apps.servers.join(", "),
+                      AppOpenSchema.shape,
+                      async (input) => {
+                        try {
+                          await args.apps?.open(AppOpenSchema.parse(input));
+                          return { content: [{ type: "text", text: "App displayed." }] };
+                        } catch {
+                          return {
+                            isError: true,
+                            content: [{ type: "text", text: "App unavailable or denied." }],
+                          };
+                        }
+                      },
+                    ),
+                  ]
+                : []),
               tool(
                 "media_post",
                 "Display 1-4 relative workspace files inline. Supply alt text for each and optional WebVTT captions, plus an optional gallery caption. PNG, JPEG, GIF, WebP, WAV, MP4 or WebM up to 8 MiB each.",
