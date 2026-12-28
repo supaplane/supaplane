@@ -36,6 +36,7 @@ interface Props {
 const CONTROL_SIZE = 48;
 const LABELLED_TAB_ICON_SIZE = 21;
 const SEARCH_ICON_SIZE = 19;
+const LARGE_DOCK_ICON_SIZE = 28;
 const PRIMARY_ICON_SIZE = 24;
 const LARGE_PRIMARY_ICON_SIZE = 30;
 const COMPOSE_SIZE = CONTROL_SIZE + spacing.sm;
@@ -66,8 +67,12 @@ export function SessionDock({
   const glass = useLiquidGlass();
   const { width } = useWindowDimensions();
   const { left, right } = useSafeAreaInsets();
-  const searchIconSize = largeText ? PRIMARY_ICON_SIZE : SEARCH_ICON_SIZE;
-  const tabIconSize = largeText || iconsOnly ? PRIMARY_ICON_SIZE : LABELLED_TAB_ICON_SIZE;
+  const searchIconSize = largeText ? LARGE_DOCK_ICON_SIZE : SEARCH_ICON_SIZE;
+  const tabIconSize = largeText
+    ? LARGE_DOCK_ICON_SIZE
+    : iconsOnly
+      ? PRIMARY_ICON_SIZE
+      : LABELLED_TAB_ICON_SIZE;
   const preferredItemWidth = iconsOnly
     ? ICON_ONLY_ITEM_WIDTH
     : largeText
@@ -111,6 +116,7 @@ export function SessionDock({
             <TextInput
               ref={searchInput}
               accessibilityLabel="Search sessions"
+              maxFontSizeMultiplier={2}
               autoCorrect={false}
               autoCapitalize="none"
               keyboardAppearance="dark"
