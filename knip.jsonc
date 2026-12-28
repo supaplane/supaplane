@@ -20,6 +20,8 @@
     "packages/desktop": {
       // Rust loads the GPUI sidecar directly.
       "entry": ["src/main.ts", "src/preload.mts", "bridge.ts"],
+      // Invoked by path from scripts/desktop/package-macos.mjs.
+      "ignoreDependencies": ["electron-builder"],
     },
     "packages/app": {
       // Metro discovers this config without a source import.

@@ -1,0 +1,17 @@
+{
+  "appId": "dev.echohello.supaplane.desktop",
+  "productName": "Supaplane",
+  "copyright": "Copyright © echohello-dev",
+  "asar": false,
+  "npmRebuild": false,
+  "publish": null,
+  "files": ["package.json", "LICENSE", "packages/desktop/dist/**/*", "packages/web/dist/**/*"],
+  "mac": {
+    "category": "public.app-category.developer-tools",
+    "identity": null,
+    "hardenedRuntime": false,
+    "notarize": false,
+    "target": ["dmg", "zip"]
+  },
+  "artifactName": "Supaplane-${os}-${arch}.${ext}"
+}
