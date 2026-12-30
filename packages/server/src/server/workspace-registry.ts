@@ -19,9 +19,22 @@ export class WorkspaceRegistry {
       const existing = this.#byId.get(existingId);
       if (existing !== undefined) return existing;
     }
+    return this.#register(`ws_${++this.#counter}`, resolved);
+  }
+
+  restore(workspaceId: string, cwd: string): WorkspaceState | undefined {
+    if (!/^ws_[1-9]\d{0,9}$/.test(workspaceId) || resolve(cwd) !== cwd) return;
+    const existing = this.#byId.get(workspaceId);
+    if (existing) return existing.cwd === cwd ? existing : undefined;
+    if (this.#idByCwd.has(cwd)) return;
+    this.#counter = Math.max(this.#counter, Number(workspaceId.slice(3)));
+    return this.#register(workspaceId, cwd);
+  }
+
+  #register(workspaceId: string, resolved: string): WorkspaceState {
     const now = Date.now();
     const workspace: WorkspaceState = {
-      workspaceId: `ws_${++this.#counter}`,
+      workspaceId,
       cwd: resolved,
       repoName: basename(resolved),
       dirty: false,

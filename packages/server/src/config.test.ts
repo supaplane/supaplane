@@ -7,6 +7,7 @@ describe("loadDaemonConfig", () => {
     expect(cfg.listenHost).toBe("127.0.0.1");
     expect(cfg.listenPort).toBe(17687);
     expect(cfg.logLevel).toBe("info");
+    expect(cfg.transcriptHistory).toBe(true);
     expect(cfg.relayEnabled).toBe(false);
     expect(cfg.appBaseUrl).toBe("https://app.supaplane.com");
   });
@@ -17,11 +18,13 @@ describe("loadDaemonConfig", () => {
       SUPAPLANE_RELAY_ENABLED: "true",
       SUPAPLANE_RELAY_ENDPOINT: "relay.example.com:443",
       SUPAPLANE_AUTH_TOKEN: "secret",
+      SUPAPLANE_TRANSCRIPT_HISTORY: "0",
     });
     expect(cfg.listenPort).toBe(9999);
     expect(cfg.relayEnabled).toBe(true);
     expect(cfg.relayEndpoint).toBe("relay.example.com:443");
     expect(cfg.daemonAuthToken).toBe("secret");
+    expect(cfg.transcriptHistory).toBe(false);
   });
 
   it("rejects invalid log levels", () => {

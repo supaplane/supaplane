@@ -74,6 +74,14 @@ export class SupaplaneWebsocketServer {
     this.#wss.on("connection", (socket, request) => this.#onConnection(socket, request));
     options.httpServer.on("upgrade", (request, socket, head) => {
       const url = request.url ?? "/";
+      const { origin, host } = request.headers;
+      if (
+        origin !== undefined &&
+        (!host || (origin !== `http://${host}` && origin !== `https://${host}`))
+      ) {
+        socket.destroy();
+        return;
+      }
       if (!url.startsWith("/ws") && url !== "/") {
         socket.destroy();
         return;

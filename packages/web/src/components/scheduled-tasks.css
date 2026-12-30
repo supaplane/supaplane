@@ -1,0 +1,193 @@
+.scheduled-tasks {
+  border: 1px solid var(--fold-border-hairline);
+  border-radius: 12px;
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(340px, 2fr);
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  color: var(--fold-text-primary);
+  background: var(--fold-bg-app);
+  font-size: 13px;
+  container-type: inline-size;
+}
+.scheduled-tasks :is(.st-list, .st-detail) {
+  overflow: auto;
+  min-width: 0;
+  padding: 18px 22px;
+}
+.scheduled-tasks .st-detail {
+  background: var(--fold-bg-panel);
+  border-left: 1px solid var(--fold-border-hairline);
+  overflow-wrap: anywhere;
+}
+.scheduled-tasks header,
+.st-actions,
+.st-filters {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.scheduled-tasks header {
+  flex-wrap: wrap;
+}
+.scheduled-tasks h1,
+.scheduled-tasks h2 {
+  font-weight: 600;
+  font-size: 20px;
+}
+.scheduled-tasks h2 {
+  font-size: 16px;
+}
+.scheduled-tasks p,
+.scheduled-tasks header span,
+.scheduled-tasks small {
+  font-size: 12px;
+  color: var(--fold-text-secondary);
+  line-height: 1.55;
+}
+.scheduled-tasks p,
+.st-actions {
+  margin-top: 16px;
+}
+.scheduled-tasks header button {
+  margin-left: auto;
+}
+.scheduled-tasks button {
+  color: var(--fold-accent);
+  padding: 6px 10px;
+  border-radius: 7px;
+}
+.scheduled-tasks button:hover {
+  background: var(--fold-bg-hover);
+}
+.scheduled-tasks button:disabled {
+  opacity: 0.5;
+}
+.scheduled-tasks :focus-visible {
+  outline: 2px solid var(--fold-border-focus);
+  outline-offset: -2px;
+}
+.st-filters {
+  margin: 16px 0 12px;
+  background: var(--fold-bg-elevated);
+  border-radius: 8px;
+  width: fit-content;
+  padding: 3px;
+  gap: 2px;
+}
+.st-filters button {
+  font-size: 12px;
+  color: var(--fold-text-secondary);
+  padding: 4px 12px;
+}
+.scheduled-tasks .st-row {
+  display: grid;
+  width: calc(100% + 44px);
+  margin: 0 -22px;
+  grid-template-columns: 34px 1fr auto;
+  align-items: center;
+  gap: 12px;
+  padding: 19px 22px;
+  border-radius: 0;
+  border-block-start: 1px solid var(--fold-border-hairline);
+  text-align: left;
+  color: inherit;
+}
+.scheduled-tasks button[aria-pressed="true"] {
+  background: var(--fold-bg-selected);
+}
+.st-filters button[aria-pressed="true"],
+.st-row[aria-pressed="true"] .st-letter {
+  color: var(--fold-accent);
+}
+.st-row span {
+  min-width: 0;
+}
+.st-row span:last-child {
+  text-align: right;
+}
+.st-row :is(small, strong) {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.st-row strong {
+  font-weight: 500;
+  font-size: 15px;
+  margin: 3px 0;
+}
+.st-letter {
+  background: var(--fold-bg-elevated);
+  display: grid;
+  place-items: center;
+  height: 34px;
+  border-radius: 10px;
+  font-weight: 600;
+}
+.scheduled-tasks :is([role="alert"], [data-outcome="Failed"], .st-actions button:last-child) {
+  color: var(--fold-text-error);
+}
+.scheduled-tasks [data-outcome="Running"] {
+  color: var(--fold-text-success);
+}
+.scheduled-tasks form,
+.scheduled-tasks label {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.scheduled-tasks form {
+  margin-top: 20px;
+  gap: 16px;
+}
+.scheduled-tasks form p {
+  margin: 0;
+}
+.scheduled-tasks :is(input:not([type="checkbox"]), textarea, select, .st-prompt) {
+  width: 100%;
+  min-width: 0;
+  background: var(--fold-bg-elevated);
+  border: 1px solid var(--fold-border-control);
+  border-radius: 8px;
+  padding: 10px;
+  color: inherit;
+  resize: vertical;
+}
+.scheduled-tasks .st-prompt {
+  white-space: pre-wrap;
+}
+.scheduled-tasks .st-consent {
+  grid-template-columns: auto 1fr;
+  align-items: baseline;
+  accent-color: var(--fold-accent);
+}
+.scheduled-tasks button.st-submit {
+  justify-self: start;
+  color: var(--fold-text-on-accent);
+  background: var(--fold-accent);
+  font-weight: 600;
+  padding: 8px 14px;
+}
+.scheduled-tasks button.st-submit:hover {
+  background: var(--fold-accent-hover);
+}
+@media (max-width: 800px) {
+  .scheduled-tasks {
+    grid-template-columns: 100%;
+    grid-template-rows: minmax(140px, 35%) 1fr;
+  }
+  .scheduled-tasks .st-detail {
+    border-left: 0;
+    border-top: 1px solid var(--fold-border-hairline);
+  }
+  .scheduled-tasks .st-row {
+    grid-template-columns: 1fr auto;
+  }
+  .scheduled-tasks .st-letter {
+    display: none;
+  }
+}

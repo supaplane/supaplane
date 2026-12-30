@@ -191,6 +191,12 @@ describe("daemon e2e: session lifecycle", () => {
       throw new Error("unreachable");
     }
     expect(final.event.text).toBe("echo: hello agent");
+    expect(await client.rpc("transcript.search", { query: "hello agent" })).toMatchObject({
+      hits: [
+        { sessionId: session.sessionId, role: "assistant", text: "echo: hello agent" },
+        { sessionId: session.sessionId, role: "user", text: "hello agent" },
+      ],
+    });
 
     await waitFor(
       events,

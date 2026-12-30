@@ -1,0 +1,72 @@
+.inspection-controls,
+.inspection-file {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--fold-text-secondary);
+}
+.inspection-controls {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--fold-border-hairline);
+}
+.inspection-controls button {
+  padding: 5px 8px;
+  border-radius: 5px;
+}
+.inspection-controls button[aria-pressed="true"],
+.inspection-file[aria-expanded="true"],
+.inspection-controls button:hover,
+.inspection-file:hover {
+  color: var(--fold-text-primary);
+  background: var(--fold-bg-hover);
+}
+.inspection-refresh {
+  margin-left: auto;
+  border: 1px solid var(--fold-border-hairline);
+}
+.inspection-refresh:disabled {
+  opacity: 0.55;
+}
+.inspection-changes {
+  overflow: auto;
+  padding-block: 4px;
+}
+.inspection-changes p {
+  margin: 12px;
+  font-size: 12px;
+  color: var(--fold-text-secondary);
+}
+.inspection-file {
+  width: 100%;
+  text-align: left;
+  padding: 0 12px;
+  min-height: 32px;
+}
+.inspection-path {
+  flex: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--fold-text-primary);
+}
+.inspection-path span,
+.inspection-controls small {
+  color: var(--fold-text-muted);
+}
+.inspection-added {
+  color: var(--fold-text-success);
+}
+.inspection-removed {
+  color: var(--fold-text-error);
+}
+.inspection-diff {
+  padding: 8px 12px;
+  margin: 0;
+  background: var(--fold-bg-inset);
+  overflow: auto;
+  max-height: 52vh;
+  font-size: 11px;
+  line-height: 1.6;
+  tab-size: 2;
+}

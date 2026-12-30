@@ -14,6 +14,9 @@ import { HandleStore } from "./server/agent/handle-store.js";
 import { buildProviders } from "./server/agent/provider-factory.js";
 import { CommandDispatcher } from "./server/command-dispatcher.js";
 import { RpcRouter } from "./server/rpc-router.js";
+import { TaskScheduler } from "./server/task-scheduler.js";
+import { SessionMetadataStore } from "./server/session-metadata.js";
+import { TranscriptHistory } from "./server/transcript-history.js";
 import { WorkspaceRegistry } from "./server/workspace-registry.js";
 import { WorktreeService } from "./server/worktree-service.js";
 import { SupaplaneWebsocketServer } from "./websocket-server.js";
@@ -82,6 +85,14 @@ export async function startDaemon(args?: {
     agentManager.registerProvider(provider);
   }
   const workspaces = new WorkspaceRegistry();
+  const metadata = new SessionMetadataStore(supaplaneHome);
+  const local = ["127.0.0.1", "::1", "localhost"].includes(config.listenHost);
+  const history =
+    config.transcriptHistory && (local || config.daemonAuthToken?.trim())
+      ? new TranscriptHistory(supaplaneHome)
+      : undefined;
+  if (history) agentManager.onPrompt = (id, prompt) => history.prompt(id, prompt);
+  const tasks = new TaskScheduler(supaplaneHome, agentManager, workspaces);
   const worktreeService = new WorktreeService({ workspaces, logger });
 
   const wsServer = new SupaplaneWebsocketServer({
@@ -95,8 +106,10 @@ export async function startDaemon(args?: {
 
   agentManager.onAgentEvent = (event: AgentEvent): void => {
     wsServer.broadcast({ kind: "event", event });
+    history?.observe(event);
   };
   agentManager.onSessionState = (session: SessionState): void => {
+    tasks.observe(session);
     wsServer.broadcast({ kind: "session_state", session });
   };
 
@@ -122,6 +135,9 @@ export async function startDaemon(args?: {
   );
 
   const rpcRouter = new RpcRouter({
+    metadata,
+    ...(history ? { history } : {}),
+    ...(config.daemonAuthToken?.trim() ? { tasks } : {}),
     workspaces,
     agents: agentManager,
     worktrees: worktreeService,
@@ -144,6 +160,13 @@ export async function startDaemon(args?: {
   });
 
   logger.info({ url: `http://${config.listenHost}:${config.listenPort}` }, "daemon listening");
+  if (config.daemonAuthToken?.trim()) {
+    void tasks
+      .restore()
+      .catch((err: unknown) => logger.error({ err }, "scheduled session recovery failed"));
+  }
+  const timer = setInterval(() => tasks.tick(), 5000);
+  timer.unref();
 
   return {
     config,
@@ -156,7 +179,10 @@ export async function startDaemon(args?: {
     worktreeService,
     async stop(): Promise<void> {
       logger.info("stopping daemon");
+      clearInterval(timer);
+      tasks.stop();
       await agentManager.disposeAll();
+      history?.flush();
       wsServer.close();
       // Bun keeps sockets from terminated WebSocket upgrades open, so close() would wait forever.
       // Dropping them first makes Bun report ERR_SERVER_NOT_RUNNING, which means already closed.

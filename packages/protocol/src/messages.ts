@@ -89,6 +89,28 @@ export const WorkspaceStateSchema = z.object({
 });
 export type WorkspaceState = z.infer<typeof WorkspaceStateSchema>;
 
+export const WorkspaceChangesArgsSchema = z
+  .object({
+    workspaceId: z.string().min(1),
+    path: z.string().min(1).max(4096).optional(),
+  })
+  .strict();
+export type WorkspaceChangesArgs = z.infer<typeof WorkspaceChangesArgsSchema>;
+
+export const WorkspaceChangesSchema = z.object({
+  files: z.array(
+    z.object({
+      path: z.string(),
+      untracked: z.boolean(),
+      additions: z.number().int().nonnegative().nullable(),
+      deletions: z.number().int().nonnegative().nullable(),
+    }),
+  ),
+  truncated: z.boolean(),
+  preview: z.object({ path: z.string(), diff: z.string() }).nullable(),
+});
+export type WorkspaceChanges = z.infer<typeof WorkspaceChangesSchema>;
+
 /**
  * A single agent session (a chat/agent run scoped to a workspace).
  */

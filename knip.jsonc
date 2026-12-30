@@ -19,11 +19,11 @@
     },
     "packages/desktop": {
       // Rust loads the GPUI sidecar directly.
-      "entry": ["src/main.ts", "src/preload.mts", "bridge.ts"],
+      "entry": ["src/main.ts", "src/preload.cts", "prepare-pty.mjs", "bridge.ts"],
     },
     "packages/app": {
       // Metro discovers this config without a source import.
-      "entry": ["metro.config.cjs"],
+      "entry": ["index.ts", "metro.config.cjs"],
       // Knip's Expo plugin infers this unless updates.enabled is false.
       // This scaffold has no update client, updates URL or runtimeVersion (#21).
       "ignoreDependencies": ["expo-updates"],
@@ -31,6 +31,7 @@
     ".": {
       // Static HTML and the renderer build alias load these directly.
       "entry": [
+        "site/build.mjs",
         "docs/mascots/landing/pages/fleet.js",
         "site/assets/home.js",
         "site/assets/downloads.js",

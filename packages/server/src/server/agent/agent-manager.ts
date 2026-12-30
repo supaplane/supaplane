@@ -1,4 +1,5 @@
-import { randomUUID, randomBytes } from "node:crypto";
+import { createHash, randomUUID, randomBytes } from "node:crypto";
+import { realpathSync, statSync } from "node:fs";
 
 import type { Logger } from "pino";
 import {
@@ -10,6 +11,7 @@ import {
   type ProviderMode,
   type ProviderModel,
   type SessionState,
+  type ScheduledTask,
 } from "@echohello/protocol";
 
 import type {
@@ -38,6 +40,36 @@ interface ManagedSession {
   state: SessionState;
   session: AgentSession;
   handle: PersistenceHandle;
+  persisted?: boolean;
+}
+
+type RestartTarget = NonNullable<ScheduledTask["restartTarget"]>;
+type Identity = Pick<SessionState, "sessionId" | "workspaceId" | "providerId"> & { cwd: string };
+
+function fingerprint(t: Identity, handle: PersistenceHandle): string | undefined {
+  if (handle.provider !== t.providerId || handle.metadata?.cwd !== t.cwd) return;
+  try {
+    const dir = statSync(t.cwd, { bigint: true });
+    if (!dir.isDirectory()) return;
+    // HandleStore's sanitized directory name alone cannot distinguish all paths.
+    return createHash("sha256")
+      .update(
+        JSON.stringify([
+          t.sessionId,
+          t.workspaceId,
+          t.providerId,
+          t.cwd,
+          realpathSync(t.cwd),
+          String(dir.dev),
+          String(dir.ino),
+          String(dir.birthtimeNs),
+          handle,
+        ]),
+      )
+      .digest("hex");
+  } catch {
+    return;
+  }
 }
 
 export interface StartSessionArgs {
@@ -74,6 +106,7 @@ export class AgentManager {
 
   onAgentEvent: ((event: AgentEvent) => void) | undefined;
   onSessionState: ((state: SessionState) => void) | undefined;
+  onPrompt: ((sessionId: string, prompt: string) => void) | undefined;
 
   readonly apps: AppHost;
   constructor(options: AgentManagerOptions) {
@@ -161,8 +194,9 @@ export class AgentManager {
       saved: [],
       writes: Promise.resolve(),
     });
-    await this.#persistHandle(args.cwd, handle);
+    const persisted = await this.#persistHandle(args.cwd, handle);
     const managed = this.#requireSession(sessionId);
+    managed.persisted = persisted;
     this.#emitSessionState(managed);
 
     if (args.initialPrompt !== undefined && args.initialPrompt.length > 0) {
@@ -173,23 +207,108 @@ export class AgentManager {
     return this.#publicState(managed);
   }
 
-  async resumeSession(args: ResumeSessionArgs): Promise<SessionState> {
-    const provider = this.getProvider(args.handle.provider);
-    const sessionId = newSessionId();
-    const emit = this.#makeSink(sessionId);
+  #hasAlias(provider: string, upstreamId: string, except?: string): boolean {
+    return [...this.#sessions.values()].some(
+      ({ state, handle }) =>
+        state.sessionId !== except &&
+        handle.provider === provider &&
+        handle.sessionId === upstreamId,
+    );
+  }
 
+  restartTarget(t: Identity): RestartTarget | undefined {
+    const managed = this.#sessions.get(t.sessionId);
+    if (
+      !managed?.persisted ||
+      managed.cwd !== t.cwd ||
+      managed.state.workspaceId !== t.workspaceId ||
+      managed.state.providerId !== t.providerId ||
+      !["claude", "opencode"].includes(t.providerId)
+    )
+      return;
+    const upstreamId = managed.handle.sessionId;
+    if (
+      !/^[a-zA-Z0-9_-]{1,256}$/.test(upstreamId) ||
+      this.#hasAlias(t.providerId, upstreamId, t.sessionId)
+    )
+      return;
+    const digest = fingerprint(t, managed.handle);
+    return digest ? { upstreamId, fingerprint: digest } : undefined;
+  }
+
+  async restoreScheduled(
+    t: Identity,
+    target: RestartTarget,
+    current: () => boolean,
+  ): Promise<boolean> {
+    const { upstreamId } = target;
+    if (!["claude", "opencode"].includes(t.providerId) || !/^ses_[\w-]{12}$/.test(t.sessionId))
+      return false;
+    const available = () =>
+      current() && !this.#sessions.has(t.sessionId) && !this.#hasAlias(t.providerId, upstreamId);
+    const handle = await this.#handleStore.load(t.cwd, t.providerId, upstreamId);
+    if (!handle || fingerprint(t, handle) !== target.fingerprint || !available()) return false;
+    // ACP creates a fresh conversation on resume. Require independent confirmation
+    // from the provider's history before even attempting to open the session.
+    const history = await this.getProvider(t.providerId).listImportableSessions();
+    const matches = history.filter((entry) => entry.sessionId === upstreamId);
+    if (matches.length !== 1 || matches[0]?.cwd !== t.cwd || !available()) return false;
+    const { modelId, modeId } = handle.metadata ?? {};
+    await this.#resume(
+      {
+        cwd: t.cwd,
+        workspaceId: t.workspaceId,
+        handle,
+        overrides: {
+          modelId: typeof modelId === "string" ? modelId : undefined,
+          modeId: typeof modeId === "string" ? modeId : undefined,
+        },
+      },
+      t.sessionId,
+      (returned) => available() && fingerprint(t, returned) === target.fingerprint,
+    );
+    return true;
+  }
+
+  async resumeSession(args: ResumeSessionArgs): Promise<SessionState> {
     const stored = await this.#handleStore
       .load(args.cwd, args.handle.provider, args.handle.sessionId)
       .catch(() => null);
     const metadata = { ...stored?.metadata, ...args.handle.metadata };
-
-    const { session, handle } = await provider.resumeSession(
+    return this.#resume(
       {
+        ...args,
         handle: {
           provider: args.handle.provider,
           sessionId: args.handle.sessionId,
-          ...(metadata !== undefined && Object.keys(metadata).length > 0 ? { metadata } : {}),
+          ...(Object.keys(metadata).length > 0 ? { metadata } : {}),
         },
+      },
+      newSessionId(),
+    );
+  }
+
+  async #resume(
+    args: ResumeSessionArgs,
+    sessionId: string,
+    verify?: (handle: PersistenceHandle) => boolean,
+  ): Promise<SessionState> {
+    const provider = this.getProvider(args.handle.provider);
+    const sink = this.#makeSink(sessionId);
+    let accepted = !verify;
+    let unsafe = false;
+    const emit: AgentEventSink = (event) => {
+      if (accepted) sink(event);
+      else if (
+        event.type === "error" ||
+        (event.type === "status" && !["idle", "done"].includes(event.status))
+      )
+        unsafe = true;
+    };
+
+    const { session, handle } = await provider.resumeSession(
+      {
+        handle: args.handle,
         apps: this.#launcher(sessionId, emit),
         cwd: args.cwd,
         postMedia: this.#poster(sessionId, emit),
@@ -214,6 +333,14 @@ export class AgentManager {
     const saved = await this.#handleStore
       .loadReply(args.cwd, args.handle, sessionId)
       .catch(() => []);
+    if (verify && (unsafe || !verify(handle))) {
+      await session.dispose();
+      throw new AgentError({
+        code: "conflict",
+        message: "Could not verify the scheduled session.",
+      });
+    }
+    accepted = true;
     this.#sessions.set(sessionId, {
       state,
       session,
@@ -223,8 +350,9 @@ export class AgentManager {
       saved,
       writes: Promise.resolve(),
     });
-    await this.#persistHandle(args.cwd, handle);
+    const persisted = verify ? true : await this.#persistHandle(args.cwd, handle);
     const managed = this.#requireSession(sessionId);
+    managed.persisted = persisted;
     this.#emitSessionState(managed);
     for (const event of saved) this.onAgentEvent?.(event);
     return this.#publicState(managed);
@@ -234,6 +362,7 @@ export class AgentManager {
     const managed = this.#requireSession(sessionId);
     this.#setStatus(sessionId, "running");
     try {
+      this.onPrompt?.(sessionId, prompt);
       await managed.session.send(prompt, attachments);
     } catch (err) {
       this.#setStatus(sessionId, "error");
@@ -400,11 +529,13 @@ export class AgentManager {
     return managed;
   }
 
-  async #persistHandle(cwd: string, handle: PersistenceHandle): Promise<void> {
+  async #persistHandle(cwd: string, handle: PersistenceHandle): Promise<boolean> {
     try {
       await this.#handleStore.save(cwd, handle);
+      return true;
     } catch (err) {
       this.#logger.warn({ err, cwd }, "failed to persist session handle");
+      return false;
     }
   }
 
