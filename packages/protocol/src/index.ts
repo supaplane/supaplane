@@ -3,4 +3,7 @@ export * from "./messages.js";
 export * from "./provider-manifest.js";
 export * from "./errors.js";
 export * from "./daemon-endpoints.js";
+export * from "./scheduled-tasks.js";
+export * from "./session-metadata.js";
+export * from "./transcript-history.js";
 export * from "./mcp-app.js";

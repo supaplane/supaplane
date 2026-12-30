@@ -31,7 +31,7 @@ export default defineConfig(({ mode }) => {
         "/ws": {
           target: daemonWs,
           ws: true,
-          changeOrigin: true,
+          changeOrigin: false,
         },
       },
     },

@@ -92,6 +92,16 @@ Run `bun run build` once before starting a dev loop so the workspace dependencie
 
 In development, Electron opens the same Vite URL as the browser. Vite proxies `/api` and `/ws` to the standalone daemon at `http://127.0.0.1:17687` by default. Set `VITE_PORT` or `SUPAPLANE_WEB_PORT` to change the renderer port for both. In a packaged desktop build, the embedded daemon serves the built renderer and its API on the same origin. Default ports avoid conflicts with Paseo (6767), Vite default (5173), Metro/Expo (8081, 19000), and other well-known dev tools.
 
+### Desktop workbench
+
+The packaged app authenticates to its embedded daemon automatically. To exercise scheduled tasks in development, give the daemon and Electron the same `SUPAPLANE_AUTH_TOKEN` in their process environments. Keep it out of Vite client variables and source control. An unauthenticated daemon rejects schedule reads and writes. Browser WebSocket connections must use the same origin as the daemon or its Vite proxy.
+
+The first terminal or editor action asks for native approval for that workspace directory. Approval expires on window reload or close. Hiding the drawer keeps its shells alive; closing all terminals ends them. **Insert text** places text in the active terminal without sending Enter.
+
+Run `bun run --cwd packages/desktop test` for native tool and PTY lifecycle coverage.
+
+Search keeps a local plaintext index of prompts and assistant text in `transcript-history.jsonl` under the daemon home. It retains up to 2,000 messages or 2 MiB, with up to 8,192 characters per message. Anyone connected to that daemon can search retained text, including archived conversations. Set `SUPAPLANE_TRANSCRIPT_HISTORY=0` before starting the daemon to disable reading and writing the index. To clear existing history, stop the daemon and remove that file. Unauthenticated listeners outside loopback disable this index automatically.
+
 ## Fold Storybook
 
 ```bash

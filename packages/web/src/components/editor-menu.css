@@ -1,0 +1,51 @@
+.editor-menu {
+  position: relative;
+  -webkit-app-region: no-drag;
+}
+.editor-menu button {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  border-radius: 6px;
+  padding: 6px 10px;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--fold-text-primary);
+}
+.editor-menu > button:hover,
+.editor-menu > button[aria-expanded="true"] {
+  background: var(--fold-bg-elevated);
+}
+.editor-menu svg {
+  color: var(--fold-text-secondary);
+}
+.editor-options {
+  position: absolute;
+  top: calc(100% + 5px);
+  right: -4px;
+  z-index: 100;
+  width: 230px;
+  background: var(--fold-bg-elevated);
+  border: 1px solid var(--fold-text-subtle);
+  border-radius: 11px;
+  box-shadow: 0 10px 28px #0003;
+  padding: 6px;
+}
+.editor-options button {
+  justify-content: space-between;
+  width: 100%;
+  height: 38px;
+  font-size: 13px;
+}
+.editor-options button:is(:hover, :focus-visible) {
+  background: color-mix(in srgb, var(--fold-accent) 9%, var(--fold-bg-panel));
+}
+.editor-options p {
+  margin: 0;
+  padding: 8px 10px;
+  font-size: 11px;
+  color: var(--fold-text-secondary);
+}
+.editor-options [role="alert"] {
+  color: var(--fold-text-error);
+}

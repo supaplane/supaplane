@@ -33,6 +33,7 @@ export const DaemonConfigSchema = z.object({
   appBaseUrl: z.string().default("https://app.supaplane.com"),
   /** Optional bearer token for local daemon auth. */
   daemonAuthToken: z.string().optional(),
+  transcriptHistory: z.boolean().default(true),
 });
 
 export type DaemonConfig = z.infer<typeof DaemonConfigSchema>;
@@ -56,6 +57,7 @@ export function loadDaemonConfig(env: NodeJS.ProcessEnv = process.env): DaemonCo
       : undefined,
     appBaseUrl: env.SUPAPLANE_APP_BASE_URL,
     daemonAuthToken: env.SUPAPLANE_AUTH_TOKEN,
+    transcriptHistory: !["0", "false"].includes(env.SUPAPLANE_TRANSCRIPT_HISTORY ?? ""),
   };
   return DaemonConfigSchema.parse(raw);
 }

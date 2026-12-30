@@ -3,12 +3,18 @@ import { SupaplaneClient } from "@echohello/client";
 import {
   MediaDataSchema,
   MessageFinalSchema,
+  ScheduledTaskSchema,
+  type ScheduledTask,
+  type TaskRequest,
   SessionStateSchema,
   SupaplaneError,
   AppStatusSchema,
   AppResultSchema,
   type AppCall,
   WorkspaceStateSchema,
+  WorkspaceChangesSchema,
+  type WorkspaceChangesArgs,
+  type WorkspaceChanges,
   type SessionState,
   type WorkspaceState,
 } from "@echohello/protocol";
@@ -30,6 +36,9 @@ import {
 } from "./workbench.js";
 
 interface WorkbenchController {
+  sessionMetadata: (serverId: string, args: unknown) => Promise<unknown>;
+  searchHistory: (args: unknown) => Promise<unknown>;
+  schedule?: (serverId: string, request: TaskRequest) => Promise<ScheduledTask[]>;
   state: WorkbenchState;
   connection: RendererConnection | null;
   operation: "workspace" | "session" | null;
@@ -44,6 +53,7 @@ interface WorkbenchController {
   appStatus: (sessionId: string, appId: string) => Promise<boolean>;
   callApp: (request: AppCall) => Promise<z.infer<typeof AppResultSchema>>;
   reconnect: (endpoint?: string) => void;
+  inspectChanges: (args: WorkspaceChangesArgs) => Promise<WorkspaceChanges>;
 }
 
 const WorkspaceListSchema = z.object({ workspaces: z.array(WorkspaceStateSchema) });
@@ -94,6 +104,55 @@ export function useWorkbench(): WorkbenchController {
   const [store] = useState(() => createStore(() => initialWorkbench()));
   const state = useStore(store);
   const clientRef = useRef<SupaplaneClient | null>(null);
+  const libraryRequest = useCallback(
+    async (
+      serverId: string | undefined,
+      rpc: "session.metadata" | "transcript.search",
+      args: unknown,
+    ) => {
+      const client = clientRef.current;
+      const snapshot = store.getState();
+      if (
+        !serverId ||
+        !client?.isConnected ||
+        !snapshot.synchronised ||
+        snapshot.hello?.serverId !== serverId
+      ) {
+        throw new WorkbenchError("Reconnect to access the session library.");
+      }
+      const result = await withTimeout(client.rpc(rpc, args));
+      if (client !== clientRef.current || store.getState().hello?.serverId !== serverId) {
+        throw new WorkbenchError("The daemon connection changed.");
+      }
+      return result;
+    },
+    [store],
+  );
+  const sessionMetadata = useCallback(
+    (serverId: string, args: unknown) => libraryRequest(serverId, "session.metadata", args),
+    [libraryRequest],
+  );
+  const searchHistory = useCallback(
+    (args: unknown) => libraryRequest(state.hello?.serverId, "transcript.search", args),
+    [libraryRequest, state.hello?.serverId],
+  );
+  const schedule = useCallback(
+    async (serverId: string, request: TaskRequest) => {
+      const current = clientRef.current;
+      const snapshot = store.getState();
+      if (
+        !current?.isConnected ||
+        !snapshot.synchronised ||
+        snapshot.hello?.serverId !== serverId
+      ) {
+        throw new WorkbenchError("Reconnect to the original daemon to manage tasks.");
+      }
+      return ScheduledTaskSchema.array().parse(
+        await withTimeout(current.rpc("task.schedule", request)),
+      );
+    },
+    [store],
+  );
   const endpointRef = useRef("");
   const [connection, setConnection] = useState<RendererConnection | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -360,6 +419,12 @@ export function useWorkbench(): WorkbenchController {
     }
   }
 
+  const inspectChanges = useCallback(async (args: WorkspaceChangesArgs) => {
+    const client = clientRef.current;
+    if (!client?.isConnected) throw new WorkbenchError("Connect to inspect changes.");
+    return WorkspaceChangesSchema.parse(await withTimeout(client.rpc("workspace.changes", args)));
+  }, []);
+
   function reconnect(endpoint?: string): void {
     if (endpoint) setCustomEndpoint(validateEndpoint(endpoint));
     dispatch({ type: "disconnected", reconnecting: true });
@@ -367,6 +432,9 @@ export function useWorkbench(): WorkbenchController {
   }
 
   return {
+    schedule,
+    sessionMetadata,
+    searchHistory,
     state,
     connection,
     operation,
@@ -400,5 +468,6 @@ export function useWorkbench(): WorkbenchController {
       [],
     ),
     reconnect,
+    inspectChanges,
   };
 }

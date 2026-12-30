@@ -95,6 +95,29 @@ describe("daemon e2e: envelope validation", () => {
     expect(response.ok).toBe(true);
   });
 
+  it("requires an authenticated daemon to read or change schedules", async () => {
+    for (const action of ["list", "create"]) {
+      socket.send(JSON.stringify({ rpc: "task.schedule", args: { action }, requestId: action }));
+      expect(await waitForFrame((frame) => frame.requestId === action)).toMatchObject({
+        ok: false,
+        error: { code: "unauthorized" },
+      });
+    }
+  });
+
+  it("rejects a mismatched browser origin before the handshake", async () => {
+    const { port } = daemon.httpServer.address() as AddressInfo;
+    const other = new WebSocket(`ws://127.0.0.1:${port}/ws`, {
+      origin: "https://unrelated.invalid",
+    });
+    const opened = await new Promise<boolean>((resolve) => {
+      other.once("open", () => resolve(true));
+      other.once("error", () => resolve(false));
+    });
+    other.terminate();
+    expect(opened).toBe(false);
+  });
+
   it("ignores a frame carrying an unknown discriminator", async () => {
     socket.send(
       JSON.stringify({
@@ -118,6 +141,35 @@ describe("daemon e2e: envelope validation", () => {
     );
     await expectSilence((frame) => frame.requestId === "req-echo");
   });
+});
+
+it("allows an authenticated desktop client to list schedules", async () => {
+  const supaplaneHome = await mkdtemp(join(tmpdir(), "supaplane-e2e-authenticated-tasks-"));
+  const daemon = await startDaemon({
+    config: {
+      listenHost: "127.0.0.1",
+      listenPort: 0,
+      logLevel: "error",
+      daemonAuthToken: "desktop-test-token",
+    },
+    supaplaneHome,
+  });
+  const { port } = daemon.httpServer.address() as AddressInfo;
+  const client = new SupaplaneClient({
+    endpoint: `ws://127.0.0.1:${port}/ws`,
+    clientId: "desktop-test",
+    clientType: "desktop",
+    authToken: "desktop-test-token",
+    reconnect: false,
+  });
+  try {
+    await client.connect();
+    expect(await client.rpc("task.schedule", { action: "list" })).toEqual([]);
+  } finally {
+    client.close();
+    await daemon.stop();
+    await rm(supaplaneHome, { recursive: true, force: true });
+  }
 });
 
 it("sends and surfaces an unauthorised handshake error, then shuts down", async () => {

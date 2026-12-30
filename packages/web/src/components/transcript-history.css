@@ -1,0 +1,31 @@
+.transcript-preview {
+  overflow-wrap: anywhere;
+}
+.transcript-preview > div {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+.transcript-preview button {
+  padding: 6px 10px;
+  background: var(--fold-bg-elevated);
+  border: 1px solid var(--fold-border-subtle);
+  border-radius: 7px;
+}
+.transcript-preview small {
+  color: var(--fold-text-secondary);
+}
+.transcript-preview textarea {
+  width: 100%;
+  display: block;
+  background: transparent;
+  color: inherit;
+  border: none;
+  margin-top: 10px;
+  font: inherit;
+  max-height: 40dvh;
+  overflow: auto;
+  white-space: pre-wrap;
+  user-select: text;
+  line-height: 1.5;
+}

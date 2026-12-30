@@ -17,8 +17,22 @@ import attachment from "../assets/fold/581f2.svg";
 import voice from "../assets/fold/2a40c.svg";
 import send from "../assets/fold/bdd5f.svg";
 import history from "../assets/fold/389e3.svg";
+import activities from "../assets/fold/activities.svg";
+import archive from "../assets/fold/archive.svg";
+import bottom from "../assets/fold/bottom.svg";
+import maximize from "../assets/fold/maximize.svg";
+import search from "../assets/fold/search.svg";
+import stats from "../assets/fold/stats.svg";
+import tasks from "../assets/fold/tasks.svg";
 
 const ICONS = {
+  activities,
+  archive,
+  bottom,
+  maximize,
+  search,
+  stats,
+  tasks,
   panel,
   inspection,
   chat,
