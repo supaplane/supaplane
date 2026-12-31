@@ -3,14 +3,18 @@ import type { Logger } from "pino";
 import {
   MediaReadSchema,
   SupaplaneError,
-  WorkspaceChangesArgsSchema,
   type RpcRequest,
   type RpcResponse,
+  type ServerEvent,
+  type ContextChange,
+  WorkspaceChangesArgsSchema,
 } from "@echohello/protocol";
 import { inspectChanges } from "./inspect-changes.js";
+import { contextEventTopics } from "@echohello/protocol";
 
 import type { AgentManager } from "./agent/agent-manager.js";
 import type { CoordinationService } from "./coordination-service.js";
+import type { ProjectContextStore } from "./project-context-store.js";
 import type { ProjectRegistry } from "./project-registry.js";
 import type { SessionMetadataStore } from "./session-metadata.js";
 import type { TaskScheduler } from "./task-scheduler.js";
@@ -25,6 +29,8 @@ export interface RpcRouterOptions {
   agents: AgentManager;
   worktrees: WorktreeService;
   coordination?: CoordinationService;
+  contextStore?: ProjectContextStore;
+  broadcast?: (event: ServerEvent, topics?: readonly string[]) => void;
   logger: Logger;
 }
 
@@ -47,6 +53,8 @@ export class RpcRouter {
   readonly #agents: AgentManager;
   readonly #worktrees: WorktreeService;
   readonly #coordination: CoordinationService | undefined;
+  readonly #contextStore: ProjectContextStore | undefined;
+  readonly #broadcast: ((event: ServerEvent, topics?: readonly string[]) => void) | undefined;
   readonly #logger: Logger;
 
   constructor(options: RpcRouterOptions) {
@@ -57,7 +65,17 @@ export class RpcRouter {
     this.#agents = options.agents;
     this.#worktrees = options.worktrees;
     this.#coordination = options.coordination;
+    this.#contextStore = options.contextStore;
     this.#logger = options.logger.child({ module: "rpc-router" });
+    this.#broadcast = options.broadcast;
+  }
+
+  #maybeBroadcastContextChanged(
+    projectId: string | undefined,
+    change: ContextChange | undefined,
+  ): void {
+    if (!projectId || !change || !this.#broadcast) return;
+    this.#broadcast({ kind: "context_changed", change }, contextEventTopics(projectId));
   }
 
   async handle(req: RpcRequest): Promise<RpcResponse> {
@@ -78,7 +96,13 @@ export class RpcRouter {
         rpc: req.rpc,
         requestId: req.requestId,
         ok: false,
-        error: { code, message },
+        error: {
+          code,
+          message,
+          ...(err instanceof SupaplaneError && err.details !== undefined
+            ? { details: err.details }
+            : {}),
+        },
       };
     }
   }
@@ -178,6 +202,48 @@ export class RpcRouter {
               : [],
           );
         return { sessions, replies };
+      }
+      case "context.list": {
+        if (!this.#contextStore) {
+          throw new SupaplaneError({ code: "not_found", message: "Context store unavailable." });
+        }
+        return this.#contextStore.request("context.list", req.args);
+      }
+      case "context.search": {
+        if (!this.#contextStore) {
+          throw new SupaplaneError({ code: "not_found", message: "Context store unavailable." });
+        }
+        return this.#contextStore.request("context.search", req.args);
+      }
+      case "context.read": {
+        if (!this.#contextStore) {
+          throw new SupaplaneError({ code: "not_found", message: "Context store unavailable." });
+        }
+        return this.#contextStore.request("context.read", req.args);
+      }
+      case "context.create": {
+        if (!this.#contextStore) {
+          throw new SupaplaneError({ code: "not_found", message: "Context store unavailable." });
+        }
+        const result = await this.#contextStore.request("context.create", req.args);
+        this.#maybeBroadcastContextChanged(result.projectId, result.change);
+        return result;
+      }
+      case "context.update": {
+        if (!this.#contextStore) {
+          throw new SupaplaneError({ code: "not_found", message: "Context store unavailable." });
+        }
+        const result = await this.#contextStore.request("context.update", req.args);
+        this.#maybeBroadcastContextChanged(result.projectId, result.change);
+        return result;
+      }
+      case "context.delete": {
+        if (!this.#contextStore) {
+          throw new SupaplaneError({ code: "not_found", message: "Context store unavailable." });
+        }
+        const result = await this.#contextStore.request("context.delete", req.args);
+        this.#maybeBroadcastContextChanged(result.projectId, result.change);
+        return result;
       }
       default:
         throw new SupaplaneError({ code: "not_found", message: `Unknown rpc: ${req.rpc}` });

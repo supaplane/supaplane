@@ -1,5 +1,6 @@
 import type {
   AgentEvent,
+  ContextRpcName,
   CoordinationRpcName,
   MediaPost,
   ProviderMode,
@@ -80,8 +81,8 @@ export interface AppLauncher {
 /** In-process coordination tool bridge bound to a session's capability token. */
 export interface CoordinationToolBridge {
   readonly role: SessionRole;
-  readonly allowedRpcs: readonly CoordinationRpcName[];
-  invoke(rpc: CoordinationRpcName, args: unknown): Promise<unknown>;
+  readonly allowedRpcs: readonly (CoordinationRpcName | ContextRpcName)[];
+  invoke(rpc: CoordinationRpcName | ContextRpcName, args: unknown): Promise<unknown>;
 }
 
 export interface CreateSessionArgs {

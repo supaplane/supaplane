@@ -1,5 +1,6 @@
 export * from "./connection-offer.js";
 export * from "./coordination.js";
+export * from "./project-context.js";
 export * from "./messages.js";
 export * from "./provider-manifest.js";
 export * from "./errors.js";

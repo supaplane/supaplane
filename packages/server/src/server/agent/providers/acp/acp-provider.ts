@@ -374,6 +374,12 @@ const COORDINATION_MCP_TOOLS = [
   "worker_report",
   "worker_route_feedback",
   "reviewer_spawn",
+  "context_list",
+  "context_search",
+  "context_read",
+  "context_create",
+  "context_update",
+  "context_delete",
 ] as const;
 
 function coordinationMcpUrl(env?: Record<string, string>): string | undefined {

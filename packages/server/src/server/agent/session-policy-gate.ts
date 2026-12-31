@@ -46,6 +46,12 @@ const COORDINATION_ALLOWED_TOOLS = new Set([
   "mcp__supaplane__worker_stop",
   "mcp__supaplane__worker_route_feedback",
   "mcp__supaplane__reviewer_spawn",
+  "mcp__supaplane__context_list",
+  "mcp__supaplane__context_search",
+  "mcp__supaplane__context_read",
+  "mcp__supaplane__context_create",
+  "mcp__supaplane__context_update",
+  "mcp__supaplane__context_delete",
   "mcp__supaplane__html_render",
   "mcp__supaplane__media_post",
   "mcp__supaplane__mcp_app_open",
@@ -53,6 +59,9 @@ const COORDINATION_ALLOWED_TOOLS = new Set([
 
 const REVIEWER_ALLOWED_MCP_TOOLS = new Set([
   "mcp__supaplane__worker_report",
+  "mcp__supaplane__context_list",
+  "mcp__supaplane__context_search",
+  "mcp__supaplane__context_read",
   "mcp__supaplane__html_render",
 ]);
 

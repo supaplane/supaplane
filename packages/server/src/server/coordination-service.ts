@@ -4,7 +4,10 @@ import { isAbsolute, join, relative, resolve } from "node:path";
 
 import type { Logger } from "pino";
 import {
+  CONTEXT_RPCS,
   COORDINATION_RPCS,
+  ContextRpcName,
+  contextEventTopics,
   CoordinatorEnsureArgsSchema,
   defaultPolicyForRole,
   ReviewerSpawnArgsSchema,
@@ -19,7 +22,7 @@ import {
   WorkerRouteFeedbackArgsSchema,
   WorkerSpawnArgsSchema,
   type WorkerSpawnArgs,
-  WorkerStopArgsSchema,
+  type ContextChange,
   type CoordinationRpcName,
   type ProjectState,
   type ReviewFinding,
@@ -31,6 +34,7 @@ import {
   type WorkerReport,
   type WorkerVerification,
   type WorkspaceState,
+  WorkerStopArgsSchema,
 } from "@echohello/protocol";
 
 import type { AgentManager } from "./agent/agent-manager.js";
@@ -44,6 +48,8 @@ import {
   isWorkerNamespaceBranch,
   type CapabilityTokenGrant,
 } from "./capability-tokens.js";
+import { allowedContextRpcsForRole, assertContextRpcAllowed } from "./project-context-acl.js";
+import type { ProjectContextStore } from "./project-context-store.js";
 import type { ProjectRegistry } from "./project-registry.js";
 import {
   persistedRecordToSessionState,
@@ -84,6 +90,7 @@ export interface CoordinationServiceOptions {
   sessions: SessionRecordStore;
   worktrees: WorktreeService;
   agents: AgentManager;
+  contextStore?: ProjectContextStore;
   broadcast: (event: ServerEvent, topics?: readonly string[]) => void;
   logger: Logger;
 }
@@ -94,7 +101,16 @@ export interface MessageDeliveryResult {
   resumed: boolean;
 }
 
-const MCP_TOOL_TO_RPC: Record<string, CoordinationRpcName> = {
+type BridgedRpcName = CoordinationRpcName | ContextRpcName;
+const CONTEXT_RPC_SET = new Set<string>(CONTEXT_RPCS);
+
+const MCP_TOOL_TO_RPC: Record<string, BridgedRpcName> = {
+  context_list: "context.list",
+  context_search: "context.search",
+  context_read: "context.read",
+  context_create: "context.create",
+  context_update: "context.update",
+  context_delete: "context.delete",
   project_list: "project.list",
   worker_spawn: "worker.spawn",
   worker_list: "worker.list",
@@ -104,6 +120,21 @@ const MCP_TOOL_TO_RPC: Record<string, CoordinationRpcName> = {
   worker_report: "worker.report",
   worker_route_feedback: "worker.routeFeedback",
   reviewer_spawn: "reviewer.spawn",
+};
+
+const CONTEXT_RPC_TO_MCP_TOOL: Record<ContextRpcName, { name: string; description: string }> = {
+  "context.list": {
+    name: "context_list",
+    description: "List shared project context entries and deleted ids since a revision.",
+  },
+  "context.search": { name: "context_search", description: "Search shared project context." },
+  "context.read": { name: "context_read", description: "Read one shared project context entry." },
+  "context.create": {
+    name: "context_create",
+    description: "Publish a decision, research note, convention or artifact to project context.",
+  },
+  "context.update": { name: "context_update", description: "Update project context with OCC." },
+  "context.delete": { name: "context_delete", description: "Delete project context with OCC." },
 };
 
 const RPC_TO_MCP_TOOL: Record<CoordinationRpcName, { name: string; description: string }> = {
@@ -157,6 +188,7 @@ export class CoordinationService {
   readonly #sessions: SessionRecordStore;
   readonly #worktrees: WorktreeService;
   readonly #agents: AgentManager;
+  readonly #contexts: ProjectContextStore | undefined;
   readonly #broadcast: (event: ServerEvent, topics?: readonly string[]) => void;
   readonly #logger: Logger;
   readonly #tokens = new CapabilityTokenStore();
@@ -177,6 +209,7 @@ export class CoordinationService {
     this.#sessions = options.sessions;
     this.#worktrees = options.worktrees;
     this.#agents = options.agents;
+    this.#contexts = options.contextStore;
     this.#broadcast = options.broadcast;
     this.#logger = options.logger.child({ module: "coordination-service" });
 
@@ -312,6 +345,7 @@ export class CoordinationService {
         role: "coordinator",
       });
 
+      const contextPreamble = await this.#contextPreamble(project.projectId);
       let session: SessionState | undefined;
       let updatedProject: ProjectState | undefined;
       try {
@@ -328,6 +362,7 @@ export class CoordinationService {
           policy,
           env: this.#sessionEnv(grant),
           coordinationTools: this.#makeToolBridge(grant),
+          ...(contextPreamble ? { contextPreamble } : {}),
           ...(args.initialPrompt !== undefined ? { initialPrompt: args.initialPrompt } : {}),
         });
         updatedProject =
@@ -436,6 +471,7 @@ export class CoordinationService {
       ...(coordinatorSessionId !== undefined ? { coordinatorSessionId } : {}),
     });
 
+    const contextPreamble = await this.#contextPreamble(project.projectId);
     let session: SessionState | undefined;
     try {
       session = await this.#agents.startSession({
@@ -461,6 +497,7 @@ export class CoordinationService {
         policy: defaultPolicyForRole("worker"),
         env: this.#sessionEnv(workerGrant),
         coordinationTools: this.#makeToolBridge(workerGrant),
+        ...(contextPreamble ? { contextPreamble } : {}),
         ...(args.prompt !== undefined ? { initialPrompt: args.prompt } : {}),
       });
       await this.#persistLiveSession(session.sessionId);
@@ -838,6 +875,7 @@ export class CoordinationService {
         ...(coordinatorSessionId !== undefined ? { coordinatorSessionId } : {}),
       });
 
+      const contextPreamble = await this.#contextPreamble(projectId);
       let session: SessionState | undefined;
       try {
         session = await this.#agents.startSession({
@@ -864,6 +902,7 @@ export class CoordinationService {
           policy: defaultPolicyForRole("reviewer"),
           env: this.#sessionEnv(reviewerGrant),
           coordinationTools: this.#makeToolBridge(reviewerGrant),
+          ...(contextPreamble ? { contextPreamble } : {}),
           ...(args.prompt !== undefined ? { initialPrompt: args.prompt } : {}),
         });
         await this.#persistLiveSession(session.sessionId);
@@ -902,6 +941,9 @@ export class CoordinationService {
         code: "unauthorized",
         message: "Invalid or revoked session capability token",
       });
+    }
+    if (CONTEXT_RPC_SET.has(rpc)) {
+      return this.#dispatchContext(grant, rpc as ContextRpcName, rawArgs);
     }
     if (!isCoordinationRpc(rpc)) {
       throw new SupaplaneError({
@@ -1003,11 +1045,20 @@ export class CoordinationService {
     }
 
     if (method === "tools/list") {
-      const tools = allowedRpcsForRole(grant.role).map((rpc) => ({
-        name: RPC_TO_MCP_TOOL[rpc].name,
-        description: RPC_TO_MCP_TOOL[rpc].description,
-        inputSchema: { type: "object", properties: {} },
-      }));
+      const tools = [
+        ...allowedRpcsForRole(grant.role).map((rpc) => ({
+          name: RPC_TO_MCP_TOOL[rpc].name,
+          description: RPC_TO_MCP_TOOL[rpc].description,
+          inputSchema: { type: "object", properties: {} },
+        })),
+        ...(this.#contexts
+          ? allowedContextRpcsForRole(grant.role).map((rpc) => ({
+              name: CONTEXT_RPC_TO_MCP_TOOL[rpc].name,
+              description: CONTEXT_RPC_TO_MCP_TOOL[rpc].description,
+              inputSchema: { type: "object", properties: {} },
+            }))
+          : []),
+      ];
       return { jsonrpc: "2.0", id, result: { tools } };
     }
 
@@ -1125,12 +1176,66 @@ export class CoordinationService {
     return obj;
   }
 
+  async #dispatchContext(
+    grant: CapabilityTokenGrant,
+    rpc: ContextRpcName,
+    rawArgs: unknown,
+  ): Promise<unknown> {
+    return this.#trackMutation(async () => {
+      if (!this.#contexts) {
+        throw new SupaplaneError({
+          code: "not_found",
+          message: "Project context is not enabled on this daemon",
+        });
+      }
+      const args = this.#scopeContextArgs(grant, rpc, rawArgs);
+      assertContextRpcAllowed(grant, rpc, args);
+      const result = await this.#contexts.request(rpc, args);
+      if (rpc === "context.create" || rpc === "context.update" || rpc === "context.delete") {
+        const mutation = result as { projectId: string; change: ContextChange };
+        this.#broadcastContextChanged(mutation.projectId, mutation.change);
+      }
+      return result;
+    });
+  }
+
+  #scopeContextArgs(grant: CapabilityTokenGrant, rpc: ContextRpcName, rawArgs: unknown): unknown {
+    const obj =
+      rawArgs === undefined
+        ? {}
+        : typeof rawArgs === "object" && rawArgs !== null && !Array.isArray(rawArgs)
+          ? { ...(rawArgs as Record<string, unknown>) }
+          : null;
+    if (obj === null) return rawArgs;
+    if (obj.projectId === undefined) obj.projectId = grant.projectId;
+    if (rpc === "context.create" || rpc === "context.update" || rpc === "context.delete") {
+      obj.sessionId = grant.sessionId;
+    }
+    return obj;
+  }
+
+  #broadcastContextChanged(projectId: string, change: ContextChange): void {
+    if (this.#disposed) return;
+    this.#broadcast({ kind: "context_changed", change }, contextEventTopics(projectId));
+  }
+
   #makeToolBridge(grant: CapabilityTokenGrant): CoordinationToolBridge {
     return {
       role: grant.role,
-      allowedRpcs: allowedRpcsForRole(grant.role),
+      allowedRpcs: [...allowedRpcsForRole(grant.role), ...allowedContextRpcsForRole(grant.role)],
       invoke: (rpc, args) => this.handleAuthorizedRpc(grant.token, rpc, args),
     };
+  }
+
+  async #contextPreamble(projectId: string): Promise<string | undefined> {
+    if (!this.#contexts) return undefined;
+    try {
+      const boot = await this.#contexts.boot(projectId);
+      return boot.preamble.trim().length > 0 ? boot.preamble : undefined;
+    } catch (err) {
+      this.#logger.warn({ err, projectId }, "failed to build project context preamble");
+      return undefined;
+    }
   }
 
   #sessionEnv(grant: CapabilityTokenGrant): Record<string, string> {
@@ -1296,6 +1401,7 @@ export class CoordinationService {
         : {}),
     });
 
+    const contextPreamble = await this.#contextPreamble(record.projectId);
     let session: SessionState;
     try {
       session = await this.#agents.resumeSession({
@@ -1322,6 +1428,7 @@ export class CoordinationService {
         ...(record.ephemeral !== undefined ? { ephemeral: record.ephemeral } : {}),
         env: this.#sessionEnv(grant),
         coordinationTools: this.#makeToolBridge(grant),
+        ...(contextPreamble ? { contextPreamble } : {}),
         overrides: {
           ...(record.modelId !== undefined ? { modelId: record.modelId } : {}),
           ...(record.modeId !== undefined ? { modeId: record.modeId } : {}),

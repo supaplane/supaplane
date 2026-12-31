@@ -127,6 +127,7 @@ describe("envelope schema", () => {
         relay: false,
         worktrees: true,
         coordination: false,
+        projectContext: false,
         scheduling: false,
         voice: false,
         settingsSync: false,

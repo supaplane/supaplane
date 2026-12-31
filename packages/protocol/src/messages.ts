@@ -8,6 +8,7 @@ import {
   SessionRoleSchema,
   WorkerReportSchema,
 } from "./coordination.js";
+import { ContextChangedEventSchema } from "./project-context.js";
 import { ErrorCodeSchema } from "./errors.js";
 
 /** Current wire-protocol version. Bump on breaking changes. */
@@ -50,6 +51,7 @@ export const ServerCapabilitiesSchema = z.object({
   scheduling: z.boolean().default(false),
   voice: z.boolean().default(false),
   settingsSync: z.boolean().default(false),
+  projectContext: z.boolean().default(false),
 });
 export type ServerCapabilities = z.infer<typeof ServerCapabilitiesSchema>;
 
@@ -352,6 +354,7 @@ export const ServerEventSchema = z.discriminatedUnion("kind", [
     kind: z.literal("worker_report"),
     report: WorkerReportSchema,
   }),
+  ContextChangedEventSchema,
   z.object({ kind: z.literal("ping"), ts: z.number().int() }),
   z.object({ kind: z.literal("pong"), ts: z.number().int() }),
 ]);
@@ -362,7 +365,11 @@ export type ServerEvent = z.infer<typeof ServerEventSchema>;
  * `ServerEventSchema` predates them fails to parse the whole envelope, so the
  * daemon only sends them to clients that advertise `coordinationEvents`.
  */
-export const COORDINATION_ONLY_EVENT_KINDS = ["project_state", "worker_report"] as const;
+export const COORDINATION_ONLY_EVENT_KINDS = [
+  "project_state",
+  "worker_report",
+  "context_changed",
+] as const;
 export type CoordinationOnlyEventKind = (typeof COORDINATION_ONLY_EVENT_KINDS)[number];
 
 const COORDINATION_ONLY_EVENT_KIND_SET: ReadonlySet<string> = new Set(

@@ -18,6 +18,7 @@ import { snapshotDirectoryTree } from "./server/agent/session-policy-gate.js";
 import { buildProviders } from "./server/agent/provider-factory.js";
 import { CommandDispatcher } from "./server/command-dispatcher.js";
 import { CoordinationService, coordinationBaseUrl } from "./server/coordination-service.js";
+import { ProjectContextStore } from "./server/project-context-store.js";
 import { ProjectRegistry } from "./server/project-registry.js";
 import { RpcRouter } from "./server/rpc-router.js";
 import { SessionMetadataStore } from "./server/session-metadata.js";
@@ -106,6 +107,7 @@ export async function startDaemon(args?: {
     agentManager.registerProvider(provider);
   }
   const metadata = new SessionMetadataStore(supaplaneHome);
+  const contextStore = new ProjectContextStore({ supaplaneHome, logger });
   const local = ["127.0.0.1", "::1", "localhost"].includes(config.listenHost);
   const history =
     config.transcriptHistory && (local || config.daemonAuthToken?.trim())
@@ -125,6 +127,7 @@ export async function startDaemon(args?: {
     sessions: sessionStore,
     worktrees: worktreeService,
     agents: agentManager,
+    contextStore,
     broadcast,
     logger,
   });
@@ -148,6 +151,7 @@ export async function startDaemon(args?: {
     ...(config.daemonAuthToken ? { authToken: config.daemonAuthToken } : {}),
     serverVersion: SUPAPLANE_VERSION,
     providers: agentManager.providerIds(),
+    projectContext: true,
   });
   wsServerRef = wsServer;
 
@@ -197,6 +201,8 @@ export async function startDaemon(args?: {
     agents: agentManager,
     worktrees: worktreeService,
     coordination,
+    contextStore,
+    broadcast,
     logger,
   });
   wsServer.setRpcHandler((req) => rpcRouter.handle(req));

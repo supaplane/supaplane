@@ -19,6 +19,7 @@ export interface WebsocketSessionContext {
   providers: readonly string[];
   daemonLabel?: string;
   logger: Logger;
+  projectContext?: boolean;
 }
 
 export interface HandshakeResult {
@@ -60,6 +61,7 @@ export function handleHello(args: {
       scheduling: false,
       voice: false,
       settingsSync: false,
+      projectContext: args.ctx.projectContext ?? false,
     },
     daemon: {
       ...(args.ctx.daemonLabel ? { label: args.ctx.daemonLabel } : {}),

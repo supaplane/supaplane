@@ -50,6 +50,7 @@ interface ManagedSession {
   handle: PersistenceHandle;
   persisted?: boolean;
   preTurnDirtyTree: string | null | undefined;
+  pendingContextPreamble?: string;
 }
 
 export interface SessionCoordinationMeta {
@@ -105,12 +106,14 @@ export interface StartSessionArgs extends SessionCoordinationMeta {
   modelId?: string;
   modeId?: string;
   initialPrompt?: string;
+  contextPreamble?: string;
 }
 
 export interface ResumeSessionArgs extends SessionCoordinationMeta {
   workspaceId: string;
   cwd: string;
   handle: PersistenceHandle;
+  contextPreamble?: string;
   overrides?: {
     modelId?: string | undefined;
     modeId?: string | undefined;
@@ -246,6 +249,7 @@ export class AgentManager {
       saved: [],
       writes: Promise.resolve(),
       preTurnDirtyTree: undefined,
+      ...(args.contextPreamble ? { pendingContextPreamble: args.contextPreamble } : {}),
     });
     const persisted = await this.#persistHandle(args.cwd, handle);
     const managed = this.#requireSession(sessionId);
@@ -443,6 +447,7 @@ export class AgentManager {
       saved,
       writes: Promise.resolve(),
       preTurnDirtyTree: undefined,
+      ...(args.contextPreamble ? { pendingContextPreamble: args.contextPreamble } : {}),
     });
     const persisted = verify ? true : await this.#persistHandle(args.cwd, handle);
     const managed = this.#requireSession(sessionId);
@@ -462,7 +467,10 @@ export class AgentManager {
     this.#setStatus(sessionId, "running");
     try {
       this.onPrompt?.(sessionId, prompt);
-      await managed.session.send(prompt, attachments);
+      const preamble = managed.pendingContextPreamble;
+      delete managed.pendingContextPreamble;
+      const outgoing = preamble ? `${preamble}\n\n${prompt}`.trim() : prompt;
+      await managed.session.send(outgoing, attachments);
       // If the provider completed synchronously or stayed non-running after send(), verify immediately.
       if (managed.preTurnDirtyTree !== undefined) {
         await this.#verifyCleanTurn(sessionId);

@@ -21,6 +21,16 @@ describe("SessionPolicyGate", () => {
     expect(gate.evaluateToolCall({ toolName: "mcp__supaplane__worker_spawn" })).toEqual({
       allowed: true,
     });
+    for (const name of [
+      "context_list",
+      "context_search",
+      "context_read",
+      "context_create",
+      "context_update",
+      "context_delete",
+    ]) {
+      expect(gate.evaluateToolCall({ toolName: `mcp__supaplane__${name}` }).allowed).toBe(true);
+    }
     expect(gate.evaluateToolCall({ toolKind: "edit", title: "Edit file" }).allowed).toBe(false);
     expect(gate.evaluateToolCall({ toolKind: "delete", title: "Delete file" }).allowed).toBe(false);
     expect(gate.evaluateToolCall({ toolKind: "execute", title: "Run shell" }).allowed).toBe(false);
@@ -38,6 +48,12 @@ describe("SessionPolicyGate", () => {
     expect(gate.evaluateToolCall({ toolKind: "edit" }).allowed).toBe(false);
     expect(gate.evaluateToolCall({ toolKind: "execute" }).allowed).toBe(false);
     expect(gate.evaluateToolCall({ toolName: "mcp__supaplane__worker_spawn" }).allowed).toBe(false);
+    for (const name of ["context_list", "context_search", "context_read"]) {
+      expect(gate.evaluateToolCall({ toolName: `mcp__supaplane__${name}` }).allowed).toBe(true);
+    }
+    for (const name of ["context_create", "context_update", "context_delete"]) {
+      expect(gate.evaluateToolCall({ toolName: `mcp__supaplane__${name}` }).allowed).toBe(false);
+    }
   });
 
   it("denies unknown tools and kinds by default in restricted modes", () => {
