@@ -25,6 +25,15 @@ type CapabilityRpcResult =
   | { readonly configured: false }
   | { readonly configured: true; readonly value: unknown };
 
+interface WorkerListRow {
+  sessionId: string;
+  role?: string;
+  providerId: string;
+  status: string;
+  ownership?: { branch?: string };
+  latestReport?: { kind?: string };
+}
+
 /**
  * Call a coordination RPC with the session capability token.
  *
@@ -126,22 +135,32 @@ export const workerCommand = new Command("worker")
       .option("--endpoint <url>", "daemon HTTP endpoint", DEFAULT_HTTP_ENDPOINT)
       .option("--json", "output JSON")
       .action(async (opts) => {
-        const client = await connectCli(String(opts.endpoint), "cli-worker-list");
-        try {
-          const { sessions } = await client.listWorkers({
-            ...(opts.project ? { projectId: String(opts.project) } : {}),
-            ...(opts.coordinator ? { coordinatorSessionId: String(opts.coordinator) } : {}),
-            ...(opts.role ? { role: String(opts.role) as SessionRole } : {}),
-          });
+        const args = {
+          ...(opts.project ? { projectId: String(opts.project) } : {}),
+          ...(opts.coordinator ? { coordinatorSessionId: String(opts.coordinator) } : {}),
+          ...(opts.role ? { role: String(opts.role) as SessionRole } : {}),
+        };
+        const printList = (value: unknown) => {
+          const list = (value as { sessions?: WorkerListRow[] }).sessions ?? [];
           if (opts.json) {
-            process.stdout.write(`${JSON.stringify({ sessions }, null, 2)}\n`);
+            process.stdout.write(`${JSON.stringify({ sessions: list }, null, 2)}\n`);
           } else {
-            for (const session of sessions) {
+            for (const session of list) {
               process.stdout.write(
                 `${session.sessionId}\t${session.role ?? "worker"}\t${session.providerId}\t${session.status}\t${session.ownership?.branch ?? "-"}\t${session.latestReport?.kind ?? "-"}\n`,
               );
             }
           }
+        };
+        const viaCap = await callCapabilityRpc("worker.list", args);
+        if (viaCap.configured) {
+          printList(viaCap.value);
+          return;
+        }
+        const client = await connectCli(String(opts.endpoint), "cli-worker-list");
+        try {
+          const { sessions } = await client.listWorkers(args);
+          printList({ sessions });
         } finally {
           client.close();
         }
@@ -156,14 +175,25 @@ export const workerCommand = new Command("worker")
       .option("--endpoint <url>", "daemon HTTP endpoint", DEFAULT_HTTP_ENDPOINT)
       .option("--json", "output JSON")
       .action(async (sessionId: string, promptParts: string[], opts) => {
+        const args = {
+          sessionId,
+          prompt: promptParts.join(" "),
+          mode: String(opts.mode) as WorkerDeliveryMode,
+          attachments: [],
+        };
+        const viaCap = await callCapabilityRpc("worker.message", args);
+        if (viaCap.configured) {
+          const result = viaCap.value as { delivered?: string; resumed?: boolean };
+          process.stdout.write(
+            opts.json
+              ? `${JSON.stringify(viaCap.value, null, 2)}\n`
+              : `${sessionId}\t${result.delivered ?? "-"}\tresumed=${String(result.resumed ?? false)}\n`,
+          );
+          return;
+        }
         const client = await connectCli(String(opts.endpoint), "cli-worker-message");
         try {
-          const result = await client.messageWorker({
-            sessionId,
-            prompt: promptParts.join(" "),
-            mode: String(opts.mode) as WorkerDeliveryMode,
-            attachments: [],
-          });
+          const result = await client.messageWorker(args);
           if (opts.json) {
             process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
           } else {
@@ -180,6 +210,11 @@ export const workerCommand = new Command("worker")
       .argument("<session-id>", "worker session id")
       .option("--endpoint <url>", "daemon HTTP endpoint", DEFAULT_HTTP_ENDPOINT)
       .action(async (sessionId: string, opts) => {
+        const viaCap = await callCapabilityRpc("worker.interrupt", { sessionId });
+        if (viaCap.configured) {
+          process.stdout.write(`interrupted ${sessionId}\n`);
+          return;
+        }
         const client = await connectCli(String(opts.endpoint), "cli-worker-interrupt");
         try {
           await client.interruptWorker(sessionId);
@@ -198,13 +233,26 @@ export const workerCommand = new Command("worker")
       .option("--endpoint <url>", "daemon HTTP endpoint", DEFAULT_HTTP_ENDPOINT)
       .option("--json", "output JSON")
       .action(async (sessionId: string, opts) => {
+        const args = {
+          sessionId,
+          removeWorktree: Boolean(opts.removeWorktree),
+          deleteBranch: Boolean(opts.deleteBranch),
+        };
+        const viaCap = await callCapabilityRpc("worker.stop", args);
+        if (viaCap.configured) {
+          const result = viaCap.value as {
+            session?: { sessionId?: string; status?: string };
+          };
+          process.stdout.write(
+            opts.json
+              ? `${JSON.stringify(viaCap.value, null, 2)}\n`
+              : `${result.session?.sessionId ?? sessionId}\t${result.session?.status ?? "-"}\n`,
+          );
+          return;
+        }
         const client = await connectCli(String(opts.endpoint), "cli-worker-stop");
         try {
-          const result = await client.stopWorker({
-            sessionId,
-            removeWorktree: Boolean(opts.removeWorktree),
-            deleteBranch: Boolean(opts.deleteBranch),
-          });
+          const result = await client.stopWorker(args);
           if (opts.json) {
             process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
           } else {
@@ -343,15 +391,29 @@ export const workerCommand = new Command("worker")
       .option("--endpoint <url>", "daemon HTTP endpoint", DEFAULT_HTTP_ENDPOINT)
       .option("--json", "output JSON")
       .action(async (targetSessionId: string, opts) => {
+        const args = {
+          targetSessionId,
+          providerId: String(opts.provider),
+          ...(opts.model ? { modelId: String(opts.model) } : {}),
+          ...(opts.commit ? { commitRef: String(opts.commit) } : {}),
+          ...(opts.prompt ? { prompt: String(opts.prompt) } : {}),
+        };
+        const viaCap = await callCapabilityRpc("reviewer.spawn", args);
+        if (viaCap.configured) {
+          const result = viaCap.value as {
+            session?: { sessionId?: string; providerId?: string };
+            workspace?: { cwd?: string };
+          };
+          process.stdout.write(
+            opts.json
+              ? `${JSON.stringify(viaCap.value, null, 2)}\n`
+              : `${result.session?.sessionId ?? "-"}\t${result.session?.providerId ?? "-"}\t${result.workspace?.cwd ?? "-"}\n`,
+          );
+          return;
+        }
         const client = await connectCli(String(opts.endpoint), "cli-worker-review");
         try {
-          const result = await client.spawnReviewer({
-            targetSessionId,
-            providerId: String(opts.provider),
-            ...(opts.model ? { modelId: String(opts.model) } : {}),
-            ...(opts.commit ? { commitRef: String(opts.commit) } : {}),
-            ...(opts.prompt ? { prompt: String(opts.prompt) } : {}),
-          });
+          const result = await client.spawnReviewer(args);
           if (opts.json) {
             process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
           } else {

@@ -468,6 +468,9 @@ export class AgentManager {
         await this.#verifyCleanTurn(sessionId);
       }
     } catch (err) {
+      if (managed.preTurnDirtyTree !== undefined) {
+        await this.#verifyCleanTurn(sessionId).catch(() => undefined);
+      }
       managed.preTurnDirtyTree = undefined;
       this.#setStatus(sessionId, "error");
       throw err;
@@ -499,6 +502,9 @@ export class AgentManager {
         await this.#verifyCleanTurn(sessionId);
       }
     } catch (err) {
+      if (managed.preTurnDirtyTree !== undefined) {
+        await this.#verifyCleanTurn(sessionId).catch(() => undefined);
+      }
       managed.preTurnDirtyTree = undefined;
       this.#setStatus(sessionId, "error");
       throw err;
@@ -506,6 +512,7 @@ export class AgentManager {
   }
 
   async #capturePreTurnSnapshot(managed: ManagedSession): Promise<void> {
+    if (managed.preTurnDirtyTree !== undefined) return;
     const snapshot =
       this.#readDirtyTree === undefined
         ? null
@@ -682,7 +689,7 @@ export class AgentManager {
     managed.state = { ...managed.state, status, updatedAt: Date.now() };
     this.#emitSessionState(managed);
     if (
-      (status === "idle" || status === "done") &&
+      (status === "idle" || status === "done" || status === "error") &&
       managed.preTurnDirtyTree !== undefined &&
       this.#requiresCleanTree(managed)
     ) {

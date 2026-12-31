@@ -164,6 +164,8 @@ export class CoordinationService {
   readonly #fallbackQueue = new Map<string, string[]>();
   readonly #draining = new Set<string>();
   readonly #resumes = new Map<string, Promise<SessionState>>();
+  readonly #stopped = new Set<string>();
+  readonly #deliveries = new Map<string, Promise<void>>();
   readonly #inFlight = new Set<Promise<void>>();
   readonly #pendingSpawns = new Map<string, number>();
   #baseUrl: string | undefined;
@@ -310,35 +312,47 @@ export class CoordinationService {
         role: "coordinator",
       });
 
-      const session = await this.#agents.startSession({
-        sessionId,
-        workspaceId: workspace.workspaceId,
-        projectId: project.projectId,
-        cwd: coordinatorCwd,
-        providerId: args.providerId,
-        ...(args.modelId !== undefined ? { modelId: args.modelId } : {}),
-        ...(args.modeId !== undefined ? { modeId: args.modeId } : {}),
-        role: "coordinator",
-        title: args.title ?? `${project.name} coordinator`,
-        policy,
-        env: this.#sessionEnv(grant),
-        coordinationTools: this.#makeToolBridge(grant),
-        ...(args.initialPrompt !== undefined ? { initialPrompt: args.initialPrompt } : {}),
-      });
-
-      const updatedProject =
-        this.#projects.updateProject(project.projectId, {
-          coordinatorSessionId: session.sessionId,
-          contextRevision: project.contextRevision + 1,
-        }) ?? project;
-
-      await this.#persistLiveSession(session.sessionId);
-
-      this.#broadcastProject(updatedProject);
-      this.#broadcastWorkspace(workspace);
-      this.#broadcastSession(session);
-
-      return { project: updatedProject, workspace, session };
+      let session: SessionState | undefined;
+      let updatedProject: ProjectState | undefined;
+      try {
+        session = await this.#agents.startSession({
+          sessionId,
+          workspaceId: workspace.workspaceId,
+          projectId: project.projectId,
+          cwd: coordinatorCwd,
+          providerId: args.providerId,
+          ...(args.modelId !== undefined ? { modelId: args.modelId } : {}),
+          ...(args.modeId !== undefined ? { modeId: args.modeId } : {}),
+          role: "coordinator",
+          title: args.title ?? `${project.name} coordinator`,
+          policy,
+          env: this.#sessionEnv(grant),
+          coordinationTools: this.#makeToolBridge(grant),
+          ...(args.initialPrompt !== undefined ? { initialPrompt: args.initialPrompt } : {}),
+        });
+        updatedProject =
+          this.#projects.updateProject(project.projectId, {
+            coordinatorSessionId: session.sessionId,
+            contextRevision: project.contextRevision + 1,
+          }) ?? project;
+        await this.#persistLiveSession(session.sessionId);
+        this.#broadcastProject(updatedProject);
+        this.#broadcastWorkspace(workspace);
+        this.#broadcastSession(session);
+        return { project: updatedProject, workspace, session };
+      } catch (err) {
+        if (session !== undefined) {
+          await this.#agents.disposeSession(sessionId).catch(() => undefined);
+        }
+        this.#tokens.revokeBySession(sessionId);
+        if (updatedProject !== undefined) {
+          this.#projects.updateProject(project.projectId, {
+            coordinatorSessionId: project.coordinatorSessionId ?? null,
+            contextRevision: project.contextRevision,
+          });
+        }
+        throw err;
+      }
     });
   }
 
@@ -422,7 +436,7 @@ export class CoordinationService {
       ...(coordinatorSessionId !== undefined ? { coordinatorSessionId } : {}),
     });
 
-    let session: SessionState;
+    let session: SessionState | undefined;
     try {
       session = await this.#agents.startSession({
         sessionId,
@@ -449,7 +463,14 @@ export class CoordinationService {
         coordinationTools: this.#makeToolBridge(workerGrant),
         ...(args.prompt !== undefined ? { initialPrompt: args.prompt } : {}),
       });
+      await this.#persistLiveSession(session.sessionId);
+      this.#broadcastWorkspace(worktree.workspace);
+      this.#broadcastSession(session);
+      return { workspace: worktree.workspace, session };
     } catch (err) {
+      if (session !== undefined) {
+        await this.#agents.disposeSession(sessionId).catch(() => undefined);
+      }
       this.#tokens.revokeBySession(sessionId);
       await this.#worktrees
         .removeManagedWorktree({
@@ -468,12 +489,6 @@ export class CoordinationService {
         });
       throw err;
     }
-
-    await this.#persistLiveSession(session.sessionId);
-    this.#broadcastWorkspace(worktree.workspace);
-    this.#broadcastSession(session);
-
-    return { workspace: worktree.workspace, session };
   }
 
   listWorkers(rawArgs: unknown): { sessions: SessionState[] } {
@@ -562,9 +577,12 @@ export class CoordinationService {
         }
       }
 
+      this.#stopped.add(args.sessionId);
       this.#fallbackQueue.delete(args.sessionId);
+      const pendingResume = this.#resumes.get(args.sessionId);
+      if (pendingResume !== undefined) await pendingResume.catch(() => undefined);
       this.#tokens.revokeBySession(args.sessionId);
-      if (managed !== undefined) {
+      if (this.#agents.getManagedHandle(args.sessionId) !== undefined || managed !== undefined) {
         await this.#agents.disposeSession(args.sessionId);
       }
 
@@ -820,7 +838,7 @@ export class CoordinationService {
         ...(coordinatorSessionId !== undefined ? { coordinatorSessionId } : {}),
       });
 
-      let session: SessionState;
+      let session: SessionState | undefined;
       try {
         session = await this.#agents.startSession({
           sessionId,
@@ -848,7 +866,14 @@ export class CoordinationService {
           coordinationTools: this.#makeToolBridge(reviewerGrant),
           ...(args.prompt !== undefined ? { initialPrompt: args.prompt } : {}),
         });
+        await this.#persistLiveSession(session.sessionId);
+        this.#broadcastWorkspace(snapshot.workspace);
+        this.#broadcastSession(session);
+        return { workspace: snapshot.workspace, session };
       } catch (err) {
+        if (session !== undefined) {
+          await this.#agents.disposeSession(sessionId).catch(() => undefined);
+        }
         this.#tokens.revokeBySession(sessionId);
         await this.#worktrees
           .removeManagedWorktree({
@@ -866,12 +891,6 @@ export class CoordinationService {
           });
         throw err;
       }
-
-      await this.#persistLiveSession(session.sessionId);
-      this.#broadcastWorkspace(snapshot.workspace);
-      this.#broadcastSession(session);
-
-      return { workspace: snapshot.workspace, session };
     });
   }
 
@@ -1263,6 +1282,9 @@ export class CoordinationService {
   }
 
   async #resumeDormantOnce(record: PersistedSessionRecord): Promise<SessionState> {
+    if (this.#stopped.has(record.sessionId)) {
+      throw new SupaplaneError({ code: "conflict", message: "Session was stopped." });
+    }
     // Validate every persisted field before minting a capability token.
     const { policy, cwd, role, handle } = this.#validateDormantRecord(record);
     const grant = this.#tokens.issue({
@@ -1309,6 +1331,11 @@ export class CoordinationService {
       this.#tokens.revokeBySession(record.sessionId);
       throw err;
     }
+    if (this.#stopped.has(record.sessionId) || this.#disposed) {
+      this.#tokens.revokeBySession(record.sessionId);
+      await this.#agents.disposeSession(record.sessionId).catch(() => undefined);
+      throw new SupaplaneError({ code: "conflict", message: "Session was stopped." });
+    }
     this.#dormant.delete(record.sessionId);
     await this.#persistLiveSession(session.sessionId);
     this.#broadcastSession(session);
@@ -1316,6 +1343,37 @@ export class CoordinationService {
   }
 
   async #deliverPrompt(
+    session: SessionState,
+    prompt: string,
+    mode: "auto" | "send" | "steer",
+    attachments: unknown[],
+    resumed: boolean,
+  ): Promise<MessageDeliveryResult> {
+    const previous = this.#deliveries.get(session.sessionId) ?? Promise.resolve();
+    const run = previous
+      .catch(() => undefined)
+      .then(async (): Promise<MessageDeliveryResult> => {
+        if (this.#stopped.has(session.sessionId) || this.#disposed) {
+          throw new SupaplaneError({ code: "conflict", message: "Session was stopped." });
+        }
+        const current = this.getSessionState(session.sessionId) ?? session;
+        return this.#deliverPromptNow(current, prompt, mode, attachments, resumed);
+      });
+    const tail = run.then(
+      () => undefined,
+      () => undefined,
+    );
+    this.#deliveries.set(session.sessionId, tail);
+    try {
+      return await run;
+    } finally {
+      if (this.#deliveries.get(session.sessionId) === tail) {
+        this.#deliveries.delete(session.sessionId);
+      }
+    }
+  }
+
+  async #deliverPromptNow(
     session: SessionState,
     prompt: string,
     mode: "auto" | "send" | "steer",
