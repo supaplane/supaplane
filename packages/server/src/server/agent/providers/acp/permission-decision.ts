@@ -1,6 +1,7 @@
 import { AgentError } from "@echohello/protocol";
 
 import type { PermissionDecision, SessionScopedEvent } from "../../agent-sdk-types.js";
+import type { SessionPolicyGate } from "../../session-policy-gate.js";
 
 export type PermissionApproval = "automatic" | "interactive";
 
@@ -63,6 +64,13 @@ export function interactivePermissionOutcome(
   const selected = optionForDecision(options, decision);
   if (selected === undefined) return { outcome: "cancelled" };
   return { outcome: "selected", optionId: selected.optionId };
+}
+
+/** Immediate policy denial selection: reject_once, then reject_always, else cancelled. */
+export function rejectPermissionOutcome(
+  options: readonly AcpPermissionChoice[],
+): PermissionOutcome {
+  return interactivePermissionOutcome(options, "deny");
 }
 
 function optionForDecision(
@@ -183,7 +191,24 @@ export async function respondToAcpPermission(args: {
   reason: string;
   payload: unknown;
   now: number;
+  policyGate?: SessionPolicyGate;
+  toolKind?: string;
 }): Promise<PermissionOutcome> {
+  if (args.policyGate !== undefined) {
+    const verdict = args.policyGate.evaluateToolCall({
+      ...(args.toolKind !== undefined ? { toolKind: args.toolKind } : {}),
+      title: args.reason,
+    });
+    if (!verdict.allowed) {
+      args.emit({
+        type: "error",
+        code: "forbidden",
+        message: verdict.reason,
+        ts: args.now,
+      });
+      return rejectPermissionOutcome(args.options);
+    }
+  }
   const request: SessionScopedEvent = {
     type: "permission_request",
     requestId: args.requestId,

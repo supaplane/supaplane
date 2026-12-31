@@ -55,6 +55,7 @@ const helloAck: HelloAckMessage = {
     providers: ["claude"],
     relay: false,
     worktrees: false,
+    coordination: false,
     scheduling: false,
     voice: false,
     settingsSync: false,

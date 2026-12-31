@@ -102,8 +102,19 @@ export function SessionListRow({
   );
   const working = activity?.working ?? 0;
   const approvals = activity?.approvals ?? 0;
-  const statusColor = working ? "#7ad3a6" : state.color;
-  const statusLabel = working ? `${working} working` : state.label;
+  const report = session?.latestReport;
+  const isBlockedReport = report?.kind === "blocked";
+  const roleLabel =
+    session?.role === "coordinator"
+      ? "Coordinator"
+      : session?.role === "worker"
+        ? "Worker"
+        : session?.role === "reviewer"
+          ? "Reviewer"
+          : null;
+  const isNestedChild = session?.role === "worker" || session?.role === "reviewer";
+  const statusColor = isBlockedReport ? "#f0c065" : working ? "#7ad3a6" : state.color;
+  const statusLabel = isBlockedReport ? "Blocked" : working ? `${working} working` : state.label;
   const context = largeText ? (
     <View style={styles.contextLine}>
       {!activity ? mark : null}
@@ -128,16 +139,18 @@ export function SessionListRow({
 
   return (
     <View>
-      <View style={[styles.row, largeText && styles.largeRow]}>
+      <View style={[styles.row, largeText && styles.largeRow, isNestedChild && styles.nestedRow]}>
         {!largeText && activity ? mark : null}
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={[
+            roleLabel,
             title,
             metadata,
             model?.label,
             statusLabel,
             approvals ? `${approvals} awaiting approval` : undefined,
+            report?.summary,
             when,
           ]
             .filter(Boolean)
@@ -151,14 +164,32 @@ export function SessionListRow({
         >
           {!activity && !largeText ? mark : null}
           <View style={[styles.copy, largeText && styles.largeCopy]}>
-            <Text
-              maxFontSizeMultiplier={2.1}
-              style={styles.title}
-              numberOfLines={largeText ? 0 : 2}
-            >
-              {title}
-            </Text>
+            <View style={styles.titleRow}>
+              <Text
+                maxFontSizeMultiplier={2.1}
+                style={styles.title}
+                numberOfLines={largeText ? 0 : 2}
+              >
+                {title}
+              </Text>
+              {roleLabel ? (
+                <Text
+                  maxFontSizeMultiplier={1.6}
+                  style={[
+                    styles.rolePill,
+                    session?.role === "coordinator" && styles.coordinatorPill,
+                  ]}
+                >
+                  {roleLabel}
+                </Text>
+              ) : null}
+            </View>
             {context}
+            {report ? (
+              <Text style={styles.reportLine} numberOfLines={1} maxFontSizeMultiplier={1.8}>
+                {report.summary}
+              </Text>
+            ) : null}
             <View style={styles.detail}>
               <View style={[styles.status, largeText && styles.largeStatus]}>
                 <View
@@ -175,6 +206,11 @@ export function SessionListRow({
                   {statusLabel}
                 </Text>
               </View>
+              {isBlockedReport ? (
+                <Text maxFontSizeMultiplier={2} style={styles.attentionPill}>
+                  Blocked
+                </Text>
+              ) : null}
               {approvals > 0 ? (
                 <Text maxFontSizeMultiplier={2} style={styles.approval}>
                   ! {approvals}
@@ -248,6 +284,25 @@ const styles = StyleSheet.create({
   },
   overlap: { marginStart: -12 },
   count: { fontSize: 11, color: "white" },
+  nestedRow: { marginStart: spacing.md },
+  titleRow: { flexDirection: "row", alignItems: "center", gap: spacing.xs, flexWrap: "wrap" },
+  rolePill: {
+    ...typography.caption,
+    fontSize: 11,
+    color: colors.textSecondary,
+    backgroundColor: colors.surfaceRaised,
+    paddingHorizontal: spacing.xs,
+    paddingVertical: 1,
+    borderRadius: radius.pill,
+    overflow: "hidden",
+  },
+  coordinatorPill: { color: colors.accent, fontWeight: "600" },
+  reportLine: { ...typography.caption, fontSize: 12, color: colors.textSecondary },
+  attentionPill: {
+    ...typography.caption,
+    color: "#f0c065",
+    fontWeight: "600",
+  },
   approval: { ...typography.caption, color: "#f0c065" },
   agent: { flexDirection: "row", alignItems: "center", gap: spacing.sm, padding: spacing.sm },
   link: { flex: 1, minHeight: 44, flexDirection: "row", gap: spacing.md, alignItems: "center" },

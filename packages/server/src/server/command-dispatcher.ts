@@ -9,7 +9,7 @@ import {
 } from "@echohello/protocol";
 
 import type { AgentManager } from "./agent/agent-manager.js";
-import type { WorkspaceRegistry } from "./workspace-registry.js";
+import type { ProjectRegistry } from "./project-registry.js";
 import type { WorktreeService } from "./worktree-service.js";
 
 export interface CommandContext {
@@ -19,10 +19,10 @@ export interface CommandContext {
 }
 
 export interface CommandDispatcherOptions {
-  workspaces: WorkspaceRegistry;
+  workspaces: ProjectRegistry;
   agents: AgentManager;
   worktrees: WorktreeService;
-  broadcast: (event: ServerEvent) => void;
+  broadcast: (event: ServerEvent, topics?: readonly string[]) => void;
   logger: Logger;
 }
 
@@ -34,10 +34,10 @@ export interface CommandDispatcherOptions {
  * daemon layer are answered with a `bad_request` error frame, never dropped.
  */
 export class CommandDispatcher {
-  readonly #workspaces: WorkspaceRegistry;
+  readonly #workspaces: ProjectRegistry;
   readonly #agents: AgentManager;
   readonly #worktrees: WorktreeService;
-  readonly #broadcast: (event: ServerEvent) => void;
+  readonly #broadcast: (event: ServerEvent, topics?: readonly string[]) => void;
   readonly #logger: Logger;
 
   constructor(options: CommandDispatcherOptions) {
@@ -52,7 +52,21 @@ export class CommandDispatcher {
     switch (cmd.type) {
       case "workspace.open": {
         const workspace = this.#workspaces.open(cmd.cwd);
-        this.#broadcast({ kind: "workspace_state", workspace });
+        const project =
+          workspace.projectId !== undefined
+            ? this.#workspaces.getProject(workspace.projectId)
+            : undefined;
+        if (project !== undefined) {
+          this.#broadcast({ kind: "project_state", project }, [
+            "projects",
+            `project:${project.projectId}`,
+          ]);
+        }
+        this.#broadcast({ kind: "workspace_state", workspace }, [
+          "workspaces",
+          `workspace:${workspace.workspaceId}`,
+          ...(workspace.projectId !== undefined ? [`project:${workspace.projectId}`] : []),
+        ]);
         return;
       }
       case "workspace.refresh": {
@@ -67,7 +81,11 @@ export class CommandDispatcher {
           );
           return;
         }
-        this.#broadcast({ kind: "workspace_state", workspace });
+        this.#broadcast({ kind: "workspace_state", workspace }, [
+          "workspaces",
+          `workspace:${workspace.workspaceId}`,
+          ...(workspace.projectId !== undefined ? [`project:${workspace.projectId}`] : []),
+        ]);
         return;
       }
       case "session.start": {
@@ -75,13 +93,20 @@ export class CommandDispatcher {
           const workspace = this.#requireWorkspace(cmd.workspaceId);
           const state = await this.#agents.startSession({
             workspaceId: workspace.workspaceId,
+            ...(workspace.projectId !== undefined ? { projectId: workspace.projectId } : {}),
+            role: "standalone",
             cwd: workspace.cwd,
             providerId: cmd.providerId,
             ...(cmd.modelId !== undefined ? { modelId: cmd.modelId } : {}),
             ...(cmd.modeId !== undefined ? { modeId: cmd.modeId } : {}),
             ...(cmd.initialPrompt !== undefined ? { initialPrompt: cmd.initialPrompt } : {}),
           });
-          this.#broadcast({ kind: "session_state", session: state });
+          this.#broadcast({ kind: "session_state", session: state }, [
+            "sessions",
+            `session:${state.sessionId}`,
+            `workspace:${state.workspaceId}`,
+            ...(state.projectId !== undefined ? [`project:${state.projectId}`] : []),
+          ]);
         });
         return;
       }

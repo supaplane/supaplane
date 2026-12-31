@@ -13,6 +13,7 @@ import type {
   ResumeSessionArgs,
 } from "../../agent-sdk-types.js";
 import { OpenCodeToolCallMapper } from "./tool-call-mapper.js";
+import { withoutMasterTokenEnv } from "../../session-policy-gate.js";
 
 const OPENCODE_MODES: ProviderMode[] = [
   { id: "build", label: "Build", isUnattended: false, features: [] },
@@ -30,6 +31,7 @@ interface SessionSubscriber {
   emit: AgentEventSink;
   mapper: OpenCodeToolCallMapper;
   modelId?: string;
+  modeId?: string;
 }
 
 /**
@@ -59,7 +61,11 @@ export class OpenCodeAgentClient implements AgentClient {
     if (sessionId === undefined) {
       throw new ProviderError({ message: "opencode did not return a session id" });
     }
-    this.#subscribe(sessionId, emit, args.modelId);
+    const effectiveModeId =
+      args.policy !== undefined && args.policy.executionMode !== "read_write"
+        ? "plan"
+        : args.modeId;
+    this.#subscribe(sessionId, emit, args.modelId, effectiveModeId);
     return {
       session: this.#makeSession(sessionId, emit),
       handle: {
@@ -68,7 +74,7 @@ export class OpenCodeAgentClient implements AgentClient {
         metadata: {
           cwd: args.cwd,
           ...(args.modelId !== undefined ? { modelId: args.modelId } : {}),
-          ...(args.modeId !== undefined ? { modeId: args.modeId } : {}),
+          ...(effectiveModeId !== undefined ? { modeId: effectiveModeId } : {}),
         },
       },
     };
@@ -86,10 +92,18 @@ export class OpenCodeAgentClient implements AgentClient {
         message: `opencode session not found: ${args.handle.sessionId}`,
       });
     }
+    const effectiveModeId =
+      args.policy !== undefined && args.policy.executionMode !== "read_write"
+        ? "plan"
+        : (args.overrides?.modeId ??
+          (typeof args.handle.metadata?.modeId === "string"
+            ? args.handle.metadata.modeId
+            : undefined));
     this.#subscribe(
       args.handle.sessionId,
       emit,
       typeof args.handle.metadata?.modelId === "string" ? args.handle.metadata.modelId : undefined,
+      effectiveModeId,
     );
     return {
       session: this.#makeSession(args.handle.sessionId, emit),
@@ -164,11 +178,12 @@ export class OpenCodeAgentClient implements AgentClient {
     this.#eventPumpStarted = false;
   }
 
-  #subscribe(sessionId: string, emit: AgentEventSink, modelId?: string): void {
+  #subscribe(sessionId: string, emit: AgentEventSink, modelId?: string, modeId?: string): void {
     this.#subscribers.set(sessionId, {
       emit,
       mapper: new OpenCodeToolCallMapper(),
       ...(modelId !== undefined ? { modelId } : {}),
+      ...(modeId !== undefined ? { modeId } : {}),
     });
   }
 
@@ -182,12 +197,15 @@ export class OpenCodeAgentClient implements AgentClient {
     return {
       send: async (prompt: string, attachments?: unknown[]): Promise<void> => {
         void attachments;
-        const model = parseModelId(this.#subscribers.get(sessionId)?.modelId);
+        const subscriber = this.#subscribers.get(sessionId);
+        const model = parseModelId(subscriber?.modelId);
+        const agent = subscriber?.modeId === "plan" ? "plan" : undefined;
         await requireClient().session.promptAsync({
           path: { id: sessionId },
           body: {
             parts: [{ type: "text", text: prompt }],
             ...(model !== undefined ? { model } : {}),
+            ...(agent !== undefined ? { agent } : {}),
           },
         });
       },
@@ -205,7 +223,10 @@ export class OpenCodeAgentClient implements AgentClient {
   async #ensureClient(): Promise<OpencodeClient> {
     if (this.#client !== undefined) return this.#client;
     try {
-      const { client, server } = await createOpencode({ hostname: "127.0.0.1" });
+      // The SDK copies process.env synchronously when it spawns the server.
+      const { client, server } = await withoutMasterTokenEnv(() =>
+        createOpencode({ hostname: "127.0.0.1" }),
+      );
       this.#client = client;
       this.#closeServer = (): void => {
         server.close();

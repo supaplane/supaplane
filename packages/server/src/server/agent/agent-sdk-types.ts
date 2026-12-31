@@ -1,4 +1,12 @@
-import type { MediaPost, AgentEvent, ProviderModel, ProviderMode } from "@echohello/protocol";
+import type {
+  AgentEvent,
+  CoordinationRpcName,
+  MediaPost,
+  ProviderMode,
+  ProviderModel,
+  SessionPolicy,
+  SessionRole,
+} from "@echohello/protocol";
 
 /**
  * The seam between the daemon and agent runtimes (see docs/providers.md).
@@ -68,12 +76,23 @@ export interface AppLauncher {
   servers: string[];
   open: (input: import("@echohello/protocol").AppOpen) => Promise<void>;
 }
+
+/** In-process coordination tool bridge bound to a session's capability token. */
+export interface CoordinationToolBridge {
+  readonly role: SessionRole;
+  readonly allowedRpcs: readonly CoordinationRpcName[];
+  invoke(rpc: CoordinationRpcName, args: unknown): Promise<unknown>;
+}
+
 export interface CreateSessionArgs {
   postMedia?: (input: MediaPost) => Promise<void>;
   cwd: string;
   apps?: AppLauncher;
   modelId?: string;
   modeId?: string;
+  policy?: SessionPolicy;
+  env?: Record<string, string>;
+  coordinationTools?: CoordinationToolBridge;
   signal?: AbortSignal;
 }
 
@@ -82,6 +101,9 @@ export interface ResumeSessionArgs {
   handle: PersistenceHandle;
   cwd: string;
   apps?: AppLauncher;
+  policy?: SessionPolicy;
+  env?: Record<string, string>;
+  coordinationTools?: CoordinationToolBridge;
   overrides?: {
     modelId?: string | undefined;
     modeId?: string | undefined;

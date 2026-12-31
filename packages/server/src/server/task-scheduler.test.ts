@@ -157,7 +157,12 @@ describe("daemon schedules", () => {
     async (reason) => {
       const { boot, task, provider, session, store, handle, home } = await scheduledProvider();
       const { scheduler, workspaces, agents, list } = boot();
-      if (reason === "workspace") workspaces.open(home);
+      // Workspace IDs are derived from the cwd, so a mismatch means the ID now names another directory.
+      if (reason === "workspace")
+        vi.spyOn(workspaces, "restore").mockImplementation((workspaceId) => ({
+          ...workspaces.open(join(home, "other")),
+          workspaceId,
+        }));
       if (reason === "handle")
         await store.save(home, { ...handle, metadata: { ...handle.metadata, modeId: "changed" } });
       if (reason === "ref") execFileSync("git", ["init", "-q", "-b", "changed"], { cwd: home });

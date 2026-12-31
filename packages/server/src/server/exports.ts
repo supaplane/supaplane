@@ -23,8 +23,50 @@ export { HandleStore, sanitizeCwd } from "./agent/handle-store.js";
 export { ClaudeAgentClient } from "./agent/providers/claude/claude-provider.js";
 export { ClaudeToolCallMapper } from "./agent/providers/claude/tool-call-mapper.js";
 export { CommandDispatcher, type CommandContext } from "./command-dispatcher.js";
+export {
+  CapabilityTokenStore,
+  assertCapabilityAllowed,
+  allowedRpcsForRole,
+  type CapabilityTokenGrant,
+} from "./capability-tokens.js";
+export {
+  CoordinationService,
+  formatCompactReportDigest,
+  type CoordinationServiceOptions,
+  type MessageDeliveryResult,
+} from "./coordination-service.js";
+export {
+  ProjectRegistry,
+  deterministicProjectId,
+  deterministicWorkspaceId,
+  type OpenWorkspaceOptions,
+  type ProjectRegistryOptions,
+} from "./project-registry.js";
+export {
+  SessionRecordStore,
+  PersistedSessionRecordSchema,
+  persistedRecordToSessionState,
+  type PersistedSessionRecord,
+} from "./session-record-store.js";
+export {
+  SessionPolicyGate,
+  isMutatingAcpToolKind,
+  sanitizedSessionEnv,
+  type PolicyDecision,
+  type ToolEvaluationInput,
+} from "./agent/session-policy-gate.js";
 export { WorkspaceRegistry } from "./workspace-registry.js";
-export { WorktreeService, parseWorktreeList, type WorktreeInfo } from "./worktree-service.js";
+export {
+  WorktreeService,
+  parseWorktreeList,
+  type WorktreeInfo,
+  type CreateManagedWorktreeArgs,
+  type ManagedWorktreeResult,
+  type CreateDetachedSnapshotArgs,
+  type DetachedSnapshotResult,
+  type RemoveManagedWorktreeArgs,
+  type DiffInspectionResult,
+} from "./worktree-service.js";
 export type {
   AgentClient,
   AgentEventSink,

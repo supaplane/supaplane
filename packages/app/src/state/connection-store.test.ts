@@ -69,6 +69,12 @@ vi.mock("./mobile-client.js", () => {
         this.listeners.delete("workspace");
       };
     }
+    onProjectState(listener: (payload: unknown) => void): () => void {
+      return this.on("project", listener);
+    }
+    onWorkerReport(listener: (payload: unknown) => void): () => void {
+      return this.on("report", listener);
+    }
     onSessionState(listener: (payload: unknown) => void): () => void {
       return this.on("session", listener);
     }

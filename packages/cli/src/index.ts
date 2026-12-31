@@ -2,7 +2,9 @@
 import { Command } from "commander";
 import { daemonCommand } from "./commands/daemon.js";
 import { agentCommand } from "./commands/agent.js";
+import { coordinatorCommand } from "./commands/coordinator.js";
 import { providerCommand } from "./commands/provider.js";
+import { workerCommand } from "./commands/worker.js";
 import { worktreeCommand } from "./commands/worktree.js";
 
 const program = new Command();
@@ -13,7 +15,9 @@ program
 
 program.addCommand(daemonCommand);
 program.addCommand(agentCommand);
+program.addCommand(coordinatorCommand);
 program.addCommand(providerCommand);
+program.addCommand(workerCommand);
 program.addCommand(worktreeCommand);
 
 await program.parseAsync(process.argv);

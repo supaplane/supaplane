@@ -7,6 +7,7 @@ import { ScheduledTasks, useScheduledTasks } from "./components/scheduled-tasks.
 import { EditorMenu } from "./components/editor-menu.js";
 import { TerminalDrawer } from "./components/terminal-drawer.js";
 import { providerBrand } from "@echohello/client";
+import type { SessionState } from "@echohello/protocol";
 import { ProviderMark } from "./components/provider-coins.js";
 import { MediaReader } from "./components/media-reply.js";
 import { AgentTranscript } from "./components/AgentTranscript.js";
@@ -47,6 +48,10 @@ export function App() {
     stop,
     openWorkspace,
     startSession,
+    steerWorker,
+    interruptWorker,
+    stopWorker,
+    requestReview,
     reconnect,
     appStatus,
     callApp,
@@ -77,6 +82,24 @@ export function App() {
     state.workspaces.find((value) => value.workspaceId === state.selectedWorkspaceId) ?? null;
   const session =
     library.visible.find((value) => value.sessionId === state.selectedSessionId) ?? null;
+  const activeProjectId = session?.projectId ?? workspace?.projectId ?? null;
+  const project =
+    (activeProjectId
+      ? state.projects.find((value) => value.projectId === activeProjectId)
+      : undefined) ?? null;
+  const fleetSessions = activeProjectId
+    ? library.visible
+        .filter(
+          (value) =>
+            value.projectId === activeProjectId &&
+            (value.role === "coordinator" || value.role === "worker" || value.role === "reviewer"),
+        )
+        .sort((left, right) => {
+          const rank = (role: SessionState["role"]) =>
+            role === "coordinator" ? 0 : role === "worker" ? 1 : 2;
+          return rank(left.role) - rank(right.role) || right.updatedAt - left.updatedAt;
+        })
+    : [];
   const terminal = workspace ? terminals.get(workspace.cwd) : undefined;
   const terminalMax = terminal === "maximized";
   const terminalVisible = terminalMax || terminal === "open";
@@ -441,6 +464,7 @@ export function App() {
           )}
           <div className="navigation-slot" id="workspace-navigation" hidden={!showNavigation}>
             <WorkspaceSidebar
+              projects={state.projects}
               workspaces={state.workspaces}
               sessions={library.visible}
               selectedWorkspaceId={state.selectedWorkspaceId}
@@ -723,10 +747,17 @@ export function App() {
             {showInspection && (
               <InspectionPane
                 inspectChanges={workbench.inspectChanges}
+                project={project}
                 workspace={workspace}
                 session={session}
+                fleetSessions={fleetSessions}
                 hello={state.hello}
                 connected={connected}
+                onSelectSession={(sessionId) => dispatch({ type: "select-session", sessionId })}
+                onSteerWorker={steerWorker}
+                onInterruptWorker={interruptWorker}
+                onRequestReview={requestReview}
+                onStopWorker={stopWorker}
               />
             )}
           </div>

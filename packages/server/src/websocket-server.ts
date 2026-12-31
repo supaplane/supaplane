@@ -113,13 +113,23 @@ export class SupaplaneWebsocketServer {
     this.#onRpc = handler;
   }
 
-  /** Broadcast a server event to all connected sessions that have subscribed to its topic. */
-  broadcast(event: ServerEvent): void {
+  /**
+   * Broadcast a server event to connected sessions.
+   *
+   * Sessions with no explicit topic subscriptions (`subscribedTopics.size === 0`)
+   * receive every event for backward compatibility. Sessions that have subscribed
+   * to one or more topics only receive events matching at least one provided topic
+   * (or `"*"`), while untagged events are always delivered.
+   */
+  broadcast(event: ServerEvent, topics?: readonly string[]): void {
     const payload = JSON.stringify({ event });
+    const hasTopics = topics !== undefined && topics.length > 0;
     for (const [socket, session] of this.#sessions) {
       if (socket.readyState !== socket.OPEN) continue;
-      // For now, deliver to every session; topic gating comes when subscriptions are wired.
-      void session;
+      if (hasTopics && session.subscribedTopics.size > 0 && !session.subscribedTopics.has("*")) {
+        const matched = topics.some((topic) => session.subscribedTopics.has(topic));
+        if (!matched) continue;
+      }
       socket.send(payload);
     }
   }

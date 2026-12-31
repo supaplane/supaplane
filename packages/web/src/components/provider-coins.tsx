@@ -27,19 +27,36 @@ export function SessionRow({
   selected,
   onSelect,
   theme,
+  nested = false,
 }: {
   session: SessionState;
   selected: boolean;
   onSelect: () => void;
   theme: "dark" | "light";
+  nested?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const panel = useId();
   const { items, visible, extra, working, approvals } = providerActivity(session);
   const title = session.title || providerBrand(session.providerId).label;
+  const roleLabel =
+    session.role === "coordinator"
+      ? "Coordinator"
+      : session.role === "worker"
+        ? "Worker"
+        : session.role === "reviewer"
+          ? "Reviewer"
+          : null;
+  const branch =
+    session.ownership?.branch && session.ownership.branch !== "HEAD"
+      ? session.ownership.branch
+      : undefined;
+  const report = session.latestReport;
   return (
     <div>
-      <div className={`session-row ${selected ? "selected" : ""}`}>
+      <div
+        className={`session-row ${selected ? "selected" : ""} ${session.role === "coordinator" ? "coordinator-row" : ""} ${nested ? "nested-session-row" : ""}`}
+      >
         <button
           type="button"
           className="provider-stack"
@@ -78,10 +95,27 @@ export function SessionRow({
           type="button"
           className="session-link"
           onClick={onSelect}
-          title={title}
+          title={report ? `${title} — ${report.summary}` : title}
           aria-current={selected ? "page" : undefined}
         >
-          <span className="session-title">{title}</span>
+          <span className="session-link-copy">
+            <span className="session-title">{title}</span>
+            {(roleLabel || branch || report) && (
+              <span className="session-chips">
+                {roleLabel && <span className={`role-chip role-${session.role}`}>{roleLabel}</span>}
+                {branch && (
+                  <span className="branch-chip mono" title={branch}>
+                    {branch}
+                  </span>
+                )}
+                {report && (
+                  <span className={`report-chip report-${report.kind}`} title={report.summary}>
+                    {report.kind}
+                  </span>
+                )}
+              </span>
+            )}
+          </span>
           {working > 0 && (
             <small className="coin-working">
               ● {working}

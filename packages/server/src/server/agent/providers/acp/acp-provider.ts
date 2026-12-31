@@ -29,6 +29,7 @@ import {
   respondToAcpPermission,
   type PermissionApproval,
 } from "./permission-decision.js";
+import { sanitizedSessionEnv, SessionPolicyGate } from "../../session-policy-gate.js";
 
 export interface AcpAgentClientOptions {
   /** Provider id (e.g. "cursor", or any user-defined id via `extends: "acp"`). */
@@ -146,6 +147,11 @@ export class AcpAgentClient implements AgentClient {
       cwd: args.cwd,
       ...(args.overrides?.modelId !== undefined ? { modelId: args.overrides.modelId } : {}),
       ...(args.overrides?.modeId !== undefined ? { modeId: args.overrides.modeId } : {}),
+      ...(args.policy !== undefined ? { policy: args.policy } : {}),
+      ...(args.env !== undefined ? { env: args.env } : {}),
+      ...(args.coordinationTools !== undefined
+        ? { coordinationTools: args.coordinationTools }
+        : {}),
     });
   }
 
@@ -182,8 +188,8 @@ export class AcpAgentClient implements AgentClient {
 
     const child = spawn(bin, binArgs, {
       cwd,
-      env: { ...process.env, ...this.#env },
-      stdio: ["ignore", "pipe", "inherit"],
+      env: sanitizedSessionEnv(process.env, { ...this.#env, ...args.env }),
+      stdio: ["pipe", "pipe", "inherit"],
     });
     child.on("error", (err) => {
       emit({ type: "error", code: "provider_unavailable", message: err.message, ts: Date.now() });
@@ -194,7 +200,8 @@ export class AcpAgentClient implements AgentClient {
 
     const app = new ClientApp();
     const gate = new PermissionGate();
-    this.#registerPermissionHandler(app, emit, gate);
+    const policyGate = args.policy !== undefined ? new SessionPolicyGate(args.policy) : undefined;
+    this.#registerPermissionHandler(app, emit, gate, policyGate);
 
     const stream = ndJsonStream(
       Writable.toWeb(child.stdin) as WritableStream<Uint8Array>,
@@ -230,13 +237,19 @@ export class AcpAgentClient implements AgentClient {
     };
   }
 
-  #registerPermissionHandler(app: ClientApp, emit: AgentEventSink, gate: PermissionGate): void {
+  #registerPermissionHandler(
+    app: ClientApp,
+    emit: AgentEventSink,
+    gate: PermissionGate,
+    policyGate?: SessionPolicyGate,
+  ): void {
     app.onRequest("session/request_permission", async (ctx) => {
       const params = ctx.params;
       const requestId =
         this.#approval === "interactive"
           ? `perm_${randomUUID()}`
           : String(ctx.requestId ?? Date.now());
+      const toolKind = typeof params.toolCall.kind === "string" ? params.toolCall.kind : undefined;
       const outcome = await respondToAcpPermission({
         options: params.options,
         approval: this.#approval,
@@ -246,6 +259,8 @@ export class AcpAgentClient implements AgentClient {
         reason: params.toolCall.title ?? "permission requested",
         payload: params,
         now: Date.now(),
+        ...(policyGate !== undefined ? { policyGate } : {}),
+        ...(toolKind !== undefined ? { toolKind } : {}),
       });
       return { outcome };
     });

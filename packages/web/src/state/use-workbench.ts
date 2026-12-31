@@ -6,6 +6,7 @@ import {
   ScheduledTaskSchema,
   type ScheduledTask,
   type TaskRequest,
+  ProjectStateSchema,
   SessionStateSchema,
   SupaplaneError,
   AppStatusSchema,
@@ -15,6 +16,7 @@ import {
   WorkspaceChangesSchema,
   type WorkspaceChangesArgs,
   type WorkspaceChanges,
+  type ProjectState,
   type SessionState,
   type WorkspaceState,
 } from "@echohello/protocol";
@@ -50,12 +52,17 @@ interface WorkbenchController {
   stop: () => void;
   openWorkspace: (cwd: string) => void;
   startSession: (workspaceId: string, providerId: string) => void;
+  steerWorker: (sessionId: string, prompt: string) => Promise<void>;
+  interruptWorker: (sessionId: string) => Promise<void>;
+  stopWorker: (sessionId: string, removeWorktree?: boolean) => Promise<void>;
+  requestReview: (targetSessionId: string, providerId: string) => Promise<void>;
   appStatus: (sessionId: string, appId: string) => Promise<boolean>;
   callApp: (request: AppCall) => Promise<z.infer<typeof AppResultSchema>>;
   reconnect: (endpoint?: string) => void;
   inspectChanges: (args: WorkspaceChangesArgs) => Promise<WorkspaceChanges>;
 }
 
+const ProjectListSchema = z.object({ projects: z.array(ProjectStateSchema) });
 const WorkspaceListSchema = z.object({ workspaces: z.array(WorkspaceStateSchema) });
 const SessionListSchema = z.object({
   replies: MessageFinalSchema.array().optional(),
@@ -193,7 +200,11 @@ export function useWorkbench(): WorkbenchController {
     let disposed = false;
     let client: SupaplaneClient | null = null;
     let generation = 0;
-    let live: { workspaces: WorkspaceState[]; sessions: SessionState[] } | null = null;
+    let live: {
+      projects: ProjectState[];
+      workspaces: WorkspaceState[];
+      sessions: SessionState[];
+    } | null = null;
 
     async function connect(): Promise<void> {
       try {
@@ -217,22 +228,30 @@ export function useWorkbench(): WorkbenchController {
           if (disposed) return;
           const snapshotGeneration = ++generation;
           dispatch({ type: "connected", hello });
-          live = { workspaces: [], sessions: [] };
+          live = { projects: [], workspaces: [], sessions: [] };
           try {
-            const [workspaceResult, sessionResult] = await withTimeout(
+            const [projectResult, workspaceResult, sessionResult] = await withTimeout(
               Promise.all([
+                hello.capabilities.coordination
+                  ? current.rpc("project.list").catch(() => ({ projects: [] }))
+                  : Promise.resolve({ projects: [] }),
                 current.rpc("workspace.list"),
                 current.rpc("session.list", { includeVisuals: true }),
               ]),
             );
             if (disposed || snapshotGeneration !== generation) return;
+            const projects = ProjectListSchema.parse(projectResult).projects;
             const workspaces = WorkspaceListSchema.parse(workspaceResult).workspaces;
             const { sessions, replies } = SessionListSchema.parse(sessionResult);
             const buffered = live;
+            const projectMap = new Map(projects.map((project) => [project.projectId, project]));
             const workspaceMap = new Map(
               workspaces.map((workspace) => [workspace.workspaceId, workspace]),
             );
             const sessionMap = new Map(sessions.map((session) => [session.sessionId, session]));
+            for (const project of buffered?.projects ?? []) {
+              projectMap.set(project.projectId, project);
+            }
             for (const workspace of buffered?.workspaces ?? []) {
               workspaceMap.set(workspace.workspaceId, workspace);
             }
@@ -241,6 +260,7 @@ export function useWorkbench(): WorkbenchController {
             }
             dispatch({
               type: "snapshot",
+              projects: [...projectMap.values()],
               workspaces: [...workspaceMap.values()],
               sessions: [...sessionMap.values()],
             });
@@ -284,6 +304,14 @@ export function useWorkbench(): WorkbenchController {
             dispatch({ type: "send-failed", sessionId: pending[0], message: error.message });
           } else dispatch({ type: "error", message: error.message });
           finishOperation();
+        });
+        current.onProjectState((project) => {
+          if (disposed) return;
+          live?.projects.push(project);
+          dispatch({ type: "project", project });
+        });
+        current.onWorkerReport((report) => {
+          if (!disposed) dispatch({ type: "report", report });
         });
         current.onWorkspaceState((workspace) => {
           if (disposed) return;
@@ -456,6 +484,55 @@ export function useWorkbench(): WorkbenchController {
     stop,
     openWorkspace,
     startSession,
+    steerWorker: useCallback(
+      async (sessionId: string, prompt: string) => {
+        try {
+          await connectedClient().messageWorker({
+            sessionId,
+            prompt,
+            mode: "auto",
+            attachments: [],
+          });
+        } catch (error) {
+          dispatch({ type: "error", message: errorMessage(error) });
+        }
+      },
+      [dispatch],
+    ),
+    interruptWorker: useCallback(
+      async (sessionId: string) => {
+        try {
+          await connectedClient().interruptWorker(sessionId);
+        } catch (error) {
+          dispatch({ type: "error", message: errorMessage(error) });
+        }
+      },
+      [dispatch],
+    ),
+    stopWorker: useCallback(
+      async (sessionId: string, removeWorktree = false) => {
+        try {
+          await connectedClient().stopWorker({
+            sessionId,
+            removeWorktree,
+            deleteBranch: false,
+          });
+        } catch (error) {
+          dispatch({ type: "error", message: errorMessage(error) });
+        }
+      },
+      [dispatch],
+    ),
+    requestReview: useCallback(
+      async (targetSessionId: string, providerId: string) => {
+        try {
+          await connectedClient().spawnReviewer({ targetSessionId, providerId });
+        } catch (error) {
+          dispatch({ type: "error", message: errorMessage(error) });
+        }
+      },
+      [dispatch],
+    ),
     appStatus: useCallback(
       async (sessionId: string, appId: string) =>
         AppStatusSchema.parse(await connectedClient().rpc("app.status", { sessionId, appId }))

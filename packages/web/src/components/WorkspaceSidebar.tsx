@@ -1,10 +1,11 @@
 import { SessionRow } from "./provider-coins.js";
 import { useState } from "react";
-import type { SessionState, WorkspaceState } from "@echohello/protocol";
+import type { ProjectState, SessionState, WorkspaceState } from "@echohello/protocol";
 import { workspaceLabel } from "../state/workbench.js";
 import { FoldIcon } from "./fold-icon.js";
 
 interface Props {
+  projects?: ProjectState[];
   workspaces: WorkspaceState[];
   sessions: SessionState[];
   selectedWorkspaceId: string | null;
@@ -18,7 +19,17 @@ interface Props {
   onToggleTheme: () => void;
 }
 
+interface SidebarProjectGroup {
+  key: string;
+  label: string;
+  project?: ProjectState;
+  workspaces: WorkspaceState[];
+  coordinator: SessionState | null;
+  fleet: SessionState[];
+}
+
 export function WorkspaceSidebar({
+  projects = [],
   workspaces,
   sessions,
   selectedWorkspaceId,
@@ -32,11 +43,50 @@ export function WorkspaceSidebar({
   onToggleTheme,
 }: Props) {
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
-  const groups = new Map<string, WorkspaceState[]>();
+  const [collapsedFleet, setCollapsedFleet] = useState<Set<string>>(new Set());
+
+  const projectById = new Map(projects.map((project) => [project.projectId, project]));
+  const groups = new Map<string, SidebarProjectGroup>();
+
   for (const workspace of workspaces) {
-    const name = workspace.repoName ?? "Local folders";
-    groups.set(name, [...(groups.get(name) ?? []), workspace]);
+    const project = workspace.projectId ? projectById.get(workspace.projectId) : undefined;
+    const key = workspace.projectId ?? `repo:${workspace.repoName ?? "Local folders"}`;
+    const label = project?.name ?? workspace.repoName ?? "Local folders";
+    const existing = groups.get(key);
+    if (existing) {
+      existing.workspaces.push(workspace);
+    } else {
+      groups.set(key, {
+        key,
+        label,
+        ...(project ? { project } : {}),
+        workspaces: [workspace],
+        coordinator: null,
+        fleet: [],
+      });
+    }
   }
+
+  for (const session of sessions) {
+    const workspace = workspaces.find((ws) => ws.workspaceId === session.workspaceId);
+    const projectId = session.projectId ?? workspace?.projectId;
+    const key = projectId ?? `repo:${workspace?.repoName ?? "Local folders"}`;
+    const group = groups.get(key);
+    if (!group) continue;
+    if (session.role === "coordinator") {
+      group.coordinator = session;
+    } else if (session.role === "worker" || session.role === "reviewer") {
+      group.fleet.push(session);
+    }
+  }
+
+  const toggleKey = (set: Set<string>, key: string): Set<string> => {
+    const next = new Set(set);
+    if (next.has(key)) next.delete(key);
+    else next.add(key);
+    return next;
+  };
+
   return (
     <nav className="workspace-sidebar" aria-label="Projects and sessions">
       <button
@@ -55,73 +105,122 @@ export function WorkspaceSidebar({
             {connected ? "Your workspaces will appear here." : "Waiting for the daemon"}
           </p>
         )}
-        {[...groups.entries()].map(([name, entries]) => (
-          <section className="repository-group" key={name}>
-            <button
-              type="button"
-              className="repository-heading"
-              aria-expanded={!collapsed.has(name)}
-              onClick={() =>
-                setCollapsed((previous) => {
-                  const next = new Set(previous);
-                  if (next.has(name)) next.delete(name);
-                  else next.add(name);
-                  return next;
-                })
-              }
-            >
-              <span>{name}</span>
-              <FoldIcon name="chevron" />
-            </button>
-            {!collapsed.has(name) && (
-              <>
-                {entries.map((workspace) => {
-                  const workspaceSessions = sessions.filter(
-                    (session) => session.workspaceId === workspace.workspaceId,
-                  );
-                  const title = workspace.summary ?? workspace.branch ?? workspaceLabel(workspace);
-                  const showBranch = workspace.branch && title !== workspace.branch;
-                  return (
-                    <div key={workspace.workspaceId}>
+        {[...groups.values()].map((group) => {
+          const coordinatedSessionIds = new Set<string>([
+            ...(group.coordinator ? [group.coordinator.sessionId] : []),
+            ...group.fleet.map((item) => item.sessionId),
+          ]);
+          const coordinatedWorkspaceIds = new Set<string>(
+            [
+              ...(group.coordinator ? [group.coordinator.workspaceId] : []),
+              ...group.fleet.map((item) => item.workspaceId),
+            ].filter(
+              (wsId) => workspaces.find((ws) => ws.workspaceId === wsId)?.managedByDaemon === true,
+            ),
+          );
+          const standaloneWorkspaces = group.workspaces.filter(
+            (workspace) => !coordinatedWorkspaceIds.has(workspace.workspaceId),
+          );
+          const fleetCollapsed = collapsedFleet.has(group.key);
+
+          return (
+            <section className="repository-group" key={group.key}>
+              <button
+                type="button"
+                className="repository-heading"
+                aria-expanded={!collapsed.has(group.key)}
+                onClick={() => setCollapsed((previous) => toggleKey(previous, group.key))}
+              >
+                <span>{group.label}</span>
+                <FoldIcon name="chevron" />
+              </button>
+              {!collapsed.has(group.key) && (
+                <>
+                  {group.coordinator && (
+                    <SessionRow
+                      session={group.coordinator}
+                      theme={theme}
+                      selected={selectedSessionId === group.coordinator.sessionId}
+                      onSelect={() => onSelectSession(group.coordinator!.sessionId)}
+                    />
+                  )}
+                  {group.fleet.length > 0 && (
+                    <div className="fleet-subgroup">
                       <button
                         type="button"
-                        className={`workspace-row ${selectedWorkspaceId === workspace.workspaceId ? "selected" : ""}`}
-                        onClick={() => onSelectWorkspace(workspace.workspaceId)}
-                        title={workspace.cwd}
-                        aria-current={
-                          selectedWorkspaceId === workspace.workspaceId ? "location" : undefined
+                        className="fleet-subgroup-toggle"
+                        aria-expanded={!fleetCollapsed}
+                        onClick={() =>
+                          setCollapsedFleet((previous) => toggleKey(previous, group.key))
                         }
                       >
-                        <FoldIcon name={workspace.branch ? "branch" : "work"} />
-                        <span className="workspace-copy">
-                          <span className="workspace-title">{title}</span>
-                          <span className="workspace-meta">
-                            {showBranch && (
-                              <span className="sidebar-branch">{workspace.branch}</span>
-                            )}
-                            {showBranch && <span aria-hidden="true">·</span>}
-                            {workspaceSessions.length}{" "}
-                            {workspaceSessions.length === 1 ? "session" : "sessions"}
-                          </span>
-                        </span>
+                        <span>Workers &amp; reviews ({group.fleet.length})</span>
+                        <FoldIcon name="chevron" />
                       </button>
-                      {selectedWorkspaceId === workspace.workspaceId &&
-                        workspaceSessions.map((session) => (
+                      {!fleetCollapsed &&
+                        group.fleet.map((child) => (
                           <SessionRow
-                            key={session.sessionId}
-                            session={session}
+                            key={child.sessionId}
+                            session={child}
                             theme={theme}
-                            selected={selectedSessionId === session.sessionId}
-                            onSelect={() => onSelectSession(session.sessionId)}
+                            nested
+                            selected={selectedSessionId === child.sessionId}
+                            onSelect={() => onSelectSession(child.sessionId)}
                           />
                         ))}
                     </div>
-                  );
-                })}
-              </>
-            )}
-          </section>
-        ))}
+                  )}
+                  {standaloneWorkspaces.map((workspace) => {
+                    const workspaceSessions = sessions.filter(
+                      (session) =>
+                        session.workspaceId === workspace.workspaceId &&
+                        !coordinatedSessionIds.has(session.sessionId),
+                    );
+                    const title =
+                      workspace.summary ?? workspace.branch ?? workspaceLabel(workspace);
+                    const showBranch = workspace.branch && title !== workspace.branch;
+                    return (
+                      <div key={workspace.workspaceId}>
+                        <button
+                          type="button"
+                          className={`workspace-row ${selectedWorkspaceId === workspace.workspaceId ? "selected" : ""}`}
+                          onClick={() => onSelectWorkspace(workspace.workspaceId)}
+                          title={workspace.cwd}
+                          aria-current={
+                            selectedWorkspaceId === workspace.workspaceId ? "location" : undefined
+                          }
+                        >
+                          <FoldIcon name={workspace.branch ? "branch" : "work"} />
+                          <span className="workspace-copy">
+                            <span className="workspace-title">{title}</span>
+                            <span className="workspace-meta">
+                              {showBranch && (
+                                <span className="sidebar-branch">{workspace.branch}</span>
+                              )}
+                              {showBranch && <span aria-hidden="true">·</span>}
+                              {workspaceSessions.length}{" "}
+                              {workspaceSessions.length === 1 ? "session" : "sessions"}
+                            </span>
+                          </span>
+                        </button>
+                        {selectedWorkspaceId === workspace.workspaceId &&
+                          workspaceSessions.map((session) => (
+                            <SessionRow
+                              key={session.sessionId}
+                              session={session}
+                              theme={theme}
+                              selected={selectedSessionId === session.sessionId}
+                              onSelect={() => onSelectSession(session.sessionId)}
+                            />
+                          ))}
+                      </div>
+                    );
+                  })}
+                </>
+              )}
+            </section>
+          );
+        })}
       </div>
       <div className="sidebar-footer">
         <button

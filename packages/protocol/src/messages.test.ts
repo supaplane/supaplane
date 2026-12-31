@@ -87,6 +87,7 @@ describe("envelope schema", () => {
         providers: ["claude"],
         relay: false,
         worktrees: true,
+        coordination: false,
         scheduling: false,
         voice: false,
         settingsSync: false,

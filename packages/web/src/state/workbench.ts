@@ -5,7 +5,9 @@ import type {
   MessageFinal,
   HelloAckMessage,
   McpApp,
+  ProjectState,
   SessionState,
+  WorkerReport,
   WorkspaceState,
 } from "@echohello/protocol";
 
@@ -36,8 +38,10 @@ export interface WorkbenchState {
   loading: boolean;
   synchronised: boolean;
   error: string | null;
+  projects: ProjectState[];
   workspaces: WorkspaceState[];
   sessions: SessionState[];
+  reports: WorkerReport[];
   selectedWorkspaceId: string | null;
   selectedSessionId: string | null;
   transcripts: Record<string, TranscriptEntry[]>;
@@ -48,9 +52,16 @@ export interface WorkbenchState {
 export type WorkbenchAction =
   | { type: "connected"; hello: HelloAckMessage }
   | { type: "disconnected"; reconnecting: boolean }
-  | { type: "snapshot"; workspaces: WorkspaceState[]; sessions: SessionState[] }
+  | {
+      type: "snapshot";
+      projects?: ProjectState[];
+      workspaces: WorkspaceState[];
+      sessions: SessionState[];
+    }
+  | { type: "project"; project: ProjectState }
   | { type: "workspace"; workspace: WorkspaceState }
   | { type: "session"; session: SessionState }
+  | { type: "report"; report: WorkerReport }
   | { type: "select-workspace"; workspaceId: string | null }
   | { type: "select-session"; sessionId: string }
   | { type: "draft"; sessionId: string; value: string }
@@ -69,8 +80,10 @@ export function initialWorkbench(drafts: Record<string, string> = {}): Workbench
     loading: true,
     synchronised: false,
     error: null,
+    projects: [],
     workspaces: [],
     sessions: [],
+    reports: [],
     selectedWorkspaceId: null,
     selectedSessionId: null,
     transcripts: {},
@@ -312,8 +325,10 @@ export function reduceWorkbench(state: WorkbenchState, action: WorkbenchAction):
         ...(sameServer
           ? {}
           : {
+              projects: [],
               workspaces: [],
               sessions: [],
+              reports: [],
               transcripts: {},
               selectedWorkspaceId: null,
               selectedSessionId: null,
@@ -339,6 +354,12 @@ export function reduceWorkbench(state: WorkbenchState, action: WorkbenchAction):
       return next;
     }
     case "snapshot": {
+      const projects = (action.projects ?? state.projects).map(
+        (project) =>
+          state.projects.find(
+            (value) => value.projectId === project.projectId && value.updatedAt > project.updatedAt,
+          ) ?? project,
+      );
       const workspaces = action.workspaces.map(
         (workspace) =>
           state.workspaces.find(
@@ -352,13 +373,33 @@ export function reduceWorkbench(state: WorkbenchState, action: WorkbenchAction):
             (value) => value.sessionId === session.sessionId && value.updatedAt > session.updatedAt,
           ) ?? session,
       );
-      const next = { ...state, workspaces, sessions, loading: false, synchronised: true };
+      const next = { ...state, projects, workspaces, sessions, loading: false, synchronised: true };
       return selectWorkspace(
         next,
         workspaces.some((workspace) => workspace.workspaceId === state.selectedWorkspaceId)
           ? state.selectedWorkspaceId
           : (workspaces[0]?.workspaceId ?? null),
       );
+    }
+    case "project": {
+      return {
+        ...state,
+        projects: upsert(state.projects, action.project, (project) => project.projectId),
+      };
+    }
+    case "report": {
+      const exists = state.reports.some((item) => item.reportId === action.report.reportId);
+      const reports = exists ? state.reports : [action.report, ...state.reports].slice(0, 100);
+      const sessions = state.sessions.map((session) =>
+        session.sessionId === action.report.sessionId
+          ? {
+              ...session,
+              latestReport: action.report,
+              updatedAt: Math.max(session.updatedAt, action.report.createdAt),
+            }
+          : session,
+      );
+      return { ...state, reports, sessions };
     }
     case "workspace": {
       const next = {

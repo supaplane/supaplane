@@ -1,9 +1,11 @@
 import type { SupaplaneClient } from "@echohello/client";
 import {
+  ProjectStateSchema,
   SessionStateSchema,
   WorkspaceStateSchema,
   type AgentEvent,
   type HelloAckMessage,
+  type ProjectState,
   type SessionState,
   type WorkspaceState,
 } from "@echohello/protocol";
@@ -53,6 +55,7 @@ interface ConnectionState {
   endpoint: string | null;
   reconnectAttempt: number;
 
+  projects: Map<string, ProjectState>;
   workspaces: Map<string, WorkspaceState>;
   sessions: Map<string, SessionState>;
   selectedSessions: Map<string, string>;
@@ -74,6 +77,10 @@ interface ConnectionState {
   updateDraft: (sessionId: string, text: string) => void;
   submitPrompt: (sessionId: string, text: string) => boolean;
   steerPrompt: (sessionId: string, text: string) => boolean;
+  steerWorker: (sessionId: string, prompt: string) => Promise<void>;
+  interruptWorker: (sessionId: string) => Promise<void>;
+  stopWorker: (sessionId: string) => Promise<void>;
+  requestReview: (targetSessionId: string, providerId: string) => Promise<void>;
   sendQueuedPrompt: (sessionId: string) => boolean;
   pauseQueuedPrompt: (sessionId: string) => void;
   cancelQueuedPrompt: (sessionId: string) => void;
@@ -119,7 +126,7 @@ function withPendingPermission(
   return next;
 }
 
-function readList(result: unknown, key: "workspaces" | "sessions"): unknown {
+function readList(result: unknown, key: "projects" | "workspaces" | "sessions"): unknown {
   return typeof result === "object" && result !== null ? Reflect.get(result, key) : undefined;
 }
 
@@ -129,11 +136,15 @@ async function restoreSnapshot(
   apply: (update: ConnectionUpdate) => void,
 ): Promise<void> {
   try {
-    const [workspaceResult, sessionResult] = await Promise.all([
+    const [projectResult, workspaceResult, sessionResult] = await Promise.all([
+      client.helloAck?.capabilities.coordination
+        ? client.rpc("project.list").catch(() => ({ projects: [] }))
+        : Promise.resolve({ projects: [] }),
       client.rpc("workspace.list"),
       client.rpc("session.list"),
     ]);
     if (!isCurrent()) return;
+    const projects = ProjectStateSchema.array().parse(readList(projectResult, "projects") ?? []);
     const workspaces = WorkspaceStateSchema.array().parse(readList(workspaceResult, "workspaces"));
     const sessions = SessionStateSchema.array().parse(readList(sessionResult, "sessions"));
 
@@ -143,6 +154,7 @@ async function restoreSnapshot(
         events = withPendingPermission(events, session);
       }
       return {
+        projects: new Map(projects.map((project) => [project.projectId, project])),
         workspaces: new Map(workspaces.map((workspace) => [workspace.workspaceId, workspace])),
         sessions: new Map(sessions.map((session) => [session.sessionId, session])),
         events,
@@ -185,6 +197,28 @@ function bindMobileClient(
   });
   client.onAgentEvent((event) => {
     if (attemptIsCurrent(attempt)) read().recordEvent(event);
+  });
+  client.onProjectState((project) => {
+    if (!attemptIsCurrent(attempt)) return;
+    apply((state) => {
+      const next = new Map(state.projects);
+      next.set(project.projectId, project);
+      return { projects: next };
+    });
+  });
+  client.onWorkerReport((report) => {
+    if (!attemptIsCurrent(attempt)) return;
+    apply((state) => {
+      const existing = state.sessions.get(report.sessionId);
+      if (!existing) return {};
+      const next = new Map(state.sessions);
+      next.set(report.sessionId, {
+        ...existing,
+        latestReport: report,
+        updatedAt: Math.max(existing.updatedAt, report.createdAt),
+      });
+      return { sessions: next };
+    });
   });
   client.onWorkspaceState((workspace) => {
     if (!attemptIsCurrent(attempt)) return;
@@ -280,6 +314,7 @@ export const useConnectionStore = create<ConnectionState>((set, get) => ({
   client: null,
   endpoint: null,
   reconnectAttempt: 0,
+  projects: new Map(),
   workspaces: new Map(),
   sessions: new Map(),
   selectedSessions: new Map(),
@@ -319,6 +354,7 @@ export const useConnectionStore = create<ConnectionState>((set, get) => ({
       fingerprint: null,
       trusted: false,
       client: null,
+      projects: new Map(),
       workspaces: new Map(),
       sessions: new Map(),
       selectedSessions: new Map(),
@@ -367,6 +403,7 @@ export const useConnectionStore = create<ConnectionState>((set, get) => ({
     set({
       status: "disconnected",
       client: null,
+      projects: new Map(),
       workspaces: new Map(),
       sessions: new Map(),
       selectedSessions: new Map(),
@@ -392,6 +429,7 @@ export const useConnectionStore = create<ConnectionState>((set, get) => ({
       client: null,
       endpoint: null,
       reconnectAttempt: 0,
+      projects: new Map(),
       workspaces: new Map(),
       sessions: new Map(),
       selectedSessions: new Map(),
@@ -481,6 +519,30 @@ export const useConnectionStore = create<ConnectionState>((set, get) => ({
     get().updateDraft(sessionId, "");
     appendPrompt(sessionId, text);
     return true;
+  },
+
+  async steerWorker(sessionId, prompt) {
+    const client = get().client;
+    if (!client || get().status !== "connected") return;
+    await client.messageWorker({ sessionId, prompt, mode: "auto", attachments: [] });
+  },
+
+  async interruptWorker(sessionId) {
+    const client = get().client;
+    if (!client || get().status !== "connected") return;
+    await client.interruptWorker(sessionId);
+  },
+
+  async stopWorker(sessionId) {
+    const client = get().client;
+    if (!client || get().status !== "connected") return;
+    await client.stopWorker({ sessionId, removeWorktree: false, deleteBranch: false });
+  },
+
+  async requestReview(targetSessionId, providerId) {
+    const client = get().client;
+    if (!client || get().status !== "connected") return;
+    await client.spawnReviewer({ targetSessionId, providerId });
   },
 
   sendQueuedPrompt(sessionId) {

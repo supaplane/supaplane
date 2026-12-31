@@ -46,6 +46,27 @@ struct SessionItem {
     status: String,
     model: Option<String>,
     mode: Option<String>,
+    #[serde(default)]
+    #[allow(dead_code)]
+    project_id: Option<String>,
+    #[serde(default)]
+    #[allow(dead_code)]
+    role: Option<String>,
+    #[serde(default)]
+    #[allow(dead_code)]
+    coordinator_session_id: Option<String>,
+    #[serde(default)]
+    #[allow(dead_code)]
+    parent_session_id: Option<String>,
+    #[serde(default)]
+    #[allow(dead_code)]
+    target_session_id: Option<String>,
+    #[serde(default)]
+    #[allow(dead_code)]
+    latest_report_kind: Option<String>,
+    #[serde(default)]
+    #[allow(dead_code)]
+    latest_report_summary: Option<String>,
 }
 
 #[derive(Deserialize)]

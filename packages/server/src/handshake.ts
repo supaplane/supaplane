@@ -55,7 +55,8 @@ export function handleHello(args: {
     capabilities: {
       providers: [...args.ctx.providers],
       relay: false,
-      worktrees: false,
+      worktrees: true,
+      coordination: true,
       scheduling: false,
       voice: false,
       settingsSync: false,

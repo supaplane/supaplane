@@ -286,3 +286,40 @@ it("deduplicates a captured gallery on reconnect", () => {
     ),
   ).toEqual([media]);
 });
+
+it("tracks project_state updates and attaches worker_report to its session", () => {
+  let state = ready();
+  state = reduceWorkbench(state, {
+    type: "project",
+    project: {
+      projectId: "prj_1",
+      name: "Supaplane",
+      rootCwd: "/tmp/project",
+      coordinatorSessionId: "ses_1",
+      contextRevision: 1,
+      updatedAt: 5,
+    },
+  });
+  expect(state.projects).toHaveLength(1);
+  expect(state.projects[0]?.coordinatorSessionId).toBe("ses_1");
+
+  state = reduceWorkbench(state, {
+    type: "report",
+    report: {
+      reportId: "rep_1",
+      sessionId: "ses_1",
+      projectId: "prj_1",
+      kind: "checkpoint",
+      summary: "All checks green",
+      commits: [],
+      changedFiles: [],
+      findings: [],
+      verification: [],
+      createdAt: 10,
+    },
+  });
+  expect(state.reports).toHaveLength(1);
+  expect(state.sessions.find((s) => s.sessionId === "ses_1")?.latestReport?.summary).toBe(
+    "All checks green",
+  );
+});

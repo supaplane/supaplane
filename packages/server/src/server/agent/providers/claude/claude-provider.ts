@@ -6,6 +6,7 @@ import {
   tool,
   listSessions,
   query,
+  type CanUseTool,
   type Options,
   type PermissionMode,
   type Query,
@@ -13,12 +14,21 @@ import {
   type SDKUserMessage,
 } from "@anthropic-ai/claude-agent-sdk";
 import {
-  MediaPostSchema,
-  HtmlRenderSchema,
   AppOpenSchema,
+  HtmlRenderSchema,
+  MediaPostSchema,
   ProviderError,
-  type ProviderModel,
+  ReviewerSpawnArgsSchema,
+  WorkerInterruptArgsSchema,
+  WorkerListArgsSchema,
+  WorkerMessageArgsSchema,
+  WorkerReportArgsSchema,
+  WorkerRouteFeedbackArgsSchema,
+  WorkerSpawnArgsSchema,
+  WorkerStopArgsSchema,
+  type CoordinationRpcName,
   type ProviderMode,
+  type ProviderModel,
 } from "@echohello/protocol";
 
 import type {
@@ -26,10 +36,12 @@ import type {
   AgentEventSink,
   AgentSession,
   AgentSessionHandle,
+  CoordinationToolBridge,
   CreateSessionArgs,
   ImportableSession,
   ResumeSessionArgs,
 } from "../../agent-sdk-types.js";
+import { sanitizedSessionEnv, SessionPolicyGate } from "../../session-policy-gate.js";
 import { VisualPermissions } from "./visual-permissions.js";
 import { ClaudeToolCallMapper } from "./tool-call-mapper.js";
 
@@ -215,6 +227,11 @@ export class ClaudeAgentClient implements AgentClient {
         ...(modelId !== undefined ? { modelId } : {}),
         ...(args.apps ? { apps: args.apps } : {}),
         ...(modeId !== undefined ? { modeId } : {}),
+        ...(args.policy !== undefined ? { policy: args.policy } : {}),
+        ...(args.env !== undefined ? { env: args.env } : {}),
+        ...(args.coordinationTools !== undefined
+          ? { coordinationTools: args.coordinationTools }
+          : {}),
       },
       emit,
       args.handle.sessionId,
@@ -277,15 +294,36 @@ export class ClaudeAgentClient implements AgentClient {
     const abortController = new AbortController();
     const sessionId = resumeSessionId ?? randomUUID();
     const permissions = new VisualPermissions(emit);
+    const policyGate = args.policy !== undefined ? new SessionPolicyGate(args.policy) : undefined;
+    const effectiveModeId =
+      args.policy !== undefined && args.policy.executionMode !== "read_write"
+        ? "plan"
+        : args.modeId;
+    const canUseTool: CanUseTool = async (name, input, extra) => {
+      if (policyGate !== undefined) {
+        const verdict = policyGate.evaluateToolCall({ toolName: name });
+        if (!verdict.allowed) {
+          emit({ type: "error", code: "forbidden", message: verdict.reason, ts: Date.now() });
+          return { behavior: "deny", message: verdict.reason };
+        }
+        if (name.startsWith("mcp__supaplane__") && !VISUAL_TOOL_NAMES.has(name)) {
+          return { behavior: "allow" };
+        }
+      }
+      return permissions.request(name, input, extra);
+    };
+    const coordinationMcpTools = buildCoordinationMcpTools(args.coordinationTools);
     const options: Options = {
-      canUseTool: permissions.request,
+      canUseTool,
       cwd: args.cwd,
       abortController,
+      env: sanitizedSessionEnv(process.env, args.env),
       mcpServers: {
         supaplane: {
           ...createSdkMcpServer({
             name: "supaplane",
             tools: [
+              ...coordinationMcpTools,
               ...(args.apps?.servers.length
                 ? [
                     tool(
@@ -341,7 +379,7 @@ export class ClaudeAgentClient implements AgentClient {
           }),
         },
       },
-      permissionMode: resolvePermissionMode(args.modeId),
+      permissionMode: resolvePermissionMode(effectiveModeId),
       ...(args.modelId !== undefined ? { model: args.modelId } : {}),
       ...(resumeSessionId !== undefined ? { resume: resumeSessionId } : { sessionId }),
     };
@@ -421,4 +459,121 @@ export class ClaudeAgentClient implements AgentClient {
 function resolvePermissionMode(modeId: string | undefined): PermissionMode {
   if (modeId === undefined) return "default";
   return MODE_TO_PERMISSION[modeId] ?? "default";
+}
+
+const VISUAL_TOOL_NAMES = new Set([
+  "mcp__supaplane__media_post",
+  "mcp__supaplane__mcp_app_open",
+  "mcp__supaplane__html_render",
+]);
+
+function buildCoordinationMcpTools(bridge: CoordinationToolBridge | undefined) {
+  if (bridge === undefined) return [];
+  const allowed = new Set<CoordinationRpcName>(bridge.allowedRpcs);
+  const runTool = async (rpc: CoordinationRpcName, input: unknown) => {
+    try {
+      const result = await bridge.invoke(rpc, input);
+      return { content: [{ type: "text" as const, text: JSON.stringify(result) }] };
+    } catch (err) {
+      return {
+        isError: true,
+        content: [
+          {
+            type: "text" as const,
+            text: err instanceof Error ? err.message : String(err),
+          },
+        ],
+      };
+    }
+  };
+
+  const defs = [];
+  if (allowed.has("project.list")) {
+    defs.push(
+      tool("project_list", "List registered Supaplane projects.", {}, async () =>
+        runTool("project.list", {}),
+      ),
+    );
+  }
+  if (allowed.has("worker.spawn")) {
+    defs.push(
+      tool(
+        "worker_spawn",
+        "Spawn an isolated worktree-backed worker session for this project.",
+        WorkerSpawnArgsSchema._def.schema.shape,
+        async (input) => runTool("worker.spawn", input),
+      ),
+    );
+  }
+  if (allowed.has("worker.list")) {
+    defs.push(
+      tool(
+        "worker_list",
+        "List worker and reviewer sessions for this project.",
+        WorkerListArgsSchema.shape,
+        async (input) => runTool("worker.list", input),
+      ),
+    );
+  }
+  if (allowed.has("worker.message")) {
+    defs.push(
+      tool(
+        "worker_message",
+        "Send or steer a prompt to a worker session.",
+        WorkerMessageArgsSchema.shape,
+        async (input) => runTool("worker.message", input),
+      ),
+    );
+  }
+  if (allowed.has("worker.interrupt")) {
+    defs.push(
+      tool(
+        "worker_interrupt",
+        "Interrupt the active turn of a running worker session.",
+        WorkerInterruptArgsSchema.shape,
+        async (input) => runTool("worker.interrupt", input),
+      ),
+    );
+  }
+  if (allowed.has("worker.stop")) {
+    defs.push(
+      tool(
+        "worker_stop",
+        "Stop a worker session and optionally clean up its managed worktree.",
+        WorkerStopArgsSchema.shape,
+        async (input) => runTool("worker.stop", input),
+      ),
+    );
+  }
+  if (allowed.has("worker.report")) {
+    defs.push(
+      tool(
+        "worker_report",
+        "Submit a compact structured checkpoint, blocked, or done report (summary <= 1 KiB) to your coordinator.",
+        WorkerReportArgsSchema.shape,
+        async (input) => runTool("worker.report", input),
+      ),
+    );
+  }
+  if (allowed.has("worker.routeFeedback")) {
+    defs.push(
+      tool(
+        "worker_route_feedback",
+        "Route structured review findings or verification failures back to the owning worker session.",
+        WorkerRouteFeedbackArgsSchema._def.schema.shape,
+        async (input) => runTool("worker.routeFeedback", input),
+      ),
+    );
+  }
+  if (allowed.has("reviewer.spawn")) {
+    defs.push(
+      tool(
+        "reviewer_spawn",
+        "Spawn a read-only detached-snapshot reviewer session for a target worker.",
+        ReviewerSpawnArgsSchema.shape,
+        async (input) => runTool("reviewer.spawn", input),
+      ),
+    );
+  }
+  return defs;
 }

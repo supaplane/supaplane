@@ -1,6 +1,13 @@
 import { McpAppSchema } from "./mcp-app.js";
 import { z } from "zod";
 
+import {
+  ProjectStateSchema,
+  SessionOwnershipSchema,
+  SessionPolicySchema,
+  SessionRoleSchema,
+  WorkerReportSchema,
+} from "./coordination.js";
 import { ErrorCodeSchema } from "./errors.js";
 
 /** Current wire-protocol version. Bump on breaking changes. */
@@ -27,6 +34,7 @@ export const ServerCapabilitiesSchema = z.object({
   providers: z.array(z.string()).default([]),
   relay: z.boolean().default(false),
   worktrees: z.boolean().default(false),
+  coordination: z.boolean().default(false),
   scheduling: z.boolean().default(false),
   voice: z.boolean().default(false),
   settingsSync: z.boolean().default(false),
@@ -77,6 +85,10 @@ export type WorkspaceKind = z.infer<typeof WorkspaceKindSchema>;
 export const WorkspaceStateSchema = z.object({
   workspaceId: z.string().min(1),
   cwd: z.string(),
+  kind: WorkspaceKindSchema.optional(),
+  projectId: z.string().min(1).optional(),
+  parentWorkspaceId: z.string().min(1).nullable().optional(),
+  managedByDaemon: z.boolean().optional(),
   repoRemote: z.string().nullable().optional(),
   repoName: z.string().optional(),
   branch: z.string().optional(),
@@ -149,17 +161,25 @@ export const ProviderBindingSummarySchema = z.object({
 export const SessionStateSchema = z.object({
   sessionId: z.string().min(1),
   workspaceId: z.string().min(1),
+  projectId: z.string().min(1).optional(),
   providerId: z.string(),
   modelId: z.string().optional(),
   modeId: z.string().optional(),
+  role: SessionRoleSchema.optional(),
   status: SessionStatusSchema,
   canSteer: z.boolean().optional(),
   startedAt: z.number().int(),
   updatedAt: z.number().int(),
   parentSessionId: z.string().nullable().optional(),
+  coordinatorSessionId: z.string().min(1).nullable().optional(),
+  targetSessionId: z.string().min(1).nullable().optional(),
   forkCount: z.number().int().nonnegative().default(0),
   title: z.string().optional(),
   summary: z.string().optional(),
+  ownership: SessionOwnershipSchema.optional(),
+  policy: SessionPolicySchema.optional(),
+  latestReport: WorkerReportSchema.optional(),
+  ephemeral: z.boolean().optional(),
   pendingPermission: PendingPermissionSnapshotSchema.optional(),
   pendingPermissionCount: z.number().int().nonnegative().optional(),
   // Absent on single-provider daemons. A null selection routes to a new binding.
@@ -305,12 +325,20 @@ export type AgentEvent = z.infer<typeof AgentEventSchema>;
 export const ServerEventSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("event"), event: AgentEventSchema }),
   z.object({
+    kind: z.literal("project_state"),
+    project: ProjectStateSchema,
+  }),
+  z.object({
     kind: z.literal("workspace_state"),
     workspace: WorkspaceStateSchema,
   }),
   z.object({
     kind: z.literal("session_state"),
     session: SessionStateSchema,
+  }),
+  z.object({
+    kind: z.literal("worker_report"),
+    report: WorkerReportSchema,
   }),
   z.object({ kind: z.literal("ping"), ts: z.number().int() }),
   z.object({ kind: z.literal("pong"), ts: z.number().int() }),
