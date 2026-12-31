@@ -17,6 +17,15 @@ const DEFAULT_MAX_RECONNECT_ATTEMPTS = 10;
 const DEFAULT_RECONNECT_BACKOFF_MS = 500;
 
 /**
+ * Wildcard topic representing the unfiltered event stream. A client that
+ * advertises `topicSubscriptions` is fail-closed server-side (an empty set
+ * matches nothing), so the driver seeds this baseline to preserve the
+ * historical firehose until the caller narrows it with explicit topics.
+ * Sending `unsubscribe ["*"]` removes the baseline.
+ */
+const FIREHOSE_TOPIC = "*";
+
+/**
  * Low-level WebSocket driver for the Supaplane daemon protocol.
  *
  * Encodes the wire envelope as a single JSON text frame per message (binary
@@ -43,6 +52,8 @@ export class WsDriver {
   #attempt = 0;
   #helloAck: HelloAckMessage | null = null;
   #disposed = false;
+  #topics = new Set<string>();
+  #usingDefaultSubscription = false;
   #onEnvelope: ((envelope: Envelope) => void) | undefined;
   #onHandshakeRejected: ((error: SupaplaneError) => void) | undefined;
 
@@ -62,6 +73,10 @@ export class WsDriver {
     this.#clientId = args.clientId;
     this.#clientType = args.clientType;
     this.#capabilities = args.capabilities;
+    if (this.#capabilities.topicSubscriptions) {
+      this.#topics.add(FIREHOSE_TOPIC);
+      this.#usingDefaultSubscription = true;
+    }
     this.#authToken = args.authToken;
     this.#reconnectEnabled = args.reconnect ?? true;
     this.#maxReconnectAttempts = args.maxReconnectAttempts ?? DEFAULT_MAX_RECONNECT_ATTEMPTS;
@@ -116,6 +131,7 @@ export class WsDriver {
         acknowledged = true;
         this.#attempt = 0;
         this.#helloAck = envelope;
+        this.#replaySubscriptions(ws);
         this.#emit("open", envelope);
         return;
       }
@@ -146,7 +162,19 @@ export class WsDriver {
     if (!this.#ws || this.#ws.readyState !== WebSocket.OPEN) {
       throw new Error("Supaplane WS driver is not connected");
     }
+    const removeDefault = this.#trackSubscriptions(envelope);
+    if (removeDefault) {
+      this.#ws.send(JSON.stringify({ cmd: { type: "unsubscribe", topics: [FIREHOSE_TOPIC] } }));
+    }
     this.#ws.send(JSON.stringify(envelope));
+  }
+
+  /**
+   * Topics currently subscribed on the daemon. Tracked locally so they can be
+   * replayed after every `hello_ack`, including after a reconnect.
+   */
+  get subscribedTopics(): readonly string[] {
+    return [...this.#topics];
   }
 
   /** The most recent `hello_ack` from the server (null until connected). */
@@ -189,6 +217,43 @@ export class WsDriver {
         this.#emit("error", err instanceof Error ? err : new Error(String(err)));
       }
     }
+  }
+
+  /** Mirror `subscribe` / `unsubscribe` commands so they survive a reconnect. */
+  #trackSubscriptions(envelope: Envelope): boolean {
+    if (!("cmd" in envelope)) return false;
+    const cmd = envelope.cmd;
+    let removeDefault = false;
+    if (cmd.type === "subscribe") {
+      if (cmd.topics.length > 0) {
+        // Preserve the pre-capability API: a first explicit, non-wildcard
+        // subscription narrows the stream instead of adding to a firehose.
+        if (this.#usingDefaultSubscription && !cmd.topics.includes(FIREHOSE_TOPIC)) {
+          this.#topics.delete(FIREHOSE_TOPIC);
+          removeDefault = true;
+        }
+        this.#usingDefaultSubscription = false;
+      }
+      for (const topic of cmd.topics) this.#topics.add(topic);
+    } else if (cmd.type === "unsubscribe") {
+      if (cmd.topics.includes(FIREHOSE_TOPIC)) this.#usingDefaultSubscription = false;
+      for (const topic of cmd.topics) this.#topics.delete(topic);
+    }
+    return removeDefault;
+  }
+
+  /**
+   * Re-send the tracked topic set on a freshly acknowledged socket. The daemon
+   * starts every connection with an empty subscription set, so a capable
+   * client that reconnects without replaying would silently receive nothing.
+   * The tracked set includes the wildcard firehose baseline unless the caller
+   * explicitly unsubscribed it, so both default and topic-scoped clients are
+   * restored to their pre-disconnect routing.
+   */
+  #replaySubscriptions(ws: WebSocket): void {
+    if (this.#topics.size === 0) return;
+    const topics = [...this.#topics];
+    ws.send(JSON.stringify({ cmd: { type: "subscribe", topics } }));
   }
 
   #emit<E extends keyof SupaplaneClientEventMap>(

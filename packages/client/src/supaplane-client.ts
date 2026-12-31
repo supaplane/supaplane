@@ -74,6 +74,10 @@ export class SupaplaneClient {
       voiceInput: false,
       pushNotifications: false,
       webauthn: false,
+      // This package parses `project_state` / `worker_report` and replays its
+      // topic subscriptions after every `hello`.
+      coordinationEvents: true,
+      topicSubscriptions: true,
       ...options.capabilities,
     };
     this.#driver = new WsDriver({

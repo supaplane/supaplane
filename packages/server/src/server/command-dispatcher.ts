@@ -121,7 +121,12 @@ export class CommandDispatcher {
             handle: cmd.handle,
             ...(cmd.overrides !== undefined ? { overrides: cmd.overrides } : {}),
           });
-          this.#broadcast({ kind: "session_state", session: state });
+          this.#broadcast({ kind: "session_state", session: state }, [
+            "sessions",
+            `session:${state.sessionId}`,
+            `workspace:${state.workspaceId}`,
+            ...(state.projectId !== undefined ? [`project:${state.projectId}`] : []),
+          ]);
         });
         return;
       }
@@ -151,7 +156,11 @@ export class CommandDispatcher {
               : { kind: cmd.target.kind, name: cmd.target.name };
           const affected = await this.#worktrees.checkout(cmd.workspaceId, target);
           for (const workspace of affected) {
-            this.#broadcast({ kind: "workspace_state", workspace });
+            this.#broadcast({ kind: "workspace_state", workspace }, [
+              "workspaces",
+              `workspace:${workspace.workspaceId}`,
+              ...(workspace.projectId !== undefined ? [`project:${workspace.projectId}`] : []),
+            ]);
           }
         });
         return;

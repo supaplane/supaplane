@@ -1,4 +1,5 @@
 import express, { type Express } from "express";
+import { ZodError } from "zod";
 import type { Logger } from "pino";
 import { SUPAPLANE_PROTOCOL_VERSION, SupaplaneError } from "@echohello/protocol";
 
@@ -81,7 +82,12 @@ export function createHttpApp(options: CreateHttpAppOptions): Express {
         res.json({ ok: true, result });
       } catch (err) {
         const status = httpStatusForError(err);
-        const code = err instanceof SupaplaneError ? err.code : "internal";
+        const code =
+          err instanceof SupaplaneError
+            ? err.code
+            : err instanceof ZodError
+              ? "bad_request"
+              : "internal";
         const message = err instanceof Error ? err.message : String(err);
         res.status(status).json({ ok: false, error: { code, message } });
       }
@@ -135,6 +141,7 @@ function extractBearerToken(header: string | undefined): string | undefined {
 }
 
 function httpStatusForError(err: unknown): number {
+  if (err instanceof ZodError) return HTTP_BAD_REQUEST;
   if (!(err instanceof SupaplaneError)) return HTTP_INTERNAL_SERVER_ERROR;
   switch (err.code) {
     case "bad_request":

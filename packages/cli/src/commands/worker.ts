@@ -8,20 +8,38 @@ import {
 } from "@echohello/protocol";
 
 import { connectCli, DEFAULT_HTTP_ENDPOINT } from "../connect.js";
+import {
+  formatReportResult,
+  formatRouteFeedbackResult,
+  formatSpawnResult,
+  parseFindingOptions,
+  parseVerificationOptions,
+  resolveCapabilityEnv,
+} from "../coordination.js";
 
 function collectOption(value: string, previous: string[]): string[] {
   return [...previous, value];
 }
 
-async function callCapabilityRpc(rpc: string, args: unknown): Promise<unknown> {
-  const url = process.env.SUPAPLANE_COORDINATION_URL;
-  const token = process.env.SUPAPLANE_CAPABILITY_TOKEN;
-  if (!url || !token) return undefined;
-  const response = await fetch(url, {
+type CapabilityRpcResult =
+  | { readonly configured: false }
+  | { readonly configured: true; readonly value: unknown };
+
+/**
+ * Call a coordination RPC with the session capability token.
+ *
+ * A nullish RPC result is still a configured result and must not fall back to
+ * the privileged daemon client. An incomplete capability environment throws
+ * instead of silently escalating to that client.
+ */
+async function callCapabilityRpc(rpc: string, args: unknown): Promise<CapabilityRpcResult> {
+  const capability = resolveCapabilityEnv(process.env);
+  if (capability === null) return { configured: false };
+  const response = await fetch(capability.url, {
     method: "POST",
     headers: {
       "content-type": "application/json",
-      authorization: `Bearer ${token}`,
+      authorization: `Bearer ${capability.token}`,
     },
     body: JSON.stringify({ rpc, args }),
   });
@@ -36,7 +54,7 @@ async function callCapabilityRpc(rpc: string, args: unknown): Promise<unknown> {
       message: payload.error?.message ?? `Coordination RPC ${rpc} failed`,
     });
   }
-  return payload.result;
+  return { configured: true, value: payload.result };
 }
 
 export const workerCommand = new Command("worker")
@@ -72,8 +90,12 @@ export const workerCommand = new Command("worker")
           ...(opts.prompt ? { prompt: String(opts.prompt) } : {}),
         };
         const viaCap = await callCapabilityRpc("worker.spawn", args);
-        if (viaCap !== undefined) {
-          process.stdout.write(`${JSON.stringify(viaCap, null, 2)}\n`);
+        if (viaCap.configured) {
+          process.stdout.write(
+            opts.json
+              ? `${JSON.stringify(viaCap.value, null, 2)}\n`
+              : `${formatSpawnResult(viaCap.value)}\n`,
+          );
           return;
         }
         const client = await connectCli(String(opts.endpoint), "cli-worker-spawn");
@@ -82,9 +104,7 @@ export const workerCommand = new Command("worker")
           if (opts.json) {
             process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
           } else {
-            process.stdout.write(
-              `${result.session.sessionId}\t${result.session.providerId}\t${result.session.ownership?.branch ?? "-"}\t${result.workspace.cwd}\n`,
-            );
+            process.stdout.write(`${formatSpawnResult(result)}\n`);
           }
         } finally {
           client.close();
@@ -198,6 +218,18 @@ export const workerCommand = new Command("worker")
       .option("--details <text>", "optional details")
       .option("--commit <sha>", "commit sha (repeatable)", collectOption, [])
       .option("--file <path>", "changed file path (repeatable)", collectOption, [])
+      .option(
+        "--finding <json>",
+        'structured review finding JSON, e.g. {"severity":"blocker","title":"…","details":"…"} (repeatable)',
+        collectOption,
+        [],
+      )
+      .option(
+        "--verification <json>",
+        'verification result JSON, e.g. {"command":"bun test","ok":true} (repeatable)',
+        collectOption,
+        [],
+      )
       .option("--endpoint <url>", "daemon HTTP endpoint", DEFAULT_HTTP_ENDPOINT)
       .option("--json", "output JSON")
       .action(async (opts) => {
@@ -208,12 +240,16 @@ export const workerCommand = new Command("worker")
           ...(opts.details ? { details: String(opts.details) } : {}),
           commits: opts.commit as string[],
           changedFiles: opts.file as string[],
-          findings: [],
-          verification: [],
+          findings: parseFindingOptions(opts.finding as string[]),
+          verification: parseVerificationOptions(opts.verification as string[]),
         };
         const viaCap = await callCapabilityRpc("worker.report", args);
-        if (viaCap !== undefined) {
-          process.stdout.write(`${JSON.stringify(viaCap, null, 2)}\n`);
+        if (viaCap.configured) {
+          process.stdout.write(
+            opts.json
+              ? `${JSON.stringify(viaCap.value, null, 2)}\n`
+              : `${formatReportResult(viaCap.value)}\n`,
+          );
           return;
         }
         const client = await connectCli(String(opts.endpoint), "cli-worker-report");
@@ -222,9 +258,7 @@ export const workerCommand = new Command("worker")
           if (opts.json) {
             process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
           } else {
-            process.stdout.write(
-              `${result.report.reportId}\t${result.report.kind}\t${result.report.summary}\n`,
-            );
+            process.stdout.write(`${formatReportResult(result)}\n`);
           }
         } finally {
           client.close();
@@ -235,28 +269,57 @@ export const workerCommand = new Command("worker")
     new Command("route-feedback")
       .description("Route review feedback back to an owning worker (resuming if dormant)")
       .argument("<session-id>", "target worker session id")
-      .argument("<feedback...>", "feedback text")
+      .argument("[feedback...]", "feedback text (optional when findings or verification are given)")
       .option("--source <id>", "source reviewer/coordinator session id")
       .option("--mode <mode>", "delivery mode: auto, send, or steer", "auto")
+      .option(
+        "--finding <json>",
+        'structured review finding JSON, e.g. {"severity":"warning","title":"…","details":"…"} (repeatable)',
+        collectOption,
+        [],
+      )
+      .option(
+        "--verification <json>",
+        'verification result JSON, e.g. {"command":"bun test","ok":false} (repeatable)',
+        collectOption,
+        [],
+      )
       .option("--endpoint <url>", "daemon HTTP endpoint", DEFAULT_HTTP_ENDPOINT)
       .option("--json", "output JSON")
       .action(async (sessionId: string, feedbackParts: string[], opts) => {
+        const feedback = (feedbackParts ?? []).join(" ").trim();
+        const findingOptions = opts.finding as string[];
+        const verificationOptions = opts.verification as string[];
+        if (!feedback && findingOptions.length === 0 && verificationOptions.length === 0) {
+          throw new SupaplaneError({
+            code: "bad_request",
+            message: "Feedback requires feedback text, findings, or verification entries.",
+          });
+        }
+        const args = {
+          sessionId,
+          ...(feedback ? { feedback } : {}),
+          ...(opts.source ? { sourceSessionId: String(opts.source) } : {}),
+          findings: parseFindingOptions(findingOptions),
+          verification: parseVerificationOptions(verificationOptions),
+          mode: String(opts.mode) as WorkerDeliveryMode,
+        };
+        const viaCap = await callCapabilityRpc("worker.routeFeedback", args);
+        if (viaCap.configured) {
+          process.stdout.write(
+            opts.json
+              ? `${JSON.stringify(viaCap.value, null, 2)}\n`
+              : `${formatRouteFeedbackResult(viaCap.value)}\n`,
+          );
+          return;
+        }
         const client = await connectCli(String(opts.endpoint), "cli-worker-route-feedback");
         try {
-          const result = await client.routeFeedback({
-            sessionId,
-            feedback: feedbackParts.join(" "),
-            ...(opts.source ? { sourceSessionId: String(opts.source) } : {}),
-            findings: [],
-            verification: [],
-            mode: String(opts.mode) as WorkerDeliveryMode,
-          });
+          const result = await client.routeFeedback(args);
           if (opts.json) {
             process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
           } else {
-            process.stdout.write(
-              `${result.session.sessionId}\t${result.delivered}\tresumed=${result.resumed}\n`,
-            );
+            process.stdout.write(`${formatRouteFeedbackResult(result)}\n`);
           }
         } finally {
           client.close();

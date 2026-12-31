@@ -4,9 +4,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { SupaplaneClient } from "@echohello/client";
+import type { Logger } from "pino";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { startDaemon, type DaemonHandle } from "../../daemon.js";
+import type { AgentManager } from "../agent/agent-manager.js";
+import type { ProjectRegistry } from "../project-registry.js";
+import { RpcRouter } from "../rpc-router.js";
+import type { WorktreeService } from "../worktree-service.js";
 
 describe("daemon e2e: rpc", () => {
   let daemon: DaemonHandle;
@@ -54,6 +59,25 @@ describe("daemon e2e: rpc", () => {
     await expect(client.rpc("provider.models", { providerId: "does-not-exist" })).rejects.toThrow(
       "Unknown provider",
     );
+  });
+
+  it("maps argument schema failures to bad_request", async () => {
+    const logger = {
+      child: () => logger,
+      warn: () => undefined,
+    } as unknown as Logger;
+    const router = new RpcRouter({
+      workspaces: {} as ProjectRegistry,
+      agents: {} as AgentManager,
+      worktrees: {} as WorktreeService,
+      logger,
+    });
+    const response = await router.handle({
+      rpc: "provider.models",
+      requestId: "req_invalid",
+      args: { providerId: "" },
+    });
+    expect(response).toMatchObject({ ok: false, error: { code: "bad_request" } });
   });
 
   it("ping commands round-trip as validated server events", async () => {

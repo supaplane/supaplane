@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { mkdir } from "node:fs/promises";
-import { join } from "node:path";
+import { isAbsolute, join, relative, resolve } from "node:path";
 
 import type { Logger } from "pino";
 import {
@@ -8,6 +8,7 @@ import {
   CoordinatorEnsureArgsSchema,
   defaultPolicyForRole,
   ReviewerSpawnArgsSchema,
+  SessionPolicySchema,
   SupaplaneError,
   WORKER_REPORT_SUMMARY_MAX_BYTES,
   WorkerInterruptArgsSchema,
@@ -37,7 +38,10 @@ import type { CoordinationToolBridge } from "./agent/agent-sdk-types.js";
 import {
   allowedRpcsForRole,
   assertCapabilityAllowed,
+  assertNoAgentChosenMode,
+  assertWorkerNamespaceBranch,
   CapabilityTokenStore,
+  isWorkerNamespaceBranch,
   type CapabilityTokenGrant,
 } from "./capability-tokens.js";
 import type { ProjectRegistry } from "./project-registry.js";
@@ -51,6 +55,19 @@ import type { WorktreeService } from "./worktree-service.js";
 const SESSION_ID_BYTES = 9;
 const REPORT_ID_BYTES = 8;
 const SLUG_BYTES = 4;
+
+/** Build the loopback coordination base URL, bracketing IPv6 and unwrapping wildcards. */
+export function coordinationBaseUrl(listenHost: string, port: number): string {
+  const mapped =
+    listenHost === "0.0.0.0" || listenHost === "*"
+      ? "127.0.0.1"
+      : listenHost === "::" || listenHost === "[::]"
+        ? "::1"
+        : listenHost;
+  const bare = mapped.startsWith("[") && mapped.endsWith("]") ? mapped.slice(1, -1) : mapped;
+  const host = bare.includes(":") ? `[${bare}]` : bare;
+  return `http://${host}:${port}`;
+}
 
 /** Argument naming the supervised session each coordinator RPC acts on. */
 const COORDINATOR_TARGET_FIELD: Partial<Record<CoordinationRpcName, string>> = {
@@ -145,6 +162,8 @@ export class CoordinationService {
   readonly #tokens = new CapabilityTokenStore();
   readonly #dormant = new Map<string, PersistedSessionRecord>();
   readonly #fallbackQueue = new Map<string, string[]>();
+  readonly #draining = new Set<string>();
+  readonly #resumes = new Map<string, Promise<SessionState>>();
   readonly #inFlight = new Set<Promise<void>>();
   readonly #pendingSpawns = new Map<string, number>();
   #baseUrl: string | undefined;
@@ -166,6 +185,30 @@ export class CoordinationService {
 
   get tokens(): CapabilityTokenStore {
     return this.#tokens;
+  }
+
+  #assertActive(): void {
+    if (this.#disposed) {
+      throw new SupaplaneError({
+        code: "conflict",
+        message: "Coordination service is shutting down",
+      });
+    }
+  }
+
+  #trackMutation<T>(operation: () => Promise<T>): Promise<T> {
+    this.#assertActive();
+    const promise = operation();
+    const tracked = promise
+      .then(
+        () => undefined,
+        () => undefined,
+      )
+      .finally(() => {
+        this.#inFlight.delete(tracked);
+      });
+    this.#inFlight.add(tracked);
+    return promise;
   }
 
   setBaseUrl(url: string): void {
@@ -217,84 +260,86 @@ export class CoordinationService {
     workspace: WorkspaceState;
     session: SessionState;
   }> {
-    const args = CoordinatorEnsureArgsSchema.parse(rawArgs);
-    const { project } = this.#resolveOrOpenProject(args.projectId, args.rootCwd);
+    return this.#trackMutation(async () => {
+      const args = CoordinatorEnsureArgsSchema.parse(rawArgs);
+      const { project } = this.#resolveOrOpenProject(args.projectId, args.rootCwd);
 
-    const existingId = project.coordinatorSessionId ?? undefined;
-    if (existingId !== undefined) {
-      const live = this.#agents.getSession(existingId);
-      if (live !== undefined) {
-        const workspace = this.#requireWorkspace(live.workspaceId);
-        return { project, workspace, session: live };
+      const existingId = project.coordinatorSessionId ?? undefined;
+      if (existingId !== undefined) {
+        const live = this.#agents.getSession(existingId);
+        if (live !== undefined) {
+          const workspace = this.#requireWorkspace(live.workspaceId);
+          return { project, workspace, session: live };
+        }
+        const dormant = this.#dormant.get(existingId);
+        if (dormant !== undefined) {
+          const resumed = await this.#resumeDormant(dormant);
+          const workspace = this.#requireWorkspace(resumed.workspaceId);
+          return { project, workspace, session: resumed };
+        }
       }
-      const dormant = this.#dormant.get(existingId);
-      if (dormant !== undefined && dormant.handle !== undefined) {
-        const resumed = await this.#resumeDormant(dormant);
-        const workspace = this.#requireWorkspace(resumed.workspaceId);
-        return { project, workspace, session: resumed };
-      }
-    }
 
-    const coordinatorCwd = join(
-      this.#supaplaneHome,
-      "projects",
-      project.projectId,
-      "coordinator-cwd",
-    );
-    await mkdir(coordinatorCwd, { recursive: true, mode: 0o700 });
+      const coordinatorCwd = join(
+        this.#supaplaneHome,
+        "projects",
+        project.projectId,
+        "coordinator-cwd",
+      );
+      await mkdir(coordinatorCwd, { recursive: true, mode: 0o700 });
 
-    const workspace = this.#projects.open(coordinatorCwd, {
-      projectId: project.projectId,
-      kind: "directory",
-      managedByDaemon: true,
-      repoName: project.name,
-      summary: "Project coordinator",
+      const workspace = this.#projects.open(coordinatorCwd, {
+        projectId: project.projectId,
+        kind: "directory",
+        managedByDaemon: true,
+        repoName: project.name,
+        summary: "Project coordinator",
+      });
+
+      const policy: SessionPolicy = {
+        ...defaultPolicyForRole("coordinator"),
+        ...(args.maxConcurrentWorkers !== undefined
+          ? { maxConcurrentWorkers: args.maxConcurrentWorkers }
+          : {}),
+        ...(args.allowedProviders !== undefined ? { allowedProviders: args.allowedProviders } : {}),
+      };
+
+      const sessionId = newSessionId();
+      const grant = this.#tokens.issue({
+        sessionId,
+        projectId: project.projectId,
+        role: "coordinator",
+      });
+
+      const session = await this.#agents.startSession({
+        sessionId,
+        workspaceId: workspace.workspaceId,
+        projectId: project.projectId,
+        cwd: coordinatorCwd,
+        providerId: args.providerId,
+        ...(args.modelId !== undefined ? { modelId: args.modelId } : {}),
+        ...(args.modeId !== undefined ? { modeId: args.modeId } : {}),
+        role: "coordinator",
+        title: args.title ?? `${project.name} coordinator`,
+        policy,
+        env: this.#sessionEnv(grant),
+        coordinationTools: this.#makeToolBridge(grant),
+        ...(args.initialPrompt !== undefined ? { initialPrompt: args.initialPrompt } : {}),
+      });
+
+      const updatedProject =
+        this.#projects.updateProject(project.projectId, {
+          coordinatorSessionId: session.sessionId,
+          contextRevision: project.contextRevision + 1,
+        }) ?? project;
+
+      await this.#persistLiveSession(session.sessionId);
+
+      this.#broadcastProject(updatedProject);
+      this.#broadcastWorkspace(workspace);
+      this.#broadcastSession(session);
+
+      return { project: updatedProject, workspace, session };
     });
-
-    const policy: SessionPolicy = {
-      ...defaultPolicyForRole("coordinator"),
-      ...(args.maxConcurrentWorkers !== undefined
-        ? { maxConcurrentWorkers: args.maxConcurrentWorkers }
-        : {}),
-      ...(args.allowedProviders !== undefined ? { allowedProviders: args.allowedProviders } : {}),
-    };
-
-    const sessionId = newSessionId();
-    const grant = this.#tokens.issue({
-      sessionId,
-      projectId: project.projectId,
-      role: "coordinator",
-    });
-
-    const session = await this.#agents.startSession({
-      sessionId,
-      workspaceId: workspace.workspaceId,
-      projectId: project.projectId,
-      cwd: coordinatorCwd,
-      providerId: args.providerId,
-      ...(args.modelId !== undefined ? { modelId: args.modelId } : {}),
-      ...(args.modeId !== undefined ? { modeId: args.modeId } : {}),
-      role: "coordinator",
-      title: args.title ?? `${project.name} coordinator`,
-      policy,
-      env: this.#sessionEnv(grant),
-      coordinationTools: this.#makeToolBridge(grant),
-      ...(args.initialPrompt !== undefined ? { initialPrompt: args.initialPrompt } : {}),
-    });
-
-    const updatedProject =
-      this.#projects.updateProject(project.projectId, {
-        coordinatorSessionId: session.sessionId,
-        contextRevision: project.contextRevision + 1,
-      }) ?? project;
-
-    await this.#persistLiveSession(session.sessionId);
-
-    this.#broadcastProject(updatedProject);
-    this.#broadcastWorkspace(workspace);
-    this.#broadcastSession(session);
-
-    return { project: updatedProject, workspace, session };
   }
 
   async spawnWorker(
@@ -304,40 +349,43 @@ export class CoordinationService {
     workspace: WorkspaceState;
     session: SessionState;
   }> {
-    const args = WorkerSpawnArgsSchema.parse(rawArgs);
-    const { project, coordinator } = this.#resolveCoordinatorContext(
-      args.projectId,
-      args.coordinatorSessionId,
-    );
-
-    this.#assertSpawnPolicy(coordinator, args.providerId, args.modeId, grant);
-    const limit = coordinator?.policy?.maxConcurrentWorkers;
-    const pending = this.#pendingSpawns.get(project.projectId) ?? 0;
-    if (limit !== undefined) {
-      const activeWorkers = this.listAllSessions().filter(
-        (s) =>
-          s.projectId === project.projectId &&
-          s.role === "worker" &&
-          s.status !== "done" &&
-          s.status !== "error",
+    return this.#trackMutation(async () => {
+      const args = WorkerSpawnArgsSchema.parse(rawArgs);
+      if (grant !== undefined) assertWorkerNamespaceBranch(args.branch);
+      const { project, coordinator } = this.#resolveCoordinatorContext(
+        args.projectId,
+        args.coordinatorSessionId,
       );
-      if (activeWorkers.length + pending >= limit) {
-        throw new SupaplaneError({
-          code: "conflict",
-          message: `Maximum concurrent workers (${limit}) reached for project ${project.projectId}`,
-        });
-      }
-    }
 
-    // Reserve the slot before the first await so parallel spawns cannot exceed the limit.
-    this.#pendingSpawns.set(project.projectId, pending + 1);
-    try {
-      return await this.#startWorker(args, project, coordinator);
-    } finally {
-      const remaining = (this.#pendingSpawns.get(project.projectId) ?? 1) - 1;
-      if (remaining > 0) this.#pendingSpawns.set(project.projectId, remaining);
-      else this.#pendingSpawns.delete(project.projectId);
-    }
+      this.#assertSpawnPolicy(coordinator, args.providerId, args.modeId, grant);
+      const limit = coordinator?.policy?.maxConcurrentWorkers;
+      const pending = this.#pendingSpawns.get(project.projectId) ?? 0;
+      if (limit !== undefined) {
+        const activeWorkers = this.listAllSessions().filter(
+          (s) =>
+            s.projectId === project.projectId &&
+            s.role === "worker" &&
+            s.status !== "done" &&
+            s.status !== "error",
+        );
+        if (activeWorkers.length + pending >= limit) {
+          throw new SupaplaneError({
+            code: "conflict",
+            message: `Maximum concurrent workers (${limit}) reached for project ${project.projectId}`,
+          });
+        }
+      }
+
+      // Reserve the slot before the first await so parallel spawns cannot exceed the limit.
+      this.#pendingSpawns.set(project.projectId, pending + 1);
+      try {
+        return await this.#startWorker(args, project, coordinator);
+      } finally {
+        const remaining = (this.#pendingSpawns.get(project.projectId) ?? 1) - 1;
+        if (remaining > 0) this.#pendingSpawns.set(project.projectId, remaining);
+        else this.#pendingSpawns.delete(project.projectId);
+      }
+    });
   }
 
   async #startWorker(
@@ -374,31 +422,52 @@ export class CoordinationService {
       ...(coordinatorSessionId !== undefined ? { coordinatorSessionId } : {}),
     });
 
-    const session = await this.#agents.startSession({
-      sessionId,
-      workspaceId: worktree.workspace.workspaceId,
-      projectId: project.projectId,
-      cwd: worktree.worktreePath,
-      providerId: args.providerId,
-      ...(args.modelId !== undefined ? { modelId: args.modelId } : {}),
-      ...(args.modeId !== undefined ? { modeId: args.modeId } : {}),
-      role: "worker",
-      ...(coordinatorSessionId !== undefined
-        ? { parentSessionId: coordinatorSessionId, coordinatorSessionId }
-        : {}),
-      title: args.title ?? args.taskId ?? branch,
-      ownership: {
-        ...(args.taskId !== undefined ? { taskId: args.taskId } : {}),
-        branch: worktree.branch,
-        baseRef: worktree.baseRef,
-        worktreePath: worktree.worktreePath,
-        lastCommit: worktree.headCommit,
-      },
-      policy: defaultPolicyForRole("worker"),
-      env: this.#sessionEnv(workerGrant),
-      coordinationTools: this.#makeToolBridge(workerGrant),
-      ...(args.prompt !== undefined ? { initialPrompt: args.prompt } : {}),
-    });
+    let session: SessionState;
+    try {
+      session = await this.#agents.startSession({
+        sessionId,
+        workspaceId: worktree.workspace.workspaceId,
+        projectId: project.projectId,
+        cwd: worktree.worktreePath,
+        providerId: args.providerId,
+        ...(args.modelId !== undefined ? { modelId: args.modelId } : {}),
+        ...(args.modeId !== undefined ? { modeId: args.modeId } : {}),
+        role: "worker",
+        ...(coordinatorSessionId !== undefined
+          ? { parentSessionId: coordinatorSessionId, coordinatorSessionId }
+          : {}),
+        title: args.title ?? args.taskId ?? branch,
+        ownership: {
+          ...(args.taskId !== undefined ? { taskId: args.taskId } : {}),
+          branch: worktree.branch,
+          baseRef: worktree.baseRef,
+          worktreePath: worktree.worktreePath,
+          lastCommit: worktree.headCommit,
+        },
+        policy: defaultPolicyForRole("worker"),
+        env: this.#sessionEnv(workerGrant),
+        coordinationTools: this.#makeToolBridge(workerGrant),
+        ...(args.prompt !== undefined ? { initialPrompt: args.prompt } : {}),
+      });
+    } catch (err) {
+      this.#tokens.revokeBySession(sessionId);
+      await this.#worktrees
+        .removeManagedWorktree({
+          projectId: project.projectId,
+          repoCwd: project.rootCwd,
+          worktreePath: worktree.worktreePath,
+          workspaceId: worktree.workspace.workspaceId,
+          ...(worktree.branchCreated ? { deleteBranch: worktree.branch } : {}),
+          force: true,
+        })
+        .catch((rollbackErr: unknown) => {
+          this.#logger.warn(
+            { err: rollbackErr, worktreePath: worktree.worktreePath },
+            "failed to roll back worker worktree after session start failure",
+          );
+        });
+      throw err;
+    }
 
     await this.#persistLiveSession(session.sessionId);
     this.#broadcastWorkspace(worktree.workspace);
@@ -425,213 +494,242 @@ export class CoordinationService {
   }
 
   async messageWorker(rawArgs: unknown): Promise<MessageDeliveryResult> {
-    const args = WorkerMessageArgsSchema.parse(rawArgs);
-    const { session, resumed } = await this.#ensureLiveSession(args.sessionId);
-    return this.#deliverPrompt(session, args.prompt, args.mode, args.attachments, resumed);
+    return this.#trackMutation(async () => {
+      const args = WorkerMessageArgsSchema.parse(rawArgs);
+      const { session, resumed } = await this.#ensureLiveSession(args.sessionId);
+      return this.#deliverPrompt(session, args.prompt, args.mode, args.attachments, resumed);
+    });
   }
 
   async interruptWorker(rawArgs: unknown): Promise<{ ok: true }> {
-    const args = WorkerInterruptArgsSchema.parse(rawArgs);
-    this.#fallbackQueue.delete(args.sessionId);
-    if (this.#agents.getSession(args.sessionId) === undefined) {
-      throw new SupaplaneError({
-        code: "not_found",
-        message: `Worker session is not running: ${args.sessionId}`,
-      });
-    }
-    await this.#agents.abort(args.sessionId);
-    return { ok: true };
+    return this.#trackMutation(async () => {
+      const args = WorkerInterruptArgsSchema.parse(rawArgs);
+      const session = this.getSessionState(args.sessionId);
+      if (session?.role === "coordinator" || session?.role === "standalone") {
+        throw new SupaplaneError({
+          code: "forbidden",
+          message: `Cannot interrupt ${session.role} session ${args.sessionId}`,
+        });
+      }
+      this.#fallbackQueue.delete(args.sessionId);
+      if (this.#agents.getSession(args.sessionId) === undefined) {
+        throw new SupaplaneError({
+          code: "not_found",
+          message: `Worker session is not running: ${args.sessionId}`,
+        });
+      }
+      await this.#agents.abort(args.sessionId);
+      return { ok: true };
+    });
   }
 
   async stopWorker(
     rawArgs: unknown,
     grant?: CapabilityTokenGrant,
   ): Promise<{ session: SessionState }> {
-    const args = WorkerStopArgsSchema.parse(rawArgs);
-    if (grant !== undefined && args.deleteBranch) {
-      // Agents may only delete branches in the namespace the daemon creates for workers.
-      const branch = this.getSessionState(args.sessionId)?.ownership?.branch;
-      if (branch === undefined || !branch.startsWith("worker/")) {
+    return this.#trackMutation(async () => {
+      const args = WorkerStopArgsSchema.parse(rawArgs);
+      const managed = this.#agents.getManagedHandle(args.sessionId);
+      const dormant = this.#dormant.get(args.sessionId);
+      if (managed === undefined && dormant === undefined) {
         throw new SupaplaneError({
-          code: "forbidden",
-          message: `Agents can only delete worker/ branches, not ${branch ?? "an unknown branch"}`,
+          code: "not_found",
+          message: `Unknown worker session: ${args.sessionId}`,
         });
       }
-    }
-    this.#fallbackQueue.delete(args.sessionId);
-    this.#tokens.revokeBySession(args.sessionId);
 
-    const managed = this.#agents.getManagedHandle(args.sessionId);
-    const dormant = this.#dormant.get(args.sessionId);
-    if (managed === undefined && dormant === undefined) {
-      throw new SupaplaneError({
-        code: "not_found",
-        message: `Unknown worker session: ${args.sessionId}`,
-      });
-    }
+      const baseState =
+        managed?.state ??
+        persistedRecordToSessionState(dormant!, {
+          normalizeDormant: false,
+        });
+      const role: SessionRole = baseState.role ?? dormant?.role ?? "worker";
+      if (role === "coordinator" || role === "standalone") {
+        throw new SupaplaneError({
+          code: "forbidden",
+          message: `Cannot stop ${role} session ${args.sessionId}`,
+        });
+      }
 
-    const baseState =
-      managed?.state ??
-      persistedRecordToSessionState(dormant!, {
-        normalizeDormant: false,
-      });
-
-    if (managed !== undefined) {
-      await this.#agents.disposeSession(args.sessionId);
-    }
-
-    const updatedState: SessionState = {
-      ...baseState,
-      status: "done",
-      updatedAt: Date.now(),
-    };
-
-    const projectId = updatedState.projectId;
-    if (projectId !== undefined) {
-      const persistedRecord: PersistedSessionRecord = {
-        version: 1,
-        sessionId: updatedState.sessionId,
-        projectId,
-        workspaceId: updatedState.workspaceId,
-        cwd: managed?.cwd ?? dormant?.cwd ?? "",
-        providerId: updatedState.providerId,
-        ...(updatedState.modelId !== undefined ? { modelId: updatedState.modelId } : {}),
-        ...(updatedState.modeId !== undefined ? { modeId: updatedState.modeId } : {}),
-        role: updatedState.role ?? "worker",
-        status: "done",
-        startedAt: updatedState.startedAt,
-        updatedAt: updatedState.updatedAt,
-        ...(updatedState.parentSessionId !== undefined
-          ? { parentSessionId: updatedState.parentSessionId }
-          : {}),
-        ...(updatedState.coordinatorSessionId !== undefined
-          ? { coordinatorSessionId: updatedState.coordinatorSessionId }
-          : {}),
-        ...(updatedState.targetSessionId !== undefined
-          ? { targetSessionId: updatedState.targetSessionId }
-          : {}),
-        forkCount: updatedState.forkCount,
-        ...(updatedState.title !== undefined ? { title: updatedState.title } : {}),
-        ...(updatedState.summary !== undefined ? { summary: updatedState.summary } : {}),
-        ...(updatedState.ownership !== undefined ? { ownership: updatedState.ownership } : {}),
-        ...(updatedState.policy !== undefined ? { policy: updatedState.policy } : {}),
-        ...(updatedState.latestReport !== undefined
-          ? { latestReport: updatedState.latestReport }
-          : {}),
-        ...(updatedState.ephemeral !== undefined ? { ephemeral: updatedState.ephemeral } : {}),
-        ...(managed?.handle !== undefined
-          ? { handle: managed.handle }
-          : dormant?.handle !== undefined
-            ? { handle: dormant.handle }
-            : {}),
-      };
-      this.#dormant.set(updatedState.sessionId, persistedRecord);
-      await this.#sessions.save(persistedRecord);
-
-      if (args.removeWorktree && updatedState.ownership?.worktreePath !== undefined) {
-        const project = this.#projects.getProject(projectId);
-        if (project !== undefined) {
-          await this.#worktrees.removeManagedWorktree({
-            projectId,
-            repoCwd: project.rootCwd,
-            worktreePath: updatedState.ownership.worktreePath,
-            workspaceId: updatedState.workspaceId,
-            ...(args.deleteBranch && updatedState.ownership.branch !== "HEAD"
-              ? { deleteBranch: updatedState.ownership.branch }
-              : {}),
-            force: true,
+      if (grant !== undefined && args.deleteBranch) {
+        // Agents may only delete branches in the namespace the daemon creates for workers.
+        const branch = baseState.ownership?.branch;
+        if (branch === undefined || !isWorkerNamespaceBranch(branch)) {
+          throw new SupaplaneError({
+            code: "forbidden",
+            message: `Agents can only delete worker/ branches, not ${branch ?? "an unknown branch"}`,
           });
         }
       }
-    }
 
-    this.#broadcastSession(updatedState);
-    return { session: updatedState };
+      this.#fallbackQueue.delete(args.sessionId);
+      this.#tokens.revokeBySession(args.sessionId);
+      if (managed !== undefined) {
+        await this.#agents.disposeSession(args.sessionId);
+      }
+
+      const updatedState: SessionState = {
+        ...baseState,
+        status: "done",
+        updatedAt: Date.now(),
+      };
+
+      const ephemeral = updatedState.ephemeral === true || role === "reviewer";
+      const projectId = updatedState.projectId;
+      if (projectId !== undefined) {
+        if (ephemeral) {
+          await this.#sessions.delete(projectId, updatedState.sessionId);
+          this.#dormant.delete(updatedState.sessionId);
+        } else {
+          const persistedRecord: PersistedSessionRecord = {
+            version: 1,
+            sessionId: updatedState.sessionId,
+            projectId,
+            workspaceId: updatedState.workspaceId,
+            cwd: managed?.cwd ?? dormant?.cwd ?? "",
+            providerId: updatedState.providerId,
+            ...(updatedState.modelId !== undefined ? { modelId: updatedState.modelId } : {}),
+            ...(updatedState.modeId !== undefined ? { modeId: updatedState.modeId } : {}),
+            role,
+            status: "done",
+            startedAt: updatedState.startedAt,
+            updatedAt: updatedState.updatedAt,
+            ...(updatedState.parentSessionId !== undefined
+              ? { parentSessionId: updatedState.parentSessionId }
+              : {}),
+            ...(updatedState.coordinatorSessionId !== undefined
+              ? { coordinatorSessionId: updatedState.coordinatorSessionId }
+              : {}),
+            ...(updatedState.targetSessionId !== undefined
+              ? { targetSessionId: updatedState.targetSessionId }
+              : {}),
+            forkCount: updatedState.forkCount,
+            ...(updatedState.title !== undefined ? { title: updatedState.title } : {}),
+            ...(updatedState.summary !== undefined ? { summary: updatedState.summary } : {}),
+            ...(updatedState.ownership !== undefined ? { ownership: updatedState.ownership } : {}),
+            ...(updatedState.policy !== undefined ? { policy: updatedState.policy } : {}),
+            ...(updatedState.latestReport !== undefined
+              ? { latestReport: updatedState.latestReport }
+              : {}),
+            ...(updatedState.ephemeral !== undefined ? { ephemeral: updatedState.ephemeral } : {}),
+          };
+          this.#dormant.set(updatedState.sessionId, persistedRecord);
+          await this.#sessions.save(persistedRecord);
+        }
+
+        const ownership = updatedState.ownership;
+        const worktreePath = ownership?.worktreePath;
+        const shouldRemoveWorktree =
+          (ephemeral || args.removeWorktree) && worktreePath !== undefined;
+        if (shouldRemoveWorktree && ownership !== undefined && worktreePath !== undefined) {
+          const project = this.#projects.getProject(projectId);
+          if (project !== undefined) {
+            await this.#worktrees.removeManagedWorktree({
+              projectId,
+              repoCwd: project.rootCwd,
+              worktreePath,
+              workspaceId: updatedState.workspaceId,
+              ...(args.deleteBranch &&
+              ownership.branch !== "HEAD" &&
+              isWorkerNamespaceBranch(ownership.branch)
+                ? { deleteBranch: ownership.branch }
+                : {}),
+              force: true,
+            });
+          }
+        }
+      }
+
+      this.#broadcastSession(updatedState);
+      return { session: updatedState };
+    });
   }
 
   async submitWorkerReport(
     rawArgs: unknown,
     callerGrant?: CapabilityTokenGrant,
   ): Promise<{ report: WorkerReport }> {
-    const args = WorkerReportArgsSchema.parse(rawArgs);
-    const sessionId = callerGrant?.sessionId ?? args.sessionId;
-    if (sessionId === undefined) {
-      throw new SupaplaneError({
-        code: "bad_request",
-        message: "worker.report requires sessionId",
-      });
-    }
-    const current = this.getSessionState(sessionId);
-    if (current === undefined) {
-      throw new SupaplaneError({
-        code: "not_found",
-        message: `Unknown session: ${sessionId}`,
-      });
-    }
-    const projectId = current.projectId ?? callerGrant?.projectId;
-    if (projectId === undefined) {
-      throw new SupaplaneError({
-        code: "bad_request",
-        message: `Session ${sessionId} is not associated with a project`,
-      });
-    }
-    const coordinatorSessionId =
-      current.coordinatorSessionId ??
-      callerGrant?.coordinatorSessionId ??
-      this.#projects.getProject(projectId)?.coordinatorSessionId ??
-      undefined;
-
-    const report = WorkerReportSchema.parse({
-      reportId: `rep_${randomBytes(REPORT_ID_BYTES).toString("base64url")}`,
-      sessionId,
-      projectId,
-      ...(coordinatorSessionId !== undefined ? { coordinatorSessionId } : {}),
-      kind: args.kind,
-      summary: args.summary,
-      ...(args.details !== undefined ? { details: args.details } : {}),
-      commits: args.commits,
-      changedFiles: args.changedFiles,
-      findings: args.findings,
-      verification: args.verification,
-      createdAt: Date.now(),
-    });
-
-    const latestCommit = report.commits.at(-1);
-    const updatedOwnership =
-      current.ownership !== undefined && latestCommit !== undefined
-        ? { ...current.ownership, lastCommit: latestCommit }
-        : current.ownership;
-
-    const patched = this.#agents.patchSessionState(sessionId, {
-      latestReport: report,
-      ...(updatedOwnership !== undefined ? { ownership: updatedOwnership } : {}),
-    });
-    if (patched !== undefined) {
-      await this.#persistLiveSession(sessionId);
-    } else {
-      const dormant = this.#dormant.get(sessionId);
-      if (dormant !== undefined) {
-        const updatedRecord: PersistedSessionRecord = {
-          ...dormant,
-          latestReport: report,
-          ...(updatedOwnership !== undefined ? { ownership: updatedOwnership } : {}),
-          updatedAt: report.createdAt,
-        };
-        this.#dormant.set(sessionId, updatedRecord);
-        await this.#sessions.save(updatedRecord);
-        this.#broadcastSession(
-          persistedRecordToSessionState(updatedRecord, { normalizeDormant: true }),
-        );
+    return this.#trackMutation(async () => {
+      const args = WorkerReportArgsSchema.parse(rawArgs);
+      const sessionId = callerGrant?.sessionId ?? args.sessionId;
+      if (sessionId === undefined) {
+        throw new SupaplaneError({
+          code: "bad_request",
+          message: "worker.report requires sessionId",
+        });
       }
-    }
+      const current = this.getSessionState(sessionId);
+      if (current === undefined) {
+        throw new SupaplaneError({
+          code: "not_found",
+          message: `Unknown session: ${sessionId}`,
+        });
+      }
+      const projectId = current.projectId ?? callerGrant?.projectId;
+      if (projectId === undefined) {
+        throw new SupaplaneError({
+          code: "bad_request",
+          message: `Session ${sessionId} is not associated with a project`,
+        });
+      }
+      const coordinatorSessionId =
+        current.coordinatorSessionId ??
+        callerGrant?.coordinatorSessionId ??
+        this.#projects.getProject(projectId)?.coordinatorSessionId ??
+        undefined;
 
-    this.#broadcastReport(report);
+      const report = WorkerReportSchema.parse({
+        reportId: `rep_${randomBytes(REPORT_ID_BYTES).toString("base64url")}`,
+        sessionId,
+        projectId,
+        ...(coordinatorSessionId !== undefined ? { coordinatorSessionId } : {}),
+        kind: args.kind,
+        summary: args.summary,
+        ...(args.details !== undefined ? { details: args.details } : {}),
+        commits: args.commits,
+        changedFiles: args.changedFiles,
+        findings: args.findings,
+        verification: args.verification,
+        createdAt: Date.now(),
+      });
 
-    if (coordinatorSessionId !== undefined && coordinatorSessionId !== sessionId) {
-      await this.#deliverReportToCoordinator(coordinatorSessionId, report);
-    }
+      const latestCommit = report.commits.at(-1);
+      const updatedOwnership =
+        current.ownership !== undefined && latestCommit !== undefined
+          ? { ...current.ownership, lastCommit: latestCommit }
+          : current.ownership;
 
-    return { report };
+      const patched = this.#agents.patchSessionState(sessionId, {
+        latestReport: report,
+        ...(updatedOwnership !== undefined ? { ownership: updatedOwnership } : {}),
+      });
+      if (patched !== undefined) {
+        await this.#persistLiveSession(sessionId);
+      } else {
+        const dormant = this.#dormant.get(sessionId);
+        if (dormant !== undefined) {
+          const updatedRecord: PersistedSessionRecord = {
+            ...dormant,
+            latestReport: report,
+            ...(updatedOwnership !== undefined ? { ownership: updatedOwnership } : {}),
+            updatedAt: report.createdAt,
+          };
+          this.#dormant.set(sessionId, updatedRecord);
+          await this.#sessions.save(updatedRecord);
+          this.#broadcastSession(
+            persistedRecordToSessionState(updatedRecord, { normalizeDormant: true }),
+          );
+        }
+      }
+
+      this.#broadcastReport(report);
+
+      if (coordinatorSessionId !== undefined && coordinatorSessionId !== sessionId) {
+        await this.#deliverReportToCoordinator(coordinatorSessionId, report);
+      }
+
+      return { report };
+    });
   }
 
   async routeFeedback(rawArgs: unknown): Promise<{
@@ -640,19 +738,21 @@ export class CoordinationService {
     queueDepth?: number;
     resumed: boolean;
   }> {
-    const args = WorkerRouteFeedbackArgsSchema.parse(rawArgs);
-    const { session, resumed } = await this.#ensureLiveSession(args.sessionId);
-    const prompt = formatFeedbackPrompt({
-      ...(args.feedback !== undefined ? { feedback: args.feedback } : {}),
-      findings: args.findings,
-      verification: args.verification,
-      ...(args.sourceSessionId !== undefined ? { sourceSessionId: args.sourceSessionId } : {}),
+    return this.#trackMutation(async () => {
+      const args = WorkerRouteFeedbackArgsSchema.parse(rawArgs);
+      const { session, resumed } = await this.#ensureLiveSession(args.sessionId);
+      const prompt = formatFeedbackPrompt({
+        ...(args.feedback !== undefined ? { feedback: args.feedback } : {}),
+        findings: args.findings,
+        verification: args.verification,
+        ...(args.sourceSessionId !== undefined ? { sourceSessionId: args.sourceSessionId } : {}),
+      });
+      const delivery = await this.#deliverPrompt(session, prompt, args.mode, [], resumed);
+      return {
+        session: this.#agents.getSession(session.sessionId) ?? session,
+        ...delivery,
+      };
     });
-    const delivery = await this.#deliverPrompt(session, prompt, args.mode, [], resumed);
-    return {
-      session: this.#agents.getSession(session.sessionId) ?? session,
-      ...delivery,
-    };
   }
 
   async spawnReviewer(
@@ -662,95 +762,117 @@ export class CoordinationService {
     workspace: WorkspaceState;
     session: SessionState;
   }> {
-    const args = ReviewerSpawnArgsSchema.parse(rawArgs);
-    const target = this.getSessionState(args.targetSessionId);
-    if (target === undefined) {
-      throw new SupaplaneError({
-        code: "not_found",
-        message: `Unknown target session: ${args.targetSessionId}`,
+    return this.#trackMutation(async () => {
+      const args = ReviewerSpawnArgsSchema.parse(rawArgs);
+      const target = this.getSessionState(args.targetSessionId);
+      if (target === undefined) {
+        throw new SupaplaneError({
+          code: "not_found",
+          message: `Unknown target session: ${args.targetSessionId}`,
+        });
+      }
+      const projectId = args.projectId ?? target.projectId;
+      if (projectId === undefined) {
+        throw new SupaplaneError({
+          code: "bad_request",
+          message: `Target session ${args.targetSessionId} has no projectId`,
+        });
+      }
+      const project = this.#projects.getProject(projectId);
+      if (project === undefined) {
+        throw new SupaplaneError({
+          code: "not_found",
+          message: `Unknown project: ${projectId}`,
+        });
+      }
+
+      const reviewCoordinatorId =
+        args.coordinatorSessionId ??
+        target.coordinatorSessionId ??
+        project.coordinatorSessionId ??
+        undefined;
+      const reviewCoordinator =
+        reviewCoordinatorId !== undefined ? this.getSessionState(reviewCoordinatorId) : undefined;
+      this.#assertSpawnPolicy(reviewCoordinator, args.providerId, args.modeId, grant);
+
+      const targetWorkspace = this.#projects.get(target.workspaceId);
+      const targetCwd = target.ownership?.worktreePath ?? targetWorkspace?.cwd ?? project.rootCwd;
+      const commitRef =
+        args.commitRef ??
+        target.ownership?.lastCommit ??
+        (await this.#worktrees.revParseHead(targetCwd));
+
+      const slug = `review-${randomBytes(SLUG_BYTES).toString("hex")}`;
+      const snapshot = await this.#worktrees.createDetachedSnapshotWorktree({
+        projectId,
+        repoCwd: project.rootCwd,
+        slug,
+        commitRef,
+        parentWorkspaceId: target.workspaceId,
       });
-    }
-    const projectId = args.projectId ?? target.projectId;
-    if (projectId === undefined) {
-      throw new SupaplaneError({
-        code: "bad_request",
-        message: `Target session ${args.targetSessionId} has no projectId`,
+
+      const coordinatorSessionId = reviewCoordinatorId;
+      const sessionId = newSessionId();
+      const reviewerGrant = this.#tokens.issue({
+        sessionId,
+        projectId,
+        role: "reviewer",
+        ...(coordinatorSessionId !== undefined ? { coordinatorSessionId } : {}),
       });
-    }
-    const project = this.#projects.getProject(projectId);
-    if (project === undefined) {
-      throw new SupaplaneError({
-        code: "not_found",
-        message: `Unknown project: ${projectId}`,
-      });
-    }
 
-    const reviewCoordinatorId =
-      args.coordinatorSessionId ??
-      target.coordinatorSessionId ??
-      project.coordinatorSessionId ??
-      undefined;
-    const reviewCoordinator =
-      reviewCoordinatorId !== undefined ? this.getSessionState(reviewCoordinatorId) : undefined;
-    this.#assertSpawnPolicy(reviewCoordinator, args.providerId, args.modeId, grant);
+      let session: SessionState;
+      try {
+        session = await this.#agents.startSession({
+          sessionId,
+          workspaceId: snapshot.workspace.workspaceId,
+          projectId,
+          cwd: snapshot.worktreePath,
+          providerId: args.providerId,
+          ...(args.modelId !== undefined ? { modelId: args.modelId } : {}),
+          ...(args.modeId !== undefined ? { modeId: args.modeId } : {}),
+          role: "reviewer",
+          ephemeral: true,
+          ...(coordinatorSessionId !== undefined
+            ? { parentSessionId: coordinatorSessionId, coordinatorSessionId }
+            : {}),
+          targetSessionId: target.sessionId,
+          title: args.title ?? `Review ${target.ownership?.branch ?? target.sessionId}`,
+          ownership: {
+            branch: "HEAD",
+            baseRef: snapshot.commitSha,
+            worktreePath: snapshot.worktreePath,
+            lastCommit: snapshot.commitSha,
+          },
+          policy: defaultPolicyForRole("reviewer"),
+          env: this.#sessionEnv(reviewerGrant),
+          coordinationTools: this.#makeToolBridge(reviewerGrant),
+          ...(args.prompt !== undefined ? { initialPrompt: args.prompt } : {}),
+        });
+      } catch (err) {
+        this.#tokens.revokeBySession(sessionId);
+        await this.#worktrees
+          .removeManagedWorktree({
+            projectId,
+            repoCwd: project.rootCwd,
+            worktreePath: snapshot.worktreePath,
+            workspaceId: snapshot.workspace.workspaceId,
+            force: true,
+          })
+          .catch((rollbackErr: unknown) => {
+            this.#logger.warn(
+              { err: rollbackErr, worktreePath: snapshot.worktreePath },
+              "failed to roll back reviewer snapshot after session start failure",
+            );
+          });
+        throw err;
+      }
 
-    const targetWorkspace = this.#projects.get(target.workspaceId);
-    const targetCwd = target.ownership?.worktreePath ?? targetWorkspace?.cwd ?? project.rootCwd;
-    const commitRef =
-      args.commitRef ??
-      target.ownership?.lastCommit ??
-      (await this.#worktrees.revParseHead(targetCwd));
+      await this.#persistLiveSession(session.sessionId);
+      this.#broadcastWorkspace(snapshot.workspace);
+      this.#broadcastSession(session);
 
-    const slug = `review-${randomBytes(SLUG_BYTES).toString("hex")}`;
-    const snapshot = await this.#worktrees.createDetachedSnapshotWorktree({
-      projectId,
-      repoCwd: project.rootCwd,
-      slug,
-      commitRef,
-      parentWorkspaceId: target.workspaceId,
+      return { workspace: snapshot.workspace, session };
     });
-
-    const coordinatorSessionId = reviewCoordinatorId;
-    const sessionId = newSessionId();
-    const reviewerGrant = this.#tokens.issue({
-      sessionId,
-      projectId,
-      role: "reviewer",
-      ...(coordinatorSessionId !== undefined ? { coordinatorSessionId } : {}),
-    });
-
-    const session = await this.#agents.startSession({
-      sessionId,
-      workspaceId: snapshot.workspace.workspaceId,
-      projectId,
-      cwd: snapshot.worktreePath,
-      providerId: args.providerId,
-      ...(args.modelId !== undefined ? { modelId: args.modelId } : {}),
-      ...(args.modeId !== undefined ? { modeId: args.modeId } : {}),
-      role: "reviewer",
-      ephemeral: true,
-      ...(coordinatorSessionId !== undefined
-        ? { parentSessionId: coordinatorSessionId, coordinatorSessionId }
-        : {}),
-      targetSessionId: target.sessionId,
-      title: args.title ?? `Review ${target.ownership?.branch ?? target.sessionId}`,
-      ownership: {
-        branch: "HEAD",
-        baseRef: snapshot.commitSha,
-        worktreePath: snapshot.worktreePath,
-        lastCommit: snapshot.commitSha,
-      },
-      policy: defaultPolicyForRole("reviewer"),
-      env: this.#sessionEnv(reviewerGrant),
-      coordinationTools: this.#makeToolBridge(reviewerGrant),
-      ...(args.prompt !== undefined ? { initialPrompt: args.prompt } : {}),
-    });
-
-    await this.#persistLiveSession(session.sessionId);
-    this.#broadcastWorkspace(snapshot.workspace);
-    this.#broadcastSession(session);
-
-    return { workspace: snapshot.workspace, session };
   }
 
   /** Dispatch a coordination RPC authenticated by an ephemeral per-session capability token. */
@@ -825,13 +947,7 @@ export class CoordinationService {
         message: `Provider ${providerId} is not allowed by project coordinator policy`,
       });
     }
-    if (grant !== undefined && modeId !== undefined && modeId !== coordinator?.modeId) {
-      throw new SupaplaneError({
-        code: "forbidden",
-        message:
-          "Agents cannot choose a permission mode for the sessions they spawn; omit modeId to use the provider default",
-      });
-    }
+    assertNoAgentChosenMode(grant, modeId);
   }
 
   /** Dispatch a JSON-RPC 2.0 MCP request authenticated by a session capability token. */
@@ -920,7 +1036,9 @@ export class CoordinationService {
     this.#disposed = true;
     this.#fallbackQueue.clear();
     this.#tokens.revokeAll();
-    await Promise.allSettled([...this.#inFlight]);
+    while (this.#inFlight.size > 0) {
+      await Promise.allSettled([...this.#inFlight]);
+    }
     await this.#sessions.flush();
   }
 
@@ -1030,47 +1148,167 @@ export class CoordinationService {
     return { session: resumed, resumed: true };
   }
 
-  async #resumeDormant(record: PersistedSessionRecord): Promise<SessionState> {
+  #validateDormantRecord(record: PersistedSessionRecord): {
+    policy: SessionPolicy;
+    cwd: string;
+    role: SessionRole;
+    handle: NonNullable<PersistedSessionRecord["handle"]>;
+  } {
+    const invalid = (reason: string): SupaplaneError =>
+      new SupaplaneError({
+        code: "conflict",
+        message: `Refusing to resume invalid persisted session ${record.sessionId}: ${reason}`,
+      });
+    const project = this.#projects.getProject(record.projectId);
+    if (project === undefined) throw invalid("unknown project");
+
+    // Re-derive role from topology, not from the role claimed by the sidecar.
+    // A coordinator record is valid only for the coordinator named by its project;
+    // reviewers are identifiable by their required review target.
+    const role: SessionRole =
+      project.coordinatorSessionId === record.sessionId
+        ? "coordinator"
+        : typeof record.targetSessionId === "string"
+          ? "reviewer"
+          : "worker";
+    if (record.role !== role) throw invalid(`role does not match project topology (${role})`);
+    if (role === "reviewer" && record.ephemeral !== true) {
+      throw invalid("reviewer record is not ephemeral");
+    }
+    if (role !== "reviewer" && record.targetSessionId != null) {
+      throw invalid("unexpected review target");
+    }
+
+    if (!isAbsolute(record.cwd)) throw invalid("cwd must be absolute");
+    const cwd = resolve(record.cwd);
+    if (cwd !== record.cwd) throw invalid("cwd must be normalized");
+    const workspace = this.#projects.get(record.workspaceId);
+    if (
+      workspace === undefined ||
+      workspace.projectId !== record.projectId ||
+      resolve(workspace.cwd) !== cwd
+    ) {
+      throw invalid("workspace is not bound to this project and cwd");
+    }
+    if (role === "coordinator") {
+      const expected = resolve(
+        this.#supaplaneHome,
+        "projects",
+        record.projectId,
+        "coordinator-cwd",
+      );
+      if (cwd !== expected) throw invalid("coordinator cwd is not the project coordinator-cwd");
+    } else if (role === "worker" || role === "reviewer") {
+      const root = this.#worktrees.managedRootForProject(record.projectId);
+      const inside = (path: string): boolean => {
+        const rel = relative(root, path);
+        return rel.length > 0 && !rel.startsWith("..") && !isAbsolute(rel);
+      };
+      if (!inside(cwd)) throw invalid("cwd is outside the project managed-worktree root");
+      if (record.ownership === undefined) throw invalid("ownership metadata is missing");
+      if (
+        !isAbsolute(record.ownership.worktreePath) ||
+        resolve(record.ownership.worktreePath) !== cwd ||
+        !inside(resolve(record.ownership.worktreePath))
+      ) {
+        throw invalid("ownership worktreePath does not match the managed cwd");
+      }
+    }
     if (record.handle === undefined) {
       throw new SupaplaneError({
         code: "conflict",
         message: `Session ${record.sessionId} has no persisted handle to resume`,
       });
     }
+    if (record.handle.provider !== record.providerId) {
+      throw invalid("handle provider does not match record provider");
+    }
+    const handleCwd = record.handle.metadata?.cwd;
+    if (
+      typeof handleCwd !== "string" ||
+      !isAbsolute(handleCwd) ||
+      resolve(handleCwd) !== handleCwd ||
+      handleCwd !== cwd
+    ) {
+      throw invalid("handle cwd does not exactly match the managed cwd");
+    }
+
+    const policy = defaultPolicyForRole(role);
+    if (role === "coordinator" && record.policy !== undefined) {
+      const persisted = SessionPolicySchema.safeParse(record.policy);
+      if (!persisted.success) throw invalid("invalid coordinator policy");
+      // Resume only non-executable coordinator controls. Every security-sensitive
+      // execution field comes from the role default, never from the sidecar.
+      if (persisted.data.maxConcurrentWorkers !== undefined) {
+        policy.maxConcurrentWorkers = persisted.data.maxConcurrentWorkers;
+      }
+      if (persisted.data.allowedProviders !== undefined) {
+        policy.allowedProviders = [...persisted.data.allowedProviders];
+      }
+    }
+    return { policy, cwd, role, handle: record.handle };
+  }
+
+  async #resumeDormant(record: PersistedSessionRecord): Promise<SessionState> {
+    const inFlight = this.#resumes.get(record.sessionId);
+    if (inFlight !== undefined) return inFlight;
+    let task: Promise<SessionState>;
+    task = this.#resumeDormantOnce(record).finally(() => {
+      if (this.#resumes.get(record.sessionId) === task) {
+        this.#resumes.delete(record.sessionId);
+      }
+    });
+    this.#resumes.set(record.sessionId, task);
+    return task;
+  }
+
+  async #resumeDormantOnce(record: PersistedSessionRecord): Promise<SessionState> {
+    // Validate every persisted field before minting a capability token.
+    const { policy, cwd, role, handle } = this.#validateDormantRecord(record);
     const grant = this.#tokens.issue({
       sessionId: record.sessionId,
       projectId: record.projectId,
-      role: record.role,
+      role,
       ...(record.coordinatorSessionId !== undefined && record.coordinatorSessionId !== null
         ? { coordinatorSessionId: record.coordinatorSessionId }
         : {}),
     });
 
-    const session = await this.#agents.resumeSession({
-      sessionId: record.sessionId,
-      workspaceId: record.workspaceId,
-      projectId: record.projectId,
-      cwd: record.cwd,
-      handle: record.handle,
-      role: record.role,
-      ...(record.parentSessionId !== undefined ? { parentSessionId: record.parentSessionId } : {}),
-      ...(record.coordinatorSessionId !== undefined
-        ? { coordinatorSessionId: record.coordinatorSessionId }
-        : {}),
-      ...(record.targetSessionId !== undefined ? { targetSessionId: record.targetSessionId } : {}),
-      ...(record.title !== undefined ? { title: record.title } : {}),
-      ...(record.summary !== undefined ? { summary: record.summary } : {}),
-      ...(record.ownership !== undefined ? { ownership: record.ownership } : {}),
-      ...(record.policy !== undefined ? { policy: record.policy } : {}),
-      ...(record.latestReport !== undefined ? { latestReport: record.latestReport } : {}),
-      ...(record.ephemeral !== undefined ? { ephemeral: record.ephemeral } : {}),
-      env: this.#sessionEnv(grant),
-      coordinationTools: this.#makeToolBridge(grant),
-      overrides: {
-        ...(record.modelId !== undefined ? { modelId: record.modelId } : {}),
-        ...(record.modeId !== undefined ? { modeId: record.modeId } : {}),
-      },
-    });
+    let session: SessionState;
+    try {
+      session = await this.#agents.resumeSession({
+        sessionId: record.sessionId,
+        workspaceId: record.workspaceId,
+        projectId: record.projectId,
+        cwd,
+        handle,
+        role,
+        ...(record.parentSessionId !== undefined
+          ? { parentSessionId: record.parentSessionId }
+          : {}),
+        ...(record.coordinatorSessionId !== undefined
+          ? { coordinatorSessionId: record.coordinatorSessionId }
+          : {}),
+        ...(record.targetSessionId !== undefined
+          ? { targetSessionId: record.targetSessionId }
+          : {}),
+        ...(record.title !== undefined ? { title: record.title } : {}),
+        ...(record.summary !== undefined ? { summary: record.summary } : {}),
+        ...(record.ownership !== undefined ? { ownership: record.ownership } : {}),
+        policy,
+        ...(record.latestReport !== undefined ? { latestReport: record.latestReport } : {}),
+        ...(record.ephemeral !== undefined ? { ephemeral: record.ephemeral } : {}),
+        env: this.#sessionEnv(grant),
+        coordinationTools: this.#makeToolBridge(grant),
+        overrides: {
+          ...(record.modelId !== undefined ? { modelId: record.modelId } : {}),
+          ...(record.modeId !== undefined ? { modeId: record.modeId } : {}),
+        },
+      });
+    } catch (err) {
+      this.#tokens.revokeBySession(record.sessionId);
+      throw err;
+    }
     this.#dormant.delete(record.sessionId);
     await this.#persistLiveSession(session.sessionId);
     this.#broadcastSession(session);
@@ -1092,10 +1330,52 @@ export class CoordinationService {
       const queue = this.#fallbackQueue.get(session.sessionId) ?? [];
       queue.push(prompt);
       this.#fallbackQueue.set(session.sessionId, queue);
+      const live = this.#agents.getSession(session.sessionId);
+      if (live !== undefined && live.status !== "running" && live.status !== "waiting") {
+        this.#scheduleFallbackDrain(session.sessionId);
+      }
       return { delivered: "queued", queueDepth: queue.length, resumed };
     }
     await this.#agents.send(session.sessionId, prompt, attachments);
     return { delivered: "sent", resumed };
+  }
+
+  #scheduleFallbackDrain(sessionId: string): void {
+    let task: Promise<void>;
+    task = this.#drainFallbackQueue(sessionId)
+      .catch((err: unknown) => {
+        this.#logger.warn({ err, sessionId }, "failed to drain queued steering message");
+      })
+      .finally(() => {
+        this.#inFlight.delete(task);
+      });
+    this.#inFlight.add(task);
+  }
+
+  async #drainFallbackQueue(sessionId: string): Promise<void> {
+    if (this.#disposed || this.#draining.has(sessionId)) return;
+    this.#draining.add(sessionId);
+    try {
+      for (;;) {
+        if (this.#disposed) return;
+        const live = this.#agents.getSession(sessionId);
+        if (live === undefined) return;
+        if (live.status === "running" || live.status === "waiting") return;
+        const queue = this.#fallbackQueue.get(sessionId);
+        if (queue === undefined || queue.length === 0) {
+          if (queue !== undefined) this.#fallbackQueue.delete(sessionId);
+          return;
+        }
+        const nextPrompt = queue.shift();
+        if (nextPrompt === undefined) return;
+        if (queue.length === 0) this.#fallbackQueue.delete(sessionId);
+        await this.#agents.send(sessionId, nextPrompt).catch((err: unknown) => {
+          this.#logger.warn({ err, sessionId }, "failed to drain queued steering message");
+        });
+      }
+    } finally {
+      this.#draining.delete(sessionId);
+    }
   }
 
   async #deliverReportToCoordinator(
@@ -1103,10 +1383,22 @@ export class CoordinationService {
     report: WorkerReport,
   ): Promise<void> {
     if (this.#disposed) return;
-    const coordinator = this.#agents.getSession(coordinatorSessionId);
-    if (coordinator === undefined) return;
+    let coordinator: SessionState;
+    let resumed = false;
+    try {
+      const ensured = await this.#ensureLiveSession(coordinatorSessionId);
+      coordinator = ensured.session;
+      resumed = ensured.resumed;
+    } catch (err) {
+      this.#logger.warn(
+        { err, coordinatorSessionId, reportId: report.reportId },
+        "failed to resume dormant coordinator for report delivery",
+      );
+      return;
+    }
+    if (this.#disposed) return;
     const digest = formatCompactReportDigest(report);
-    const task = this.#deliverPrompt(coordinator, digest, "auto", [], false)
+    const task = this.#deliverPrompt(coordinator, digest, "auto", [], resumed)
       .then(() => undefined)
       .catch((err: unknown) => {
         this.#logger.warn(
@@ -1130,23 +1422,8 @@ export class CoordinationService {
       });
     this.#inFlight.add(persistTask);
 
-    if (next === "idle") {
-      const queue = this.#fallbackQueue.get(sessionId);
-      const nextPrompt = queue?.shift();
-      if (queue !== undefined && queue.length === 0) {
-        this.#fallbackQueue.delete(sessionId);
-      }
-      if (nextPrompt !== undefined) {
-        const drainTask = this.#agents
-          .send(sessionId, nextPrompt)
-          .catch((err: unknown) => {
-            this.#logger.warn({ err, sessionId }, "failed to drain queued steering message");
-          })
-          .finally(() => {
-            this.#inFlight.delete(drainTask);
-          });
-        this.#inFlight.add(drainTask);
-      }
+    if (next === "idle" && (this.#fallbackQueue.get(sessionId)?.length ?? 0) > 0) {
+      this.#scheduleFallbackDrain(sessionId);
     }
   }
 

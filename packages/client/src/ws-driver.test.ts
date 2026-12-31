@@ -228,6 +228,21 @@ describe("Client connections with reconnect disabled", () => {
     expect(TestWebSocket.instances).toHaveLength(1);
   });
 
+  it("advertises event support and immediately establishes the default firehose", async () => {
+    socket.open();
+    expect(JSON.parse(socket.sent[0]!)).toMatchObject({
+      type: "hello",
+      capabilities: { coordinationEvents: true, topicSubscriptions: true },
+    });
+
+    socket.receive(JSON.stringify(helloAck));
+    await connection;
+
+    expect(JSON.parse(socket.sent[1]!)).toEqual({
+      cmd: { type: "subscribe", topics: ["*"] },
+    });
+  });
+
   it("keeps a successful connection resolved after the socket closes", async () => {
     socket.open();
     socket.receive(JSON.stringify(helloAck));
@@ -573,6 +588,43 @@ describe("WebSocket handshake retries", () => {
     } finally {
       client.close();
     }
+  });
+
+  it("replays narrowed topics instead of restoring the default firehose", () => {
+    driver.close();
+    driver = new WsDriver({
+      endpoint: "ws://127.0.0.1:17687/ws",
+      clientId: "scoped-client",
+      clientType: "web",
+      capabilities: ClientCapabilitiesSchema.parse({ topicSubscriptions: true }),
+      reconnectBackoffMs: 100,
+    });
+    driver.connect();
+    socket().open();
+    socket().receive(JSON.stringify(helloAck));
+    expect(JSON.parse(socket().sent[1]!)).toEqual({
+      cmd: { type: "subscribe", topics: ["*"] },
+    });
+
+    driver.send({ cmd: { type: "subscribe", topics: ["project:alpha"] } });
+    expect(driver.subscribedTopics).toEqual(["project:alpha"]);
+    expect(
+      socket()
+        .sent.slice(2)
+        .map((frame) => JSON.parse(frame)),
+    ).toEqual([
+      { cmd: { type: "unsubscribe", topics: ["*"] } },
+      { cmd: { type: "subscribe", topics: ["project:alpha"] } },
+    ]);
+    socket().close();
+    retry();
+    socket().open();
+    socket().receive(JSON.stringify(helloAck));
+
+    expect(JSON.parse(socket().sent[1]!)).toEqual({
+      cmd: { type: "subscribe", topics: ["project:alpha"] },
+    });
+    expect(driver.subscribedTopics).toEqual(["project:alpha"]);
   });
 
   it("resolves a pending client connection when a retry completes the handshake", async () => {

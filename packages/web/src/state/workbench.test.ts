@@ -323,3 +323,86 @@ it("tracks project_state updates and attaches worker_report to its session", () 
     "All checks green",
   );
 });
+
+function workerReport(reportId: string, createdAt: number) {
+  return {
+    reportId,
+    sessionId: "ses_1",
+    projectId: "prj_1",
+    kind: "checkpoint" as const,
+    summary: `Report ${reportId}`,
+    commits: [],
+    changedFiles: [],
+    findings: [],
+    verification: [],
+    createdAt,
+  };
+}
+
+it("never lets a late worker_report overwrite a newer latestReport", () => {
+  let state = reduceWorkbench(ready(), { type: "report", report: workerReport("rep_new", 20) });
+  state = reduceWorkbench(state, { type: "report", report: workerReport("rep_late", 10) });
+
+  const session = state.sessions.find((s) => s.sessionId === "ses_1");
+  expect(session?.latestReport?.reportId).toBe("rep_new");
+  // History still records both reports, newest arrival first.
+  expect(state.reports.map((report) => report.reportId)).toEqual(["rep_late", "rep_new"]);
+  expect(session?.updatedAt).toBe(20);
+
+  state = reduceWorkbench(state, { type: "report", report: workerReport("rep_newest", 30) });
+  expect(state.sessions.find((s) => s.sessionId === "ses_1")?.latestReport?.reportId).toBe(
+    "rep_newest",
+  );
+});
+
+it("keeps a newer latestReport that arrived on session state", () => {
+  const state = reduceWorkbench(ready(), {
+    type: "session",
+    session: { ...first, latestReport: workerReport("rep_state", 40), updatedAt: 40 },
+  });
+  const stale = reduceWorkbench(state, { type: "report", report: workerReport("rep_stale", 15) });
+  expect(stale.sessions.find((s) => s.sessionId === "ses_1")?.latestReport?.reportId).toBe(
+    "rep_state",
+  );
+  expect(stale.sessions.find((s) => s.sessionId === "ses_1")?.updatedAt).toBe(40);
+});
+
+it("records a project.list failure without dropping known projects and clears it on retry", () => {
+  const project = {
+    projectId: "prj_1",
+    name: "Supaplane",
+    rootCwd: "/tmp/project",
+    coordinatorSessionId: "ses_1",
+    contextRevision: 1,
+    updatedAt: 5,
+  };
+  expect(initialWorkbench().projectError).toBeNull();
+
+  let state = reduceWorkbench(ready(), { type: "project", project });
+  state = reduceWorkbench(state, { type: "projects-failed", message: "project.list unavailable" });
+  expect(state.projectError).toBe("project.list unavailable");
+  expect(state.projects).toHaveLength(1);
+
+  // A snapshot without an authoritative project list keeps the failure visible.
+  state = reduceWorkbench(state, {
+    type: "snapshot",
+    workspaces: [workspace],
+    sessions: [first, second],
+  });
+  expect(state.projectError).toBe("project.list unavailable");
+  expect(state.projects).toHaveLength(1);
+
+  state = reduceWorkbench(state, {
+    type: "projects-loaded",
+    projects: [{ ...project, updatedAt: 9 }],
+  });
+  expect(state.projectError).toBeNull();
+  expect(state.projects[0]?.updatedAt).toBe(9);
+
+  // A newer live project update still wins over an older reloaded list.
+  state = reduceWorkbench(state, {
+    type: "projects-loaded",
+    projects: [{ ...project, updatedAt: 6 }],
+  });
+  expect(state.projects[0]?.updatedAt).toBe(9);
+});

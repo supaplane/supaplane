@@ -52,6 +52,7 @@ export function App() {
     interruptWorker,
     stopWorker,
     requestReview,
+    retryProjects,
     reconnect,
     appStatus,
     callApp,
@@ -403,6 +404,23 @@ export function App() {
         </div>
       </header>
       <ConnectionBanner phase={state.connection} onSettings={settings} />
+      {state.projectError && (
+        <div className="action-error" role="alert">
+          <span>Could not load projects: {state.projectError}</span>
+          <div className="action-error-actions">
+            <button type="button" className="text-button" onClick={() => void retryProjects()}>
+              Retry
+            </button>
+            <button
+              type="button"
+              className="text-button"
+              onClick={() => dispatch({ type: "projects-failed", message: null })}
+            >
+              Dismiss
+            </button>
+          </div>
+        </div>
+      )}
       {state.error && (
         <div className="action-error" role="alert">
           <span>{state.error}</span>
@@ -753,6 +771,7 @@ export function App() {
                 fleetSessions={fleetSessions}
                 hello={state.hello}
                 connected={connected}
+                loading={state.loading || (connected && !state.synchronised)}
                 onSelectSession={(sessionId) => dispatch({ type: "select-session", sessionId })}
                 onSteerWorker={steerWorker}
                 onInterruptWorker={interruptWorker}

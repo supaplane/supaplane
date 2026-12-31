@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import { mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -10,6 +10,7 @@ import type { ServerEvent, WorkerReport } from "@echohello/protocol";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { startDaemon, type DaemonHandle } from "../../daemon.js";
+import { coordinationBaseUrl } from "../coordination-service.js";
 import type {
   AgentClient,
   AgentEventSink,
@@ -154,6 +155,7 @@ async function connectClient(
   port: number,
   clientId: string,
   authToken?: string,
+  topics: string[] = ["*"],
 ): Promise<SupaplaneClient> {
   const client = new SupaplaneClient({
     endpoint: `ws://127.0.0.1:${port}`,
@@ -163,6 +165,8 @@ async function connectClient(
     ...(authToken !== undefined ? { authToken } : {}),
   });
   await client.connect();
+  client.sendCommand({ type: "subscribe", topics });
+  await new Promise((resolve) => setTimeout(resolve, 10));
   return client;
 }
 
@@ -379,7 +383,14 @@ describe("daemon e2e: project-level coordinator & parallel workers", () => {
         headers: { "content-type": "application/json", authorization: `Bearer ${coordToken}` },
         body: JSON.stringify({ rpc, args }),
       });
-      return { status: res.status, json: (await res.json()) as { ok: boolean; result?: unknown } };
+      return {
+        status: res.status,
+        json: (await res.json()) as {
+          ok: boolean;
+          result?: unknown;
+          error?: { code: string };
+        },
+      };
     };
     const listed = await coordRpc("project.list", {});
     expect(listed.status).toBe(200);
@@ -402,6 +413,9 @@ describe("daemon e2e: project-level coordinator & parallel workers", () => {
         })
       ).status,
     ).toBe(403);
+    const invalidSpawn = await coordRpc("worker.spawn", { providerId: "" });
+    expect(invalidSpawn.status).toBe(400);
+    expect(invalidSpawn.json.error?.code).toBe("bad_request");
 
     // 5. Live steering (providerA) vs fallback steering queue (providerB) + interrupt
     const firstA = await client.messageWorker({
@@ -517,6 +531,44 @@ describe("daemon e2e: project-level coordinator & parallel workers", () => {
     expect(existsSync(worker.workspace.cwd)).toBe(true);
   });
 
+  it("rolls back a new worktree, branch, workspace, and token when session start fails", async () => {
+    class FailingProvider extends MockCoordinationProvider {
+      override createSession(): Promise<AgentSessionHandle> {
+        return Promise.reject(new Error("deliberate start failure"));
+      }
+    }
+    const coordProvider = new MockCoordinationProvider({ id: "mock-coord" });
+    const failingProvider = new FailingProvider({ id: "mock-failing" });
+    const started = await bootDaemon([coordProvider, failingProvider]);
+    const client = await connectClient(started.port, "rollback-ui", "master-secret-token");
+    clients.push(client);
+    const ensured = await client.ensureCoordinator({
+      rootCwd: repoDir,
+      providerId: "mock-coord",
+    });
+
+    await expect(
+      client.spawnWorker({
+        projectId: ensured.project.projectId,
+        coordinatorSessionId: ensured.session.sessionId,
+        providerId: "mock-failing",
+        branch: "worker/rolled-back",
+      }),
+    ).rejects.toThrow(/deliberate start failure/);
+
+    expect(await readdir(join(supaplaneHome, "worktrees", ensured.project.projectId))).toEqual([]);
+    expect(
+      execFileSync("git", ["-C", repoDir, "branch", "--list", "worker/rolled-back"], {
+        encoding: "utf8",
+      }).trim(),
+    ).toBe("");
+    const { workspaces } = await client.rpc<never, { workspaces: { cwd: string }[] }>(
+      "workspace.list",
+    );
+    expect(workspaces.some((workspace) => workspace.cwd.includes("rolled-back"))).toBe(false);
+    expect(started.daemon.coordination.tokens.size).toBe(1);
+  });
+
   it("enforces detached-snapshot reviewer isolation, Layer-3 dirty-tree abort, feedback routing, topic scoping, and restart recovery", async () => {
     const workerProvider = new MockCoordinationProvider({
       id: "mock-worker",
@@ -548,16 +600,17 @@ describe("daemon e2e: project-level coordinator & parallel workers", () => {
       firstBoot.port,
       "scoped-client",
       "master-secret-token",
+      ["project:prj_unrelated"],
     );
     clients.push(scopedClient);
     const scopedEvents: ServerEvent[] = [];
     scopedClient.onServerEvent((ev) => scopedEvents.push(ev));
-    scopedClient.sendCommand({ type: "subscribe", topics: ["project:prj_unrelated"] });
-    await new Promise((r) => setTimeout(r, 30));
 
     const ensured = await client.ensureCoordinator({
       rootCwd: repoDir,
       providerId: "mock-worker",
+      maxConcurrentWorkers: 4,
+      allowedProviders: ["mock-worker", "mock-dirty-reviewer", "mock-clean-reviewer"],
     });
     const worker = await client.spawnWorker({
       projectId: ensured.project.projectId,
@@ -650,6 +703,20 @@ describe("daemon e2e: project-level coordinator & parallel workers", () => {
     await firstBoot.daemon.stop();
     daemon = undefined;
 
+    // A tampered sidecar may retain scheduling controls, but cannot escalate execution policy.
+    const coordinatorRecordPath = join(
+      supaplaneHome,
+      "projects",
+      ensured.project.projectId,
+      "sessions",
+      `${ensured.session.sessionId}.json`,
+    );
+    const coordinatorRecord = JSON.parse(await readFile(coordinatorRecordPath, "utf8")) as {
+      policy: Record<string, unknown>;
+    };
+    coordinatorRecord.policy.executionMode = "read_write";
+    await writeFile(coordinatorRecordPath, JSON.stringify(coordinatorRecord));
+
     const resumedProvider = new MockCoordinationProvider({
       id: "mock-worker",
       supportsSteer: true,
@@ -701,5 +768,35 @@ describe("daemon e2e: project-level coordinator & parallel workers", () => {
     expect(resumedRec.cwd).toBe(worker.workspace.cwd);
     expect(resumedRec.prompts[0]).toContain("Handle null input");
     expect(resumedRec.prompts[0]).toContain("feature.ts:1");
+
+    // Report delivery resumes the dormant coordinator once with role-derived execution policy.
+    await clientAfterRestart.submitWorkerReport({
+      sessionId: worker.session.sessionId,
+      kind: "checkpoint",
+      summary: "Follow-up complete",
+      commits: [],
+      changedFiles: [],
+      findings: [],
+      verification: [],
+    });
+    const resumedCoordinator = [...resumedProvider.sessions.values()].find(
+      (record) => record.resumed && record.cwd === ensured.workspace.cwd,
+    );
+    expect(resumedCoordinator?.policy).toMatchObject({
+      executionMode: "coordination_only",
+      maxConcurrentWorkers: 4,
+      allowedProviders: ["mock-worker", "mock-dirty-reviewer", "mock-clean-reviewer"],
+    });
+  });
+});
+
+describe("coordinationBaseUrl", () => {
+  it("maps wildcard hosts to loopback and brackets IPv6 exactly once", () => {
+    expect(coordinationBaseUrl("0.0.0.0", 17687)).toBe("http://127.0.0.1:17687");
+    expect(coordinationBaseUrl("*", 17687)).toBe("http://127.0.0.1:17687");
+    expect(coordinationBaseUrl("::", 17687)).toBe("http://[::1]:17687");
+    expect(coordinationBaseUrl("[::]", 17687)).toBe("http://[::1]:17687");
+    expect(coordinationBaseUrl("::1", 17687)).toBe("http://[::1]:17687");
+    expect(coordinationBaseUrl("[::1]", 17687)).toBe("http://[::1]:17687");
   });
 });

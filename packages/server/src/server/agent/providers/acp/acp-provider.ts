@@ -7,6 +7,7 @@ import {
   ndJsonStream,
   type ActiveSession,
   type ClientConnection,
+  type McpServer,
   type SessionUpdate,
   type ToolCall,
   type ToolCallUpdate,
@@ -28,8 +29,14 @@ import {
   PermissionGate,
   respondToAcpPermission,
   type PermissionApproval,
+  type ToolPolicyEvaluator,
 } from "./permission-decision.js";
-import { sanitizedSessionEnv, SessionPolicyGate } from "../../session-policy-gate.js";
+import {
+  sanitizedSessionEnv,
+  SessionPolicyGate,
+  type PolicyDecision,
+  type ToolEvaluationInput,
+} from "../../session-policy-gate.js";
 
 export interface AcpAgentClientOptions {
   /** Provider id (e.g. "cursor", or any user-defined id via `extends: "acp"`). */
@@ -43,6 +50,10 @@ export interface AcpAgentClientOptions {
    * `permission.resolve`. Defaults to automatic.
    */
   approval?: PermissionApproval;
+  /** Injectable subprocess launcher, used by provider tests. */
+  spawn?: typeof spawn;
+  /** Injectable ACP connector, used to inspect session configuration in tests. */
+  connect?: (app: ClientApp, stream: ReturnType<typeof ndJsonStream>) => ClientConnection;
 }
 
 export class AcpAgentSession implements AgentSession {
@@ -128,12 +139,16 @@ export class AcpAgentClient implements AgentClient {
   readonly #command: string[];
   readonly #env: Record<string, string> | undefined;
   readonly #approval: PermissionApproval;
+  readonly #spawnChild: typeof spawn;
+  readonly #connect: NonNullable<AcpAgentClientOptions["connect"]>;
 
   constructor(options: AcpAgentClientOptions) {
     this.providerId = options.id;
     this.#command = options.command;
     this.#env = options.env;
     this.#approval = options.approval ?? "automatic";
+    this.#spawnChild = options.spawn ?? spawn;
+    this.#connect = options.connect ?? ((app, stream): ClientConnection => app.connect(stream));
   }
 
   createSession(args: CreateSessionArgs, emit: AgentEventSink): Promise<AgentSessionHandle> {
@@ -186,7 +201,7 @@ export class AcpAgentClient implements AgentClient {
       throw new ProviderError({ message: `${this.providerId} provider has no command configured` });
     }
 
-    const child = spawn(bin, binArgs, {
+    const child = this.#spawnChild(bin, binArgs, {
       cwd,
       env: sanitizedSessionEnv(process.env, { ...this.#env, ...args.env }),
       stdio: ["pipe", "pipe", "inherit"],
@@ -201,17 +216,22 @@ export class AcpAgentClient implements AgentClient {
     const app = new ClientApp();
     const gate = new PermissionGate();
     const policyGate = args.policy !== undefined ? new SessionPolicyGate(args.policy) : undefined;
-    this.#registerPermissionHandler(app, emit, gate, policyGate);
+    this.#registerPermissionHandler(app, emit, gate, policyGate, args.env);
 
     const stream = ndJsonStream(
       Writable.toWeb(child.stdin) as WritableStream<Uint8Array>,
       Readable.toWeb(child.stdout) as ReadableStream<Uint8Array>,
     );
-    const connection = app.connect(stream);
+    const connection = this.#connect(app, stream);
 
     let active: ActiveSession;
     try {
-      active = await connection.agent.buildSession(cwd).start();
+      const mcpServers = coordinationMcpServers(args.env);
+      active = await (
+        mcpServers === undefined
+          ? connection.agent.buildSession(cwd)
+          : connection.agent.buildSession({ cwd, mcpServers })
+      ).start();
     } catch (err) {
       child.kill();
       throw new ProviderError({
@@ -242,7 +262,12 @@ export class AcpAgentClient implements AgentClient {
     emit: AgentEventSink,
     gate: PermissionGate,
     policyGate?: SessionPolicyGate,
+    env?: Record<string, string>,
   ): void {
+    const evaluator: ToolPolicyEvaluator | undefined =
+      policyGate !== undefined
+        ? coordinationAwarePolicyGate(policyGate, coordinationMcpServers(env) !== undefined)
+        : undefined;
     app.onRequest("session/request_permission", async (ctx) => {
       const params = ctx.params;
       const requestId =
@@ -250,6 +275,8 @@ export class AcpAgentClient implements AgentClient {
           ? `perm_${randomUUID()}`
           : String(ctx.requestId ?? Date.now());
       const toolKind = typeof params.toolCall.kind === "string" ? params.toolCall.kind : undefined;
+      const sessionToolName =
+        typeof params.toolCall.name === "string" ? params.toolCall.name : undefined;
       const outcome = await respondToAcpPermission({
         options: params.options,
         approval: this.#approval,
@@ -259,7 +286,8 @@ export class AcpAgentClient implements AgentClient {
         reason: params.toolCall.title ?? "permission requested",
         payload: params,
         now: Date.now(),
-        ...(policyGate !== undefined ? { policyGate } : {}),
+        ...(evaluator !== undefined ? { policyGate: evaluator } : {}),
+        ...(sessionToolName !== undefined ? { toolName: sessionToolName } : {}),
         ...(toolKind !== undefined ? { toolKind } : {}),
       });
       return { outcome };
@@ -333,6 +361,76 @@ export class AcpAgentClient implements AgentClient {
         return [];
     }
   }
+}
+
+const COORDINATION_MCP_TOOLS = [
+  "project_list",
+  "worker_spawn",
+  "worker_list",
+  "worker_message",
+  "worker_interrupt",
+  "worker_stop",
+  "worker_report",
+  "worker_route_feedback",
+  "reviewer_spawn",
+] as const;
+
+function coordinationMcpUrl(env?: Record<string, string>): string | undefined {
+  const direct = env?.SUPAPLANE_MCP_URL;
+  if (direct !== undefined && direct.length > 0) return direct;
+  const rpc = env?.SUPAPLANE_COORDINATION_URL;
+  if (rpc !== undefined && rpc.length > 0) return rpc.replace(/\/rpc\/?$/u, "/mcp");
+  return undefined;
+}
+
+function coordinationMcpServers(env?: Record<string, string>): McpServer[] | undefined {
+  const url = coordinationMcpUrl(env);
+  const token = env?.SUPAPLANE_CAPABILITY_TOKEN;
+  if (url === undefined || token === undefined) return undefined;
+  return [
+    {
+      type: "http",
+      name: "supaplane_coordination",
+      url,
+      headers: [{ name: "authorization", value: `Bearer ${token}` }],
+    },
+  ];
+}
+
+/**
+ * ACP reports MCP tool calls with non-read-only kinds in many agents. Prefer
+ * the structured tool name and allow only exact canonical MCP identifiers;
+ * fall back to exact titles for older agents, never descriptive substrings.
+ */
+export function coordinationAwarePolicyGate(
+  gate: SessionPolicyGate,
+  coordinationEnabled: boolean,
+): ToolPolicyEvaluator {
+  return {
+    evaluateToolCall(input: ToolEvaluationInput): PolicyDecision {
+      const identifier = input.toolName ?? input.title;
+      if (coordinationEnabled && identifier !== undefined) {
+        const normalized = identifier.trim().toLowerCase();
+        for (const name of COORDINATION_MCP_TOOLS) {
+          const identifiers = [
+            name,
+            `mcp__supaplane__${name}`,
+            `mcp__supaplane_coordination__${name}`,
+            `supaplane_coordination.${name}`,
+            `supaplane_coordination__${name}`,
+            `supaplane_coordination:${name}`,
+          ];
+          if (identifiers.includes(normalized)) {
+            return gate.evaluateToolCall({ toolName: `mcp__supaplane__${name}` });
+          }
+        }
+      }
+      return gate.evaluateToolCall({
+        ...(input.toolKind !== undefined ? { toolKind: input.toolKind } : {}),
+        ...(input.title !== undefined ? { title: input.title } : {}),
+      });
+    },
+  };
 }
 
 function contentText(content: unknown): string {

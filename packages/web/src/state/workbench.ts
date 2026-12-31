@@ -38,6 +38,8 @@ export interface WorkbenchState {
   loading: boolean;
   synchronised: boolean;
   error: string | null;
+  /** Set when `project.list` fails so the UI can show a retry instead of an empty list. */
+  projectError: string | null;
   projects: ProjectState[];
   workspaces: WorkspaceState[];
   sessions: SessionState[];
@@ -59,6 +61,8 @@ export type WorkbenchAction =
       sessions: SessionState[];
     }
   | { type: "project"; project: ProjectState }
+  | { type: "projects-loaded"; projects: ProjectState[] }
+  | { type: "projects-failed"; message: string | null }
   | { type: "workspace"; workspace: WorkspaceState }
   | { type: "session"; session: SessionState }
   | { type: "report"; report: WorkerReport }
@@ -80,6 +84,7 @@ export function initialWorkbench(drafts: Record<string, string> = {}): Workbench
     loading: true,
     synchronised: false,
     error: null,
+    projectError: null,
     projects: [],
     workspaces: [],
     sessions: [],
@@ -322,6 +327,7 @@ export function reduceWorkbench(state: WorkbenchState, action: WorkbenchAction):
         loading: true,
         synchronised: false,
         error: null,
+        projectError: null,
         ...(sameServer
           ? {}
           : {
@@ -373,7 +379,16 @@ export function reduceWorkbench(state: WorkbenchState, action: WorkbenchAction):
             (value) => value.sessionId === session.sessionId && value.updatedAt > session.updatedAt,
           ) ?? session,
       );
-      const next = { ...state, projects, workspaces, sessions, loading: false, synchronised: true };
+      const next = {
+        ...state,
+        projects,
+        workspaces,
+        sessions,
+        loading: false,
+        synchronised: true,
+        // An authoritative project list means the last `project.list` attempt succeeded.
+        projectError: action.projects ? null : state.projectError,
+      };
       return selectWorkspace(
         next,
         workspaces.some((workspace) => workspace.workspaceId === state.selectedWorkspaceId)
@@ -387,18 +402,32 @@ export function reduceWorkbench(state: WorkbenchState, action: WorkbenchAction):
         projects: upsert(state.projects, action.project, (project) => project.projectId),
       };
     }
+    case "projects-loaded": {
+      const projects = action.projects.map(
+        (project) =>
+          state.projects.find(
+            (value) => value.projectId === project.projectId && value.updatedAt > project.updatedAt,
+          ) ?? project,
+      );
+      return { ...state, projects, projectError: null };
+    }
+    case "projects-failed":
+      return { ...state, projectError: action.message };
     case "report": {
       const exists = state.reports.some((item) => item.reportId === action.report.reportId);
       const reports = exists ? state.reports : [action.report, ...state.reports].slice(0, 100);
-      const sessions = state.sessions.map((session) =>
-        session.sessionId === action.report.sessionId
-          ? {
-              ...session,
-              latestReport: action.report,
-              updatedAt: Math.max(session.updatedAt, action.report.createdAt),
-            }
-          : session,
-      );
+      const sessions = state.sessions.map((session) => {
+        if (session.sessionId !== action.report.sessionId) return session;
+        // A late worker_report must never replace a newer checkpoint already on the session.
+        const latest = session.latestReport;
+        const latestReport =
+          latest && latest.createdAt > action.report.createdAt ? latest : action.report;
+        return {
+          ...session,
+          latestReport,
+          updatedAt: Math.max(session.updatedAt, action.report.createdAt),
+        };
+      });
       return { ...state, reports, sessions };
     }
     case "workspace": {

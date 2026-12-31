@@ -1,3 +1,7 @@
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
 import { describe, expect, it } from "vitest";
 import { defaultPolicyForRole } from "@echohello/protocol";
 
@@ -6,6 +10,7 @@ import { PermissionGate, respondToAcpPermission } from "./providers/acp/permissi
 import {
   sanitizedSessionEnv,
   SessionPolicyGate,
+  snapshotDirectoryTree,
   withoutMasterTokenEnv,
 } from "./session-policy-gate.js";
 
@@ -108,6 +113,24 @@ describe("SessionPolicyGate", () => {
     } finally {
       if (previous === undefined) delete process.env.SUPAPLANE_AUTH_TOKEN;
       else process.env.SUPAPLANE_AUTH_TOKEN = previous;
+    }
+  });
+});
+
+describe("snapshotDirectoryTree", () => {
+  it("detects same-length content edits and fails closed on oversized files", async () => {
+    const cwd = await mkdtemp(join(tmpdir(), "supaplane-dir-snapshot-"));
+    const file = join(cwd, "artifact.bin");
+    try {
+      await writeFile(file, Buffer.alloc(1024 * 1024, "a"));
+      const before = await snapshotDirectoryTree(cwd);
+      await writeFile(file, Buffer.alloc(1024 * 1024, "b"));
+      expect(await snapshotDirectoryTree(cwd)).not.toBe(before);
+
+      await writeFile(file, Buffer.alloc(1024 * 1024 + 1));
+      await expect(snapshotDirectoryTree(cwd)).rejects.toThrow(/file-size limit/);
+    } finally {
+      await rm(cwd, { recursive: true, force: true });
     }
   });
 });

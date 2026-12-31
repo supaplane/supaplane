@@ -1,7 +1,12 @@
 import { AgentError } from "@echohello/protocol";
 
 import type { PermissionDecision, SessionScopedEvent } from "../../agent-sdk-types.js";
-import type { SessionPolicyGate } from "../../session-policy-gate.js";
+import type { PolicyDecision, ToolEvaluationInput } from "../../session-policy-gate.js";
+
+/** Narrow policy evaluator seam satisfied by `SessionPolicyGate`. */
+export interface ToolPolicyEvaluator {
+  evaluateToolCall(input: ToolEvaluationInput): PolicyDecision;
+}
 
 export type PermissionApproval = "automatic" | "interactive";
 
@@ -191,11 +196,13 @@ export async function respondToAcpPermission(args: {
   reason: string;
   payload: unknown;
   now: number;
-  policyGate?: SessionPolicyGate;
+  policyGate?: ToolPolicyEvaluator;
+  toolName?: string;
   toolKind?: string;
 }): Promise<PermissionOutcome> {
   if (args.policyGate !== undefined) {
     const verdict = args.policyGate.evaluateToolCall({
+      ...(args.toolName !== undefined ? { toolName: args.toolName } : {}),
       ...(args.toolKind !== undefined ? { toolKind: args.toolKind } : {}),
       title: args.reason,
     });

@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -262,6 +262,27 @@ describe("daemon schedules", () => {
     scheduler.tick(due + 60000);
     await Promise.resolve();
     expect(list()[0]?.last?.outcome).toBe("Failed");
+  });
+
+  it("migrates legacy sequential workspace IDs to the deterministic ID for the same cwd", () => {
+    const { home, scheduler, restart, create, target } = setup();
+    const task = scheduler.request(create)[0]!;
+    expect(task.workspaceId).toBe(target.workspaceId);
+    scheduler.stop();
+    const file = join(home, "scheduled-tasks.json");
+    const saved = JSON.parse(readFileSync(file, "utf8")) as Array<{ workspaceId: string }>;
+    saved[0]!.workspaceId = "ws_42";
+    writeFileSync(file, JSON.stringify(saved));
+
+    const restored = restart();
+    expect(restored.request({ action: "list" })[0]).toMatchObject({
+      id: task.id,
+      cwd: task.cwd,
+      workspaceId: target.workspaceId,
+    });
+    const persisted = JSON.parse(readFileSync(file, "utf8")) as Array<{ workspaceId: string }>;
+    expect(persisted[0]?.workspaceId).toBe(target.workspaceId);
+    restored.stop();
   });
 
   it("persists without replay on restart, requires consent to resume, pauses and deletes", () => {

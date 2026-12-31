@@ -3,11 +3,14 @@ import type { Duplex } from "node:stream";
 import { WebSocketServer, type WebSocket } from "ws";
 import type { Logger } from "pino";
 import {
+  type ClientCapabilities,
+  ClientCapabilitiesSchema,
   type ClientCommand,
   ClientCommandSchema,
   type ClientType,
   EnvelopeSchema,
   type HelloAckMessage,
+  isCoordinationOnlyEvent,
   type RpcRequest,
   type RpcResponse,
   type ServerEnvelope,
@@ -24,6 +27,8 @@ interface SessionRecord {
   socket: WebSocket;
   connectedAt: number;
   subscribedTopics: Set<string>;
+  /** Capabilities advertised in `hello`. Absent flags default to `false`. */
+  capabilities: ClientCapabilities;
 }
 
 export interface WebsocketServerOptions {
@@ -116,22 +121,44 @@ export class SupaplaneWebsocketServer {
   /**
    * Broadcast a server event to connected sessions.
    *
-   * Sessions with no explicit topic subscriptions (`subscribedTopics.size === 0`)
-   * receive every event for backward compatibility. Sessions that have subscribed
-   * to one or more topics only receive events matching at least one provided topic
-   * (or `"*"`), while untagged events are always delivered.
+   * Coordination-only event kinds (`project_state`, `worker_report`) are
+   * withheld from sessions that do not advertise `coordinationEvents`, because
+   * a v1 client built before those kinds shipped fails to parse the envelope.
+   *
+   * Topic filtering:
+   * - Sessions that advertise `topicSubscriptions` are always scoped: an event
+   *   is delivered only when one of its topics (or `"*"`) is subscribed, so a
+   *   reconnect that has not replayed its subscriptions yet never widens back
+   *   into a firehose.
+   * - Legacy sessions keep the original behaviour: an empty subscription set
+   *   receives everything, untagged events are always delivered, and a
+   *   non-empty set still matches on topic (or `"*"`).
    */
   broadcast(event: ServerEvent, topics?: readonly string[]): void {
     const payload = JSON.stringify({ event });
+    const coordinationOnly = isCoordinationOnlyEvent(event);
     const hasTopics = topics !== undefined && topics.length > 0;
     for (const [socket, session] of this.#sessions) {
       if (socket.readyState !== socket.OPEN) continue;
-      if (hasTopics && session.subscribedTopics.size > 0 && !session.subscribedTopics.has("*")) {
-        const matched = topics.some((topic) => session.subscribedTopics.has(topic));
-        if (!matched) continue;
-      }
+      if (coordinationOnly && !session.capabilities.coordinationEvents) continue;
+      if (!this.#delivers(session, topics, hasTopics)) continue;
       socket.send(payload);
     }
+  }
+
+  #delivers(
+    session: SessionRecord,
+    topics: readonly string[] | undefined,
+    hasTopics: boolean,
+  ): boolean {
+    if (session.subscribedTopics.has("*")) return true;
+    if (session.capabilities.topicSubscriptions) {
+      if (!hasTopics || topics === undefined) return false;
+      return topics.some((topic) => session.subscribedTopics.has(topic));
+    }
+    if (!hasTopics || topics === undefined) return true;
+    if (session.subscribedTopics.size === 0) return true;
+    return topics.some((topic) => session.subscribedTopics.has(topic));
   }
 
   /** Send a server envelope to a specific socket. */
@@ -172,10 +199,16 @@ export class SupaplaneWebsocketServer {
             socket,
             connectedAt: Date.now(),
             subscribedTopics: new Set(),
+            capabilities: ClientCapabilitiesSchema.parse(result.hello?.capabilities ?? {}),
           };
           this.#sessions.set(socket, session);
           log.info(
-            { clientId: session.clientId, clientType: session.clientType },
+            {
+              clientId: session.clientId,
+              clientType: session.clientType,
+              coordinationEvents: session.capabilities.coordinationEvents,
+              topicSubscriptions: session.capabilities.topicSubscriptions,
+            },
             "session opened",
           );
           this.#wireSession(socket, session);

@@ -1,4 +1,4 @@
-import { z } from "zod";
+import { z, ZodError } from "zod";
 import type { Logger } from "pino";
 import {
   MediaReadSchema,
@@ -65,7 +65,12 @@ export class RpcRouter {
       const result = await this.#route(req);
       return { kind: "rpc_response", rpc: req.rpc, requestId: req.requestId, ok: true, result };
     } catch (err) {
-      const code = err instanceof SupaplaneError ? err.code : "internal";
+      const code =
+        err instanceof SupaplaneError
+          ? err.code
+          : err instanceof ZodError
+            ? "bad_request"
+            : "internal";
       const message = err instanceof Error ? err.message : String(err);
       this.#logger.warn({ rpc: req.rpc, code, err: message }, "rpc failed");
       return {

@@ -1,4 +1,6 @@
+import { existsSync } from "node:fs";
 import { createServer } from "node:http";
+import { join } from "node:path";
 import type { AddressInfo } from "node:net";
 import type { AgentEvent, ServerEvent, SessionState } from "@echohello/protocol";
 import type { Logger } from "pino";
@@ -12,9 +14,10 @@ import { AgentManager } from "./server/agent/agent-manager.js";
 import { AppHost } from "./server/agent/app-host.js";
 import { loadConfigOverlay, providerOverridesFromOverlay } from "./server/agent/config-overlay.js";
 import { HandleStore } from "./server/agent/handle-store.js";
+import { snapshotDirectoryTree } from "./server/agent/session-policy-gate.js";
 import { buildProviders } from "./server/agent/provider-factory.js";
 import { CommandDispatcher } from "./server/command-dispatcher.js";
-import { CoordinationService } from "./server/coordination-service.js";
+import { CoordinationService, coordinationBaseUrl } from "./server/coordination-service.js";
 import { ProjectRegistry } from "./server/project-registry.js";
 import { RpcRouter } from "./server/rpc-router.js";
 import { SessionMetadataStore } from "./server/session-metadata.js";
@@ -82,10 +85,21 @@ export async function startDaemon(args?: {
     apps: new AppHost(overlay.mcpApps),
     // Include HEAD so a restricted session cannot hide edits by committing them.
     readDirtyTree: async (cwd) => {
-      const status = await worktreeService.statusPorcelain(cwd);
-      if (status === null) return null;
-      const head = await worktreeService.revParseHead(cwd).catch(() => "");
-      return `${head.trim()}\n${status}`;
+      const status = await worktreeService.statusPorcelain(cwd).catch(() => null);
+      if (status !== null) {
+        const head = await worktreeService.revParseHead(cwd).catch(() => "");
+        return `${head.trim()}\n${status}`;
+      }
+      // Non-git coordinator cwd uses a bounded directory snapshot; a worktree
+      // whose git state cannot be read fails closed (returns null).
+      if (!existsSync(join(cwd, ".git"))) {
+        try {
+          return await snapshotDirectoryTree(cwd);
+        } catch {
+          return null;
+        }
+      }
+      return null;
     },
   });
   for (const provider of buildProviders(providerOverridesFromOverlay(overlay), logger)) {
@@ -203,8 +217,7 @@ export async function startDaemon(args?: {
 
   const addr = httpServer.address() as AddressInfo | null;
   const boundPort = addr?.port ?? config.listenPort;
-  const boundHost = config.listenHost === "0.0.0.0" ? "127.0.0.1" : config.listenHost;
-  coordination.setBaseUrl(`http://${boundHost}:${boundPort}`);
+  coordination.setBaseUrl(coordinationBaseUrl(config.listenHost, boundPort));
 
   logger.info({ url: `http://${config.listenHost}:${boundPort}` }, "daemon listening");
   if (config.daemonAuthToken?.trim()) {

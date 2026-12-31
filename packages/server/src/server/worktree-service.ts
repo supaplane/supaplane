@@ -43,6 +43,8 @@ export interface ManagedWorktreeResult {
   branch: string;
   baseRef: string;
   headCommit: string;
+  /** True when this call created the branch, so rollback may delete it. */
+  branchCreated: boolean;
 }
 
 export interface CreateDetachedSnapshotArgs {
@@ -203,6 +205,7 @@ export class WorktreeService {
       branch: args.branch,
       baseRef,
       headCommit,
+      branchCreated: !branchExists,
     };
   }
 

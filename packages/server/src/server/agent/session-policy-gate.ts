@@ -1,4 +1,8 @@
-import type { SessionPolicy } from "@echohello/protocol";
+import { createHash } from "node:crypto";
+import { lstat, readdir, readFile, readlink } from "node:fs/promises";
+import { join } from "node:path";
+
+import { AgentError, type SessionPolicy } from "@echohello/protocol";
 
 /** ACP tool-call kinds that never write to disk or run commands. */
 const READ_ONLY_ACP_KINDS = new Set(["read", "search", "think", "fetch"]);
@@ -53,6 +57,62 @@ const REVIEWER_ALLOWED_MCP_TOOLS = new Set([
 ]);
 
 export type PolicyDecision = { allowed: true } | { allowed: false; reason: string };
+
+const SNAPSHOT_MAX_ENTRIES = 2000;
+const SNAPSHOT_MAX_DEPTH = 12;
+const SNAPSHOT_MAX_FILE_BYTES = 1024 * 1024;
+
+/**
+ * Deterministic, bounded snapshot of a non-git directory tree for restricted
+ * sessions (the coordinator cwd is a plain directory). Throws when the tree
+ * exceeds the bound so callers fail closed instead of guessing.
+ */
+export async function snapshotDirectoryTree(cwd: string): Promise<string> {
+  const hash = createHash("sha256");
+  let entries = 0;
+  const visit = async (dir: string, rel: string, depth: number): Promise<void> => {
+    if (depth > SNAPSHOT_MAX_DEPTH) {
+      throw new AgentError({
+        code: "forbidden",
+        message: `Directory snapshot exceeds depth limit: ${cwd}`,
+      });
+    }
+    const names = (await readdir(dir)).sort();
+    for (const name of names) {
+      entries += 1;
+      if (entries > SNAPSHOT_MAX_ENTRIES) {
+        throw new AgentError({
+          code: "forbidden",
+          message: `Directory snapshot exceeds entry limit: ${cwd}`,
+        });
+      }
+      const full = join(dir, name);
+      const relPath = rel.length === 0 ? name : `${rel}/${name}`;
+      const info = await lstat(full);
+      if (info.isSymbolicLink()) {
+        hash.update(`l\0${relPath}\0${await readlink(full)}\0`);
+      } else if (info.isDirectory()) {
+        hash.update(`d\0${relPath}\0`);
+        await visit(full, relPath, depth + 1);
+      } else if (info.isFile()) {
+        if (info.size > SNAPSHOT_MAX_FILE_BYTES) {
+          throw new AgentError({
+            code: "forbidden",
+            message: `Directory snapshot exceeds file-size limit: ${full}`,
+          });
+        }
+        const digest = createHash("sha256")
+          .update(await readFile(full))
+          .digest("hex");
+        hash.update(`f\0${relPath}\0${String(info.size)}\0${digest}\0`);
+      } else {
+        hash.update(`o\0${relPath}\0`);
+      }
+    }
+  };
+  await visit(cwd, "", 0);
+  return `dir:${hash.digest("hex")}`;
+}
 
 export interface ToolEvaluationInput {
   toolName?: string;

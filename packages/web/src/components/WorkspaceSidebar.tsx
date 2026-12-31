@@ -1,5 +1,5 @@
 import { SessionRow } from "./provider-coins.js";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { ProjectState, SessionState, WorkspaceState } from "@echohello/protocol";
 import { workspaceLabel } from "../state/workbench.js";
 import { FoldIcon } from "./fold-icon.js";
@@ -80,6 +80,40 @@ export function WorkspaceSidebar({
     }
   }
 
+  const selectedSession =
+    sessions.find((session) => session.sessionId === selectedSessionId) ?? null;
+  const selectedGroupKey = (() => {
+    if (!selectedSession) return null;
+    const workspace = workspaces.find((ws) => ws.workspaceId === selectedSession.workspaceId);
+    const projectId = selectedSession.projectId ?? workspace?.projectId;
+    if (projectId) return projectId;
+    return `repo:${workspace?.repoName ?? "Local folders"}`;
+  })();
+  const selectedFleetGroupKey =
+    selectedSession && (selectedSession.role === "worker" || selectedSession.role === "reviewer")
+      ? selectedGroupKey
+      : null;
+
+  useEffect(() => {
+    if (!selectedGroupKey) return;
+    setCollapsed((previous) => {
+      if (!previous.has(selectedGroupKey)) return previous;
+      const next = new Set(previous);
+      next.delete(selectedGroupKey);
+      return next;
+    });
+  }, [selectedGroupKey]);
+
+  useEffect(() => {
+    if (!selectedFleetGroupKey) return;
+    setCollapsedFleet((previous) => {
+      if (!previous.has(selectedFleetGroupKey)) return previous;
+      const next = new Set(previous);
+      next.delete(selectedFleetGroupKey);
+      return next;
+    });
+  }, [selectedFleetGroupKey]);
+
   const toggleKey = (set: Set<string>, key: string): Set<string> => {
     const next = new Set(set);
     if (next.has(key)) next.delete(key);
@@ -122,9 +156,11 @@ export function WorkspaceSidebar({
             (workspace) => !coordinatedWorkspaceIds.has(workspace.workspaceId),
           );
           const fleetCollapsed = collapsedFleet.has(group.key);
+          const groupKey = group.project?.projectId ?? group.key;
+          const fleetPanelId = `fleet-${groupKey.replace(/[^A-Za-z0-9_-]/g, "-")}`;
 
           return (
-            <section className="repository-group" key={group.key}>
+            <section className="repository-group" key={groupKey}>
               <button
                 type="button"
                 className="repository-heading"
@@ -150,6 +186,7 @@ export function WorkspaceSidebar({
                         type="button"
                         className="fleet-subgroup-toggle"
                         aria-expanded={!fleetCollapsed}
+                        aria-controls={fleetPanelId}
                         onClick={() =>
                           setCollapsedFleet((previous) => toggleKey(previous, group.key))
                         }
@@ -157,17 +194,24 @@ export function WorkspaceSidebar({
                         <span>Workers &amp; reviews ({group.fleet.length})</span>
                         <FoldIcon name="chevron" />
                       </button>
-                      {!fleetCollapsed &&
-                        group.fleet.map((child) => (
-                          <SessionRow
-                            key={child.sessionId}
-                            session={child}
-                            theme={theme}
-                            nested
-                            selected={selectedSessionId === child.sessionId}
-                            onSelect={() => onSelectSession(child.sessionId)}
-                          />
-                        ))}
+                      {!fleetCollapsed && (
+                        <div
+                          id={fleetPanelId}
+                          role="group"
+                          aria-label={`Workers and reviews for ${group.label}`}
+                        >
+                          {group.fleet.map((child) => (
+                            <SessionRow
+                              key={child.sessionId}
+                              session={child}
+                              theme={theme}
+                              nested
+                              selected={selectedSessionId === child.sessionId}
+                              onSelect={() => onSelectSession(child.sessionId)}
+                            />
+                          ))}
+                        </div>
+                      )}
                     </div>
                   )}
                   {standaloneWorkspaces.map((workspace) => {

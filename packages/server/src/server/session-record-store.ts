@@ -152,9 +152,21 @@ export class SessionRecordStore {
     return results;
   }
 
+  /**
+   * Delete a record. Ordered behind any in-flight save for the same session so
+   * a late `save()` can never resurrect a record an earlier `delete()` removed.
+   */
   async delete(projectId: string, sessionId: string): Promise<void> {
-    this.#projectBySession.delete(sessionId);
-    await rm(this.recordPath(projectId, sessionId), { force: true });
+    const key = `${projectId}:${sessionId}`;
+    const prev = this.#writeTails.get(key) ?? Promise.resolve();
+    const next = prev
+      .catch(() => undefined)
+      .then(async () => {
+        this.#projectBySession.delete(sessionId);
+        await rm(this.recordPath(projectId, sessionId), { force: true });
+      });
+    this.#writeTails.set(key, next);
+    await next;
   }
 
   async flush(): Promise<void> {

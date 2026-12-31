@@ -14,16 +14,47 @@
   padding: 5px 8px;
   border-radius: 5px;
 }
-.inspection-controls button[aria-pressed="true"],
+.inspection-controls button[aria-selected="true"],
 .inspection-file[aria-expanded="true"],
 .inspection-controls button:hover,
 .inspection-file:hover {
   color: var(--fold-text-primary);
   background: var(--fold-bg-hover);
 }
+.inspection-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--fold-border-hairline);
+  color: var(--fold-text-secondary);
+  font-size: 12px;
+}
 .inspection-refresh {
   margin-left: auto;
   border: 1px solid var(--fold-border-hairline);
+}
+.fleet-review-provider {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--fold-text-secondary);
+  font-size: 11px;
+}
+.fleet-review-provider select {
+  min-width: 0;
+  max-width: 130px;
+  border: 1px solid var(--fold-border-control);
+  border-radius: 5px;
+  padding: 3px 5px;
+  color: var(--fold-text-primary);
+  background: var(--fold-bg-elevated);
+  font: inherit;
+}
+.fleet-error {
+  margin: 6px 0 0;
+  color: var(--fold-text-error);
+  font-size: 12px;
 }
 .inspection-refresh:disabled {
   opacity: 0.55;

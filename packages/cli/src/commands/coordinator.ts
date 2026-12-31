@@ -2,6 +2,7 @@ import { Command } from "commander";
 import type { CoordinatorEnsureArgs } from "@echohello/protocol";
 
 import { connectCli, DEFAULT_HTTP_ENDPOINT } from "../connect.js";
+import { formatProjectFleetLine, summarizeProjectFleet } from "../coordination.js";
 
 export const coordinatorCommand = new Command("coordinator")
   .description("Manage project-level coordinator sessions")
@@ -84,15 +85,22 @@ export const coordinatorCommand = new Command("coordinator")
           const matched = opts.project
             ? projects.filter((p) => p.projectId === String(opts.project))
             : projects;
+          const summaries = matched.map((project) => ({
+            project,
+            fleet: summarizeProjectFleet(project, sessions),
+          }));
           if (opts.json) {
-            process.stdout.write(`${JSON.stringify({ projects: matched, sessions }, null, 2)}\n`);
+            process.stdout.write(
+              `${JSON.stringify(
+                { projects: matched, sessions, fleet: summaries.map((entry) => entry.fleet) },
+                null,
+                2,
+              )}\n`,
+            );
           } else {
-            for (const project of matched) {
-              const children = sessions.filter((s) => s.projectId === project.projectId);
-              process.stdout.write(
-                `${project.projectId}\t${project.name}\tcoordinator=${project.coordinatorSessionId ?? "-"}\tworkers=${children.length}\n`,
-              );
-              for (const child of children) {
+            for (const { project, fleet } of summaries) {
+              process.stdout.write(`${formatProjectFleetLine(fleet)}\n`);
+              for (const child of sessions.filter((s) => s.projectId === project.projectId)) {
                 const branch = child.ownership?.branch ?? "-";
                 const report = child.latestReport
                   ? `${child.latestReport.kind}: ${child.latestReport.summary}`

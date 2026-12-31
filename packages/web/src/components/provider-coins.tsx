@@ -67,7 +67,12 @@ export function SessionRow({
               event.currentTarget.focus();
             }
           }}
-          aria-label={`Agent activity for ${title}`}
+          aria-label={
+            extra > 0
+              ? `Agent activity for ${title}. ${extra} more provider${extra === 1 ? "" : "s"} not shown.`
+              : `Agent activity for ${title}`
+          }
+          title={extra > 0 ? `${extra} more provider${extra === 1 ? "" : "s"}` : undefined}
           aria-controls={panel}
           aria-expanded={open}
           onClick={() => setOpen(!open)}

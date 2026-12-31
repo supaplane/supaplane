@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import { assertCapabilityAllowed, CapabilityTokenStore } from "./capability-tokens.js";
+import {
+  assertCapabilityAllowed,
+  assertNoAgentChosenMode,
+  assertWorkerNamespaceBranch,
+  CapabilityTokenStore,
+} from "./capability-tokens.js";
 
 describe("CapabilityTokenStore & ACLs", () => {
   it("issues cap_<32B> tokens and enforces role ACLs", () => {
@@ -65,5 +70,20 @@ describe("CapabilityTokenStore & ACLs", () => {
 
     store.revokeAll();
     expect(store.size).toBe(0);
+  });
+
+  it("restricts spawned branches and permission modes for token callers", () => {
+    const store = new CapabilityTokenStore();
+    const grant = store.issue({ sessionId: "ses_coord", projectId: "prj_1", role: "coordinator" });
+
+    expect(() => assertWorkerNamespaceBranch("worker/topic/task")).not.toThrow();
+    expect(() => assertWorkerNamespaceBranch(undefined)).not.toThrow();
+    for (const branch of ["feature/task", "worker/", "worker/../main", "worker/-option"]) {
+      expect(() => assertWorkerNamespaceBranch(branch)).toThrow(/worker\//);
+    }
+
+    expect(() => assertNoAgentChosenMode(undefined, "default")).not.toThrow();
+    expect(() => assertNoAgentChosenMode(grant, undefined)).not.toThrow();
+    expect(() => assertNoAgentChosenMode(grant, "bypassPermissions")).toThrow(/cannot choose/);
   });
 });

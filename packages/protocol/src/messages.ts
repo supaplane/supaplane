@@ -27,6 +27,18 @@ export const ClientCapabilitiesSchema = z.object({
   voiceInput: z.boolean().default(false),
   pushNotifications: z.boolean().default(false),
   webauthn: z.boolean().default(false),
+  /**
+   * Client parses the coordination-only server events (`project_state`,
+   * `worker_report`). Defaults to `false` so an already-shipped v1 client that
+   * never sends the flag is never handed an event kind it cannot parse.
+   */
+  coordinationEvents: z.boolean().default(false),
+  /**
+   * Client replays its topic subscriptions after every `hello`, so the daemon
+   * may treat an empty subscription set as "scoped to nothing" instead of a
+   * firehose. Defaults to `false` to preserve legacy firehose delivery.
+   */
+  topicSubscriptions: z.boolean().default(false),
 });
 export type ClientCapabilities = z.infer<typeof ClientCapabilitiesSchema>;
 
@@ -344,6 +356,28 @@ export const ServerEventSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("pong"), ts: z.number().int() }),
 ]);
 export type ServerEvent = z.infer<typeof ServerEventSchema>;
+
+/**
+ * Server event kinds added after protocol v1 shipped. A v1 client whose
+ * `ServerEventSchema` predates them fails to parse the whole envelope, so the
+ * daemon only sends them to clients that advertise `coordinationEvents`.
+ */
+export const COORDINATION_ONLY_EVENT_KINDS = ["project_state", "worker_report"] as const;
+export type CoordinationOnlyEventKind = (typeof COORDINATION_ONLY_EVENT_KINDS)[number];
+
+const COORDINATION_ONLY_EVENT_KIND_SET: ReadonlySet<string> = new Set(
+  COORDINATION_ONLY_EVENT_KINDS,
+);
+
+/** True when a server event kind is invisible to clients built before it shipped. */
+export function isCoordinationOnlyEventKind(kind: ServerEvent["kind"]): boolean {
+  return COORDINATION_ONLY_EVENT_KIND_SET.has(kind);
+}
+
+/** True when the event must be withheld from clients that do not advertise `coordinationEvents`. */
+export function isCoordinationOnlyEvent(event: Pick<ServerEvent, "kind">): boolean {
+  return isCoordinationOnlyEventKind(event.kind);
+}
 
 export const ClientCommandSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("ping"), ts: z.number().int() }),

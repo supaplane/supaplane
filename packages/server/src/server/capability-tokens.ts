@@ -26,6 +26,46 @@ const COORDINATOR_RPCS = new Set<CoordinationRpcName>([
 
 const WORKER_AND_REVIEWER_RPCS = new Set<CoordinationRpcName>(["worker.report"]);
 
+/** The only branch namespace a capability-token caller may create or reuse. */
+export const WORKER_BRANCH_NAMESPACE = "worker/";
+
+/**
+ * True when `branch` lives strictly inside the daemon-owned `worker/` namespace.
+ * Rejects traversal (`..`), empty segments, and option-looking names.
+ */
+export function isWorkerNamespaceBranch(branch: string): boolean {
+  if (!branch.startsWith(WORKER_BRANCH_NAMESPACE)) return false;
+  const rest = branch.slice(WORKER_BRANCH_NAMESPACE.length);
+  if (rest.length === 0) return false;
+  if (rest.startsWith("-") || rest.endsWith("/") || rest.startsWith("/")) return false;
+  if (branch.includes("..") || branch.includes("//")) return false;
+  return true;
+}
+
+/** Reject any requested branch outside the daemon-owned `worker/` namespace. */
+export function assertWorkerNamespaceBranch(branch: string | undefined): void {
+  if (branch === undefined) return;
+  if (!isWorkerNamespaceBranch(branch)) {
+    throw new SupaplaneError({
+      code: "forbidden",
+      message: `Capability-token callers may only spawn branches under ${WORKER_BRANCH_NAMESPACE}, not ${branch}`,
+    });
+  }
+}
+
+/** Capability-token callers may never pick a permission mode for spawned sessions. */
+export function assertNoAgentChosenMode(
+  grant: CapabilityTokenGrant | undefined,
+  modeId: string | undefined,
+): void {
+  if (grant === undefined || modeId === undefined) return;
+  throw new SupaplaneError({
+    code: "forbidden",
+    message:
+      "Agents cannot choose a permission mode for the sessions they spawn; omit modeId to use the provider default",
+  });
+}
+
 /**
  * Ephemeral in-memory capability token store.
  *

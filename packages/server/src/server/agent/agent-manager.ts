@@ -131,6 +131,7 @@ export class AgentManager {
   readonly #logger: Logger;
   readonly #readDirtyTree: ((cwd: string) => Promise<string | null>) | undefined;
   readonly #guardrailChecks = new Set<Promise<void>>();
+  readonly #resuming = new Set<string>();
 
   onAgentEvent: ((event: AgentEvent) => void) | undefined;
   onSessionState: ((state: SessionState) => void) | undefined;
@@ -348,6 +349,25 @@ export class AgentManager {
     sessionId: string,
     verify?: (handle: PersistenceHandle) => boolean,
   ): Promise<SessionState> {
+    if (this.#sessions.has(sessionId) || this.#resuming.has(sessionId)) {
+      throw new AgentError({
+        code: "conflict",
+        message: `Session already exists: ${sessionId}`,
+      });
+    }
+    this.#resuming.add(sessionId);
+    try {
+      return await this.#resumeOnce(args, sessionId, verify);
+    } finally {
+      this.#resuming.delete(sessionId);
+    }
+  }
+
+  async #resumeOnce(
+    args: ResumeSessionArgs,
+    sessionId: string,
+    verify?: (handle: PersistenceHandle) => boolean,
+  ): Promise<SessionState> {
     const provider = this.getProvider(args.handle.provider);
     const sink = this.#makeSink(sessionId);
     let accepted = !verify;
@@ -434,8 +454,8 @@ export class AgentManager {
 
   async send(sessionId: string, prompt: string, attachments?: unknown[]): Promise<void> {
     const managed = this.#requireSession(sessionId);
-    if (this.#requiresCleanTree(managed) && this.#readDirtyTree !== undefined) {
-      managed.preTurnDirtyTree = await this.#readDirtyTree(managed.cwd).catch(() => null);
+    if (this.#requiresCleanTree(managed)) {
+      await this.#capturePreTurnSnapshot(managed);
     } else {
       managed.preTurnDirtyTree = undefined;
     }
@@ -468,7 +488,36 @@ export class AgentManager {
         message: "This provider does not support steering",
       });
     }
-    await managed.session.steer(prompt);
+    if (this.#requiresCleanTree(managed)) {
+      await this.#capturePreTurnSnapshot(managed);
+    } else {
+      managed.preTurnDirtyTree = undefined;
+    }
+    try {
+      await managed.session.steer(prompt);
+      if (managed.preTurnDirtyTree !== undefined) {
+        await this.#verifyCleanTurn(sessionId);
+      }
+    } catch (err) {
+      managed.preTurnDirtyTree = undefined;
+      this.#setStatus(sessionId, "error");
+      throw err;
+    }
+  }
+
+  async #capturePreTurnSnapshot(managed: ManagedSession): Promise<void> {
+    const snapshot =
+      this.#readDirtyTree === undefined
+        ? null
+        : await this.#readDirtyTree(managed.cwd).catch(() => null);
+    if (snapshot === null) {
+      managed.preTurnDirtyTree = undefined;
+      throw new AgentError({
+        code: "forbidden",
+        message: "Restricted session cannot start: working tree state is unavailable",
+      });
+    }
+    managed.preTurnDirtyTree = snapshot;
   }
 
   /**

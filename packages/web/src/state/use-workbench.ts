@@ -19,6 +19,9 @@ import {
   type ProjectState,
   type SessionState,
   type WorkspaceState,
+  type ReviewerSpawnArgs,
+  type WorkerMessageArgs,
+  type WorkerStopArgs,
 } from "@echohello/protocol";
 import { createStore } from "zustand/vanilla";
 import { useStore } from "zustand";
@@ -45,6 +48,10 @@ interface WorkbenchController {
   connection: RendererConnection | null;
   operation: "workspace" | "session" | null;
   stoppingSessionId: string | null;
+  /** Why the last `project.list` attempt failed, or null when projects are trustworthy. */
+  projectError: string | null;
+  /** Re-issues `project.list`; failures land in `projectError` rather than rejecting. */
+  retryProjects: () => Promise<void>;
   readMedia: (sessionId: string, id: string) => Promise<z.infer<typeof MediaDataSchema>>;
   dispatch: (action: WorkbenchAction) => void;
   decideVisual: (requestId: string, decision: "allow" | "deny") => void;
@@ -104,6 +111,88 @@ async function withTimeout<T>(promise: Promise<T>): Promise<T> {
     ]);
   } finally {
     clearTimeout(timer);
+  }
+}
+
+/** RPC surface used to load projects, kept narrow so it can be exercised without a socket. */
+export type ProjectRpc = (rpc: string) => Promise<unknown>;
+
+/**
+ * Loads the project list and reports a failure instead of degrading it into an empty list,
+ * so the UI can show the reason and offer a retry.
+ */
+export async function requestProjects(
+  rpc: ProjectRpc,
+  coordination: boolean | undefined,
+): Promise<{ projects: ProjectState[]; error: string | null }> {
+  if (!coordination) return { projects: [], error: null };
+  try {
+    return { projects: ProjectListSchema.parse(await rpc("project.list")).projects, error: null };
+  } catch (error) {
+    return { projects: [], error: errorMessage(error) };
+  }
+}
+
+/** Transport surface the worker actions need. `SupaplaneClient` satisfies it. */
+export interface WorkerClient {
+  messageWorker(args: WorkerMessageArgs): Promise<unknown>;
+  interruptWorker(sessionId: string): Promise<unknown>;
+  stopWorker(args: WorkerStopArgs): Promise<unknown>;
+  spawnReviewer(args: ReviewerSpawnArgs): Promise<unknown>;
+}
+
+function asError(error: unknown, fallback: string): Error {
+  return error instanceof Error && error.message.trim() ? error : new WorkbenchError(fallback);
+}
+
+/** Sends one `worker.message` RPC. Rejects with the daemon's error instead of a global banner. */
+export async function steerWorker(
+  client: WorkerClient,
+  sessionId: string,
+  prompt: string,
+): Promise<void> {
+  try {
+    await client.messageWorker({ sessionId, prompt, mode: "auto", attachments: [] });
+  } catch (error) {
+    throw asError(error, "The daemon could not deliver the message to the worker.");
+  }
+}
+
+/** Sends one `worker.interrupt` RPC. */
+export async function interruptWorker(client: WorkerClient, sessionId: string): Promise<void> {
+  try {
+    await client.interruptWorker(sessionId);
+  } catch (error) {
+    throw asError(error, "The daemon could not interrupt the worker.");
+  }
+}
+
+/** Sends one `worker.stop` RPC. */
+export async function stopWorker(
+  client: WorkerClient,
+  sessionId: string,
+  removeWorktree = false,
+): Promise<void> {
+  try {
+    await client.stopWorker({ sessionId, removeWorktree, deleteBranch: false });
+  } catch (error) {
+    throw asError(error, "The daemon could not stop the worker.");
+  }
+}
+
+/** Sends one `reviewer.spawn` RPC for an explicitly chosen provider. */
+export async function requestReview(
+  client: WorkerClient,
+  targetSessionId: string,
+  providerId: string,
+): Promise<void> {
+  if (typeof providerId !== "string" || !providerId.trim()) {
+    throw new WorkbenchError("Choose a provider to review with.");
+  }
+  try {
+    await client.spawnReviewer({ targetSessionId, providerId });
+  } catch (error) {
+    throw asError(error, "The daemon could not start the reviewer.");
   }
 }
 
@@ -232,15 +321,13 @@ export function useWorkbench(): WorkbenchController {
           try {
             const [projectResult, workspaceResult, sessionResult] = await withTimeout(
               Promise.all([
-                hello.capabilities.coordination
-                  ? current.rpc("project.list").catch(() => ({ projects: [] }))
-                  : Promise.resolve({ projects: [] }),
+                requestProjects((rpc) => current.rpc(rpc), hello.capabilities.coordination),
                 current.rpc("workspace.list"),
                 current.rpc("session.list", { includeVisuals: true }),
               ]),
             );
             if (disposed || snapshotGeneration !== generation) return;
-            const projects = ProjectListSchema.parse(projectResult).projects;
+            const { projects, error: projectFailure } = projectResult;
             const workspaces = WorkspaceListSchema.parse(workspaceResult).workspaces;
             const { sessions, replies } = SessionListSchema.parse(sessionResult);
             const buffered = live;
@@ -260,10 +347,12 @@ export function useWorkbench(): WorkbenchController {
             }
             dispatch({
               type: "snapshot",
-              projects: [...projectMap.values()],
+              // A failed project.list keeps whatever projects are already known.
+              ...(projectFailure ? {} : { projects: [...projectMap.values()] }),
               workspaces: [...workspaceMap.values()],
               sessions: [...sessionMap.values()],
             });
+            if (projectFailure) dispatch({ type: "projects-failed", message: projectFailure });
             if (replies) dispatch({ type: "restore", replies });
             live = null;
           } catch (error) {
@@ -453,6 +542,23 @@ export function useWorkbench(): WorkbenchController {
     return WorkspaceChangesSchema.parse(await withTimeout(client.rpc("workspace.changes", args)));
   }, []);
 
+  const retryProjects = useCallback(async (): Promise<void> => {
+    const current = clientRef.current;
+    const hello = store.getState().hello;
+    if (!current?.isConnected || !hello?.capabilities.coordination) {
+      dispatch({ type: "projects-failed", message: "Reconnect to load projects." });
+      return;
+    }
+    const { projects, error } = await requestProjects(
+      (rpc) => withTimeout(current.rpc(rpc)),
+      hello.capabilities.coordination,
+    );
+    // A newer connection owns the state; its snapshot already reported on projects.
+    if (clientRef.current !== current) return;
+    if (error) dispatch({ type: "projects-failed", message: error });
+    else dispatch({ type: "projects-loaded", projects });
+  }, [dispatch, store]);
+
   function reconnect(endpoint?: string): void {
     if (endpoint) setCustomEndpoint(validateEndpoint(endpoint));
     dispatch({ type: "disconnected", reconnecting: true });
@@ -467,6 +573,8 @@ export function useWorkbench(): WorkbenchController {
     connection,
     operation,
     stoppingSessionId,
+    projectError: state.projectError,
+    retryProjects,
     readMedia: useCallback(
       async (sessionId: string, id: string) =>
         MediaDataSchema.parse(await connectedClient().rpc("media.read", { sessionId, id })),
@@ -484,54 +592,20 @@ export function useWorkbench(): WorkbenchController {
     stop,
     openWorkspace,
     startSession,
-    steerWorker: useCallback(
-      async (sessionId: string, prompt: string) => {
-        try {
-          await connectedClient().messageWorker({
-            sessionId,
-            prompt,
-            mode: "auto",
-            attachments: [],
-          });
-        } catch (error) {
-          dispatch({ type: "error", message: errorMessage(error) });
-        }
-      },
-      [dispatch],
-    ),
-    interruptWorker: useCallback(
-      async (sessionId: string) => {
-        try {
-          await connectedClient().interruptWorker(sessionId);
-        } catch (error) {
-          dispatch({ type: "error", message: errorMessage(error) });
-        }
-      },
-      [dispatch],
-    ),
-    stopWorker: useCallback(
-      async (sessionId: string, removeWorktree = false) => {
-        try {
-          await connectedClient().stopWorker({
-            sessionId,
-            removeWorktree,
-            deleteBranch: false,
-          });
-        } catch (error) {
-          dispatch({ type: "error", message: errorMessage(error) });
-        }
-      },
-      [dispatch],
-    ),
+    steerWorker: useCallback(async (sessionId: string, prompt: string): Promise<void> => {
+      await steerWorker(connectedClient(), sessionId, prompt);
+    }, []),
+    interruptWorker: useCallback(async (sessionId: string): Promise<void> => {
+      await interruptWorker(connectedClient(), sessionId);
+    }, []),
+    stopWorker: useCallback(async (sessionId: string, removeWorktree = false): Promise<void> => {
+      await stopWorker(connectedClient(), sessionId, removeWorktree);
+    }, []),
     requestReview: useCallback(
-      async (targetSessionId: string, providerId: string) => {
-        try {
-          await connectedClient().spawnReviewer({ targetSessionId, providerId });
-        } catch (error) {
-          dispatch({ type: "error", message: errorMessage(error) });
-        }
+      async (targetSessionId: string, providerId: string): Promise<void> => {
+        await requestReview(connectedClient(), targetSessionId, providerId);
       },
-      [dispatch],
+      [],
     ),
     appStatus: useCallback(
       async (sessionId: string, appId: string) =>

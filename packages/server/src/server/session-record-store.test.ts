@@ -70,4 +70,28 @@ describe("SessionRecordStore", () => {
     await freshStore.delete(record.projectId, record.sessionId);
     expect(await freshStore.load(record.projectId, record.sessionId)).toBeNull();
   });
+
+  it("orders deletion behind in-flight saves so a record cannot reappear", async () => {
+    const record: PersistedSessionRecord = {
+      version: 1,
+      sessionId: "ses_delete_race",
+      projectId: "prj_delete_race",
+      workspaceId: "ws_delete_race",
+      cwd: "/tmp/worker",
+      providerId: "claude",
+      role: "worker",
+      status: "idle",
+      startedAt: 1,
+      updatedAt: 1,
+      forkCount: 0,
+    };
+
+    const saves = Array.from({ length: 12 }, (_, updatedAt) =>
+      store.save({ ...record, updatedAt }),
+    );
+    const deletion = store.delete(record.projectId, record.sessionId);
+    await Promise.all([...saves, deletion]);
+
+    expect(await store.load(record.projectId, record.sessionId)).toBeNull();
+  });
 });

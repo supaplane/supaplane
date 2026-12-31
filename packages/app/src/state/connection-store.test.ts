@@ -157,6 +157,8 @@ function resetStore(): void {
     drafts: new Map(),
     queuedFollowUps: new Map(),
     sending: new Set(),
+    fleetPending: new Set(),
+    fleetErrors: new Map(),
     saved: null,
     hydrated: true,
   });
@@ -487,5 +489,99 @@ describe("connection store", () => {
     expect(state.saved).toBeNull();
     expect(state.sessions.size).toBe(0);
     expect(state.events.size).toBe(0);
+  });
+
+  it("records fleet RPC failures inline per session and allows retry", async () => {
+    const interruptWorker = vi.fn<() => Promise<void>>(async () => {
+      throw new Error("interrupt denied");
+    });
+    const stopWorker = vi.fn<() => Promise<void>>(async () => {
+      throw new Error("stop denied");
+    });
+    const spawnReviewer = vi.fn<() => Promise<void>>(async () => {
+      throw new Error("review denied");
+    });
+    const messageWorker = vi.fn<() => Promise<void>>(async () => {
+      throw new Error("steer denied");
+    });
+    useConnectionStore.setState({
+      status: "connected",
+      client: { interruptWorker, stopWorker, spawnReviewer, messageWorker } as never,
+    });
+
+    await useConnectionStore.getState().interruptWorker("worker-1");
+    await useConnectionStore.getState().stopWorker("worker-2");
+    await useConnectionStore.getState().requestReview("worker-3", "claude");
+    await useConnectionStore.getState().steerWorker("worker-4", "Check the tests");
+
+    expect(Object.fromEntries(useConnectionStore.getState().fleetErrors)).toEqual({
+      "worker-1": "Interrupt failed: interrupt denied",
+      "worker-2": "Stop failed: stop denied",
+      "worker-3": "Review failed: review denied",
+      "worker-4": "Steer failed: steer denied",
+    });
+    expect(useConnectionStore.getState().fleetPending.size).toBe(0);
+
+    interruptWorker.mockResolvedValueOnce(undefined);
+    await useConnectionStore.getState().interruptWorker("worker-1");
+    expect(useConnectionStore.getState().fleetErrors.has("worker-1")).toBe(false);
+    expect(useConnectionStore.getState().fleetErrors.has("worker-2")).toBe(true);
+    useConnectionStore.getState().clearFleetError("worker-2");
+    expect(useConnectionStore.getState().fleetErrors.has("worker-2")).toBe(false);
+  });
+
+  it("drops duplicate fleet actions while the first request is pending", async () => {
+    let finishInterrupt: () => void = () => undefined;
+    const interruptWorker = vi.fn<() => Promise<void>>(
+      () =>
+        new Promise<void>((resolve) => {
+          finishInterrupt = resolve;
+        }),
+    );
+    useConnectionStore.setState({
+      status: "connected",
+      client: { interruptWorker } as never,
+    });
+
+    const first = useConnectionStore.getState().interruptWorker("worker-1");
+    const duplicate = useConnectionStore.getState().interruptWorker("worker-1");
+
+    expect(interruptWorker).toHaveBeenCalledOnce();
+    expect(useConnectionStore.getState().fleetPending.has("interrupt:worker-1")).toBe(true);
+    finishInterrupt();
+    await Promise.all([first, duplicate]);
+    expect(useConnectionStore.getState().fleetPending.size).toBe(0);
+  });
+
+  it("trims steer prompts and reports empty or offline actions without throwing", async () => {
+    const messageWorker = vi.fn<() => Promise<{ delivered: "sent"; resumed: boolean }>>(
+      async () => ({
+        delivered: "sent",
+        resumed: false,
+      }),
+    );
+    useConnectionStore.setState({
+      status: "connected",
+      client: { messageWorker } as never,
+    });
+
+    await useConnectionStore.getState().steerWorker("worker-1", "  Focus on the regression  ");
+    expect(messageWorker).toHaveBeenCalledWith({
+      sessionId: "worker-1",
+      prompt: "Focus on the regression",
+      mode: "auto",
+      attachments: [],
+    });
+    await useConnectionStore.getState().steerWorker("worker-1", "   ");
+    expect(useConnectionStore.getState().fleetErrors.get("worker-1")).toBe(
+      "Enter a message to steer this session.",
+    );
+
+    useConnectionStore.setState({ status: "disconnected", client: null });
+    await useConnectionStore.getState().stopWorker("worker-2");
+    expect(useConnectionStore.getState().fleetErrors.get("worker-2")).toBe(
+      "Not connected to the daemon.",
+    );
+    expect(useConnectionStore.getState().fleetPending.size).toBe(0);
   });
 });
