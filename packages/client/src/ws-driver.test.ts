@@ -59,6 +59,7 @@ const helloAck: HelloAckMessage = {
     scheduling: false,
     voice: false,
     settingsSync: false,
+    projectContext: false,
   },
   daemon: { startedAt: 0, platform: "darwin", arch: "arm64" },
 };

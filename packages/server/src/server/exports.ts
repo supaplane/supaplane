@@ -35,6 +35,19 @@ export {
   type CoordinationServiceOptions,
   type MessageDeliveryResult,
 } from "./coordination-service.js";
+export { ProjectContextStore, type ProjectContextStoreOptions } from "./project-context-store.js";
+export {
+  assertContextRpcAllowed,
+  allowedContextRpcsForRole,
+  type ContextCapabilityGrant,
+} from "./project-context-acl.js";
+export {
+  applySecretGuard,
+  scanContextSecrets,
+  CONTEXT_SECRET_RULES,
+  type ContextSecretScanInput,
+} from "./project-context-secret-guard.js";
+export { buildContextBootPreamble } from "./project-context-boot.js";
 export {
   ProjectRegistry,
   deterministicProjectId,

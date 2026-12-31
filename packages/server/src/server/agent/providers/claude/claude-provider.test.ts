@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { Options } from "@anthropic-ai/claude-agent-sdk";
-import type { CoordinationRpcName, SessionPolicy } from "@echohello/protocol";
+import type { ContextRpcName, CoordinationRpcName, SessionPolicy } from "@echohello/protocol";
 
 import type { CoordinationToolBridge } from "../../agent-sdk-types.js";
 import { ClaudeAgentClient } from "./claude-provider.js";
@@ -49,7 +49,7 @@ describe("Claude coordination session configuration", () => {
     process.env.SUPAPLANE_AUTH_TOKEN = "master-secret";
     try {
       const { client, captured } = captureQuery();
-      const invocations: { rpc: CoordinationRpcName; args: unknown }[] = [];
+      const invocations: { rpc: CoordinationRpcName | ContextRpcName; args: unknown }[] = [];
       const bridge: CoordinationToolBridge = {
         role: "coordinator",
         allowedRpcs: ["project.list", "worker.spawn"],

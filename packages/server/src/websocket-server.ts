@@ -42,6 +42,7 @@ export interface WebsocketServerOptions {
   onRpc?: (req: RpcRequest, session: SessionRecord) => Promise<RpcResponse>;
   /** Provider ids advertised in the `hello_ack` capabilities. */
   providers?: readonly string[];
+  projectContext?: boolean;
 }
 
 /**
@@ -64,6 +65,7 @@ export class SupaplaneWebsocketServer {
   #onCommand?: (cmd: ClientCommand, session: SessionRecord) => void;
   #onRpc?: (req: RpcRequest, session: SessionRecord) => Promise<RpcResponse>;
   #providers: readonly string[];
+  #projectContext: boolean;
 
   constructor(options: WebsocketServerOptions) {
     this.#logger = options.logger.child({ module: "ws-server" });
@@ -72,6 +74,7 @@ export class SupaplaneWebsocketServer {
     this.#serverVersion = options.serverVersion;
     this.#daemonLabel = options.daemonLabel;
     this.#providers = options.providers ?? [];
+    this.#projectContext = options.projectContext ?? false;
     if (options.onCommand) {
       this.#onCommand = options.onCommand;
     }
@@ -180,6 +183,7 @@ export class SupaplaneWebsocketServer {
               serverId: this.#identity.serverId,
               serverVersion: this.#serverVersion,
               providers: this.#providers,
+              projectContext: this.#projectContext,
               ...(this.#daemonLabel ? { daemonLabel: this.#daemonLabel } : {}),
               logger: log,
             },

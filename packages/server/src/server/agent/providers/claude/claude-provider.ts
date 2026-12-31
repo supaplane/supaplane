@@ -15,6 +15,12 @@ import {
 } from "@anthropic-ai/claude-agent-sdk";
 import {
   AppOpenSchema,
+  ContextCreateArgsSchema,
+  ContextDeleteArgsSchema,
+  ContextListArgsSchema,
+  ContextReadArgsSchema,
+  ContextSearchArgsSchema,
+  ContextUpdateArgsSchema,
   HtmlRenderSchema,
   MediaPostSchema,
   ProviderError,
@@ -26,6 +32,7 @@ import {
   WorkerRouteFeedbackArgsSchema,
   WorkerSpawnArgsSchema,
   WorkerStopArgsSchema,
+  type ContextRpcName,
   type CoordinationRpcName,
   type ProviderMode,
   type ProviderModel,
@@ -477,8 +484,8 @@ const VISUAL_TOOL_NAMES = new Set([
 
 function buildCoordinationMcpTools(bridge: CoordinationToolBridge | undefined) {
   if (bridge === undefined) return [];
-  const allowed = new Set<CoordinationRpcName>(bridge.allowedRpcs);
-  const runTool = async (rpc: CoordinationRpcName, input: unknown) => {
+  const allowed = new Set<CoordinationRpcName | ContextRpcName>(bridge.allowedRpcs);
+  const runTool = async (rpc: CoordinationRpcName | ContextRpcName, input: unknown) => {
     try {
       const result = await bridge.invoke(rpc, input);
       return { content: [{ type: "text" as const, text: JSON.stringify(result) }] };
@@ -496,6 +503,78 @@ function buildCoordinationMcpTools(bridge: CoordinationToolBridge | undefined) {
   };
 
   const defs = [];
+  const contextListShape = ContextListArgsSchema.omit({ projectId: true }).shape;
+  const contextSearchShape = ContextSearchArgsSchema.omit({ projectId: true }).shape;
+  const contextReadShape = ContextReadArgsSchema.omit({ projectId: true }).shape;
+  const contextCreateShape = ContextCreateArgsSchema.omit({
+    projectId: true,
+    sessionId: true,
+  }).shape;
+  const contextUpdateShape = ContextUpdateArgsSchema.omit({
+    projectId: true,
+    sessionId: true,
+  }).shape;
+  const contextDeleteShape = ContextDeleteArgsSchema.omit({
+    projectId: true,
+    sessionId: true,
+  }).shape;
+  if (allowed.has("context.list")) {
+    defs.push(
+      tool(
+        "context_list",
+        "List shared project context. Omit sinceRevision for a full snapshot.",
+        contextListShape,
+        async (input) => runTool("context.list", input),
+      ),
+    );
+  }
+  if (allowed.has("context.search")) {
+    defs.push(
+      tool("context_search", "Search shared project context.", contextSearchShape, async (input) =>
+        runTool("context.search", input),
+      ),
+    );
+  }
+  if (allowed.has("context.read")) {
+    defs.push(
+      tool(
+        "context_read",
+        "Read a shared project context entry.",
+        contextReadShape,
+        async (input) => runTool("context.read", input),
+      ),
+    );
+  }
+  if (allowed.has("context.create")) {
+    defs.push(
+      tool(
+        "context_create",
+        "Publish a decision, research note, convention or artifact to shared project context.",
+        contextCreateShape,
+        async (input) => runTool("context.create", input),
+      ),
+    );
+  }
+  if (allowed.has("context.update")) {
+    defs.push(
+      tool(
+        "context_update",
+        "Update shared project context using optimistic concurrency.",
+        contextUpdateShape,
+        async (input) => runTool("context.update", input),
+      ),
+    );
+  }
+  if (allowed.has("context.delete")) {
+    defs.push(
+      tool(
+        "context_delete",
+        "Delete shared project context using optimistic concurrency.",
+        contextDeleteShape,
+        async (input) => runTool("context.delete", input),
+      ),
+    );
+  }
   if (allowed.has("project.list")) {
     defs.push(
       tool("project_list", "List registered Supaplane projects.", {}, async () =>
