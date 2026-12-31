@@ -460,6 +460,63 @@ describe("daemon e2e: project-level coordinator & parallel workers", () => {
     expect(recA.aborted).toBe(2);
   });
 
+  it("caps parallel worker spawns and keeps agents off non-worker branches", async () => {
+    const coordProvider = new MockCoordinationProvider({
+      id: "mock-coord",
+      supportsSteer: true,
+      autoFinish: true,
+    });
+    const workerProvider = new MockCoordinationProvider({
+      id: "mock-worker",
+      supportsSteer: false,
+      autoFinish: false,
+    });
+    const { port } = await bootDaemon([coordProvider, workerProvider]);
+    const client = await connectClient(port, "limits-ui", "master-secret-token");
+    clients.push(client);
+
+    const ensured = await client.ensureCoordinator({
+      rootCwd: repoDir,
+      providerId: "mock-coord",
+      maxConcurrentWorkers: 1,
+    });
+    const spawns = await Promise.allSettled(
+      ["feature/shared-a", "feature/shared-b"].map((branch) =>
+        client.spawnWorker({
+          projectId: ensured.project.projectId,
+          coordinatorSessionId: ensured.session.sessionId,
+          providerId: "mock-worker",
+          branch,
+        }),
+      ),
+    );
+    const spawned = spawns.flatMap((result) =>
+      result.status === "fulfilled" ? [result.value] : [],
+    );
+    expect(spawned).toHaveLength(1);
+    expect(spawns.filter((result) => result.status === "rejected")).toHaveLength(1);
+
+    const worker = spawned[0]!;
+    const coordEnv = [...coordProvider.sessions.values()][0]!.env!;
+    const res = await fetch(coordEnv.SUPAPLANE_COORDINATION_URL!, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        authorization: `Bearer ${coordEnv.SUPAPLANE_CAPABILITY_TOKEN!}`,
+      },
+      body: JSON.stringify({
+        rpc: "worker.stop",
+        args: { sessionId: worker.session.sessionId, removeWorktree: true, deleteBranch: true },
+      }),
+    });
+    expect(res.status).toBe(403);
+    const branches = execFileSync("git", ["-C", repoDir, "branch", "--list", "feature/*"], {
+      encoding: "utf8",
+    });
+    expect(branches).toContain(worker.session.ownership!.branch);
+    expect(existsSync(worker.workspace.cwd)).toBe(true);
+  });
+
   it("enforces detached-snapshot reviewer isolation, Layer-3 dirty-tree abort, feedback routing, topic scoping, and restart recovery", async () => {
     const workerProvider = new MockCoordinationProvider({
       id: "mock-worker",

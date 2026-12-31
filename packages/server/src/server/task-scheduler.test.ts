@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { SessionState } from "@echohello/protocol";
+import { defaultPolicyForRole, type SessionState } from "@echohello/protocol";
 import { pino } from "pino";
 import { AgentManager } from "./agent/agent-manager.js";
 import type { AgentClient, AgentSession } from "./agent/agent-sdk-types.js";
@@ -150,6 +150,26 @@ describe("daemon schedules", () => {
       last: { outcome: "Interrupted" },
     });
     expect(provider.resumeSession).toHaveBeenCalledOnce();
+  });
+
+  it("does not offer restart recovery for coordinated sessions", async () => {
+    const { boot, home } = await scheduledProvider();
+    const offered: Record<string, boolean> = {};
+    for (const coordinated of [true, false]) {
+      const { agents, workspaces, scheduler } = boot();
+      const { workspaceId, cwd } = workspaces.open(home);
+      const started = await agents.startSession({
+        workspaceId,
+        cwd,
+        providerId: "claude",
+        ...(coordinated ? { role: "worker" as const, policy: defaultPolicyForRole("worker") } : {}),
+      });
+      offered[coordinated ? "worker" : "standalone"] =
+        agents.restartTarget({ ...started, cwd }) !== undefined;
+      scheduler.stop();
+      await agents.disposeAll();
+    }
+    expect(offered).toEqual({ worker: false, standalone: true });
   });
 
   it.each(["workspace", "handle", "ref", "history", "alias", "returned id", "pause"] as const)(

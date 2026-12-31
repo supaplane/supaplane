@@ -196,6 +196,9 @@ class MessageQueue {
  * streaming-input `query()` per session; user prompts are pushed through an
  * async queue after the `system/init` message yields the upstream session id.
  */
+/** Built-in tools that write files or run commands, removed from restricted sessions. */
+const RESTRICTED_DISALLOWED_TOOLS = ["Bash", "Write", "Edit", "MultiEdit", "NotebookEdit"] as const;
+
 export class ClaudeAgentClient implements AgentClient {
   readonly providerId: string;
   readonly #command: string[];
@@ -313,6 +316,7 @@ export class ClaudeAgentClient implements AgentClient {
       return permissions.request(name, input, extra);
     };
     const coordinationMcpTools = buildCoordinationMcpTools(args.coordinationTools);
+    const restricted = args.policy !== undefined && args.policy.executionMode !== "read_write";
     const options: Options = {
       canUseTool,
       cwd: args.cwd,
@@ -380,6 +384,10 @@ export class ClaudeAgentClient implements AgentClient {
         },
       },
       permissionMode: resolvePermissionMode(effectiveModeId),
+      // Restricted sessions ignore repository settings, whose allow rules could pre-approve tools.
+      ...(restricted
+        ? { settingSources: [], disallowedTools: [...RESTRICTED_DISALLOWED_TOOLS] }
+        : {}),
       ...(args.modelId !== undefined ? { model: args.modelId } : {}),
       ...(resumeSessionId !== undefined ? { resume: resumeSessionId } : { sessionId }),
     };

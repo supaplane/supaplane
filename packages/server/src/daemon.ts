@@ -80,7 +80,13 @@ export async function startDaemon(args?: {
     handleStore,
     logger,
     apps: new AppHost(overlay.mcpApps),
-    readDirtyTree: (cwd) => worktreeService.statusPorcelain(cwd),
+    // Include HEAD so a restricted session cannot hide edits by committing them.
+    readDirtyTree: async (cwd) => {
+      const status = await worktreeService.statusPorcelain(cwd);
+      if (status === null) return null;
+      const head = await worktreeService.revParseHead(cwd).catch(() => "");
+      return `${head.trim()}\n${status}`;
+    },
   });
   for (const provider of buildProviders(providerOverridesFromOverlay(overlay), logger)) {
     agentManager.registerProvider(provider);

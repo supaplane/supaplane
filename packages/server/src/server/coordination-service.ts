@@ -17,6 +17,7 @@ import {
   WorkerReportSchema,
   WorkerRouteFeedbackArgsSchema,
   WorkerSpawnArgsSchema,
+  type WorkerSpawnArgs,
   WorkerStopArgsSchema,
   type CoordinationRpcName,
   type ProjectState,
@@ -145,6 +146,7 @@ export class CoordinationService {
   readonly #dormant = new Map<string, PersistedSessionRecord>();
   readonly #fallbackQueue = new Map<string, string[]>();
   readonly #inFlight = new Set<Promise<void>>();
+  readonly #pendingSpawns = new Map<string, number>();
   #baseUrl: string | undefined;
   #disposed = false;
 
@@ -309,7 +311,9 @@ export class CoordinationService {
     );
 
     this.#assertSpawnPolicy(coordinator, args.providerId, args.modeId, grant);
-    if (coordinator?.policy?.maxConcurrentWorkers !== undefined) {
+    const limit = coordinator?.policy?.maxConcurrentWorkers;
+    const pending = this.#pendingSpawns.get(project.projectId) ?? 0;
+    if (limit !== undefined) {
       const activeWorkers = this.listAllSessions().filter(
         (s) =>
           s.projectId === project.projectId &&
@@ -317,14 +321,30 @@ export class CoordinationService {
           s.status !== "done" &&
           s.status !== "error",
       );
-      if (activeWorkers.length >= coordinator.policy.maxConcurrentWorkers) {
+      if (activeWorkers.length + pending >= limit) {
         throw new SupaplaneError({
           code: "conflict",
-          message: `Maximum concurrent workers (${coordinator.policy.maxConcurrentWorkers}) reached for project ${project.projectId}`,
+          message: `Maximum concurrent workers (${limit}) reached for project ${project.projectId}`,
         });
       }
     }
 
+    // Reserve the slot before the first await so parallel spawns cannot exceed the limit.
+    this.#pendingSpawns.set(project.projectId, pending + 1);
+    try {
+      return await this.#startWorker(args, project, coordinator);
+    } finally {
+      const remaining = (this.#pendingSpawns.get(project.projectId) ?? 1) - 1;
+      if (remaining > 0) this.#pendingSpawns.set(project.projectId, remaining);
+      else this.#pendingSpawns.delete(project.projectId);
+    }
+  }
+
+  async #startWorker(
+    args: WorkerSpawnArgs,
+    project: ProjectState,
+    coordinator: SessionState | undefined,
+  ): Promise<{ workspace: WorkspaceState; session: SessionState }> {
     const slug =
       args.worktreeSlug ??
       args.taskId ??
@@ -423,8 +443,21 @@ export class CoordinationService {
     return { ok: true };
   }
 
-  async stopWorker(rawArgs: unknown): Promise<{ session: SessionState }> {
+  async stopWorker(
+    rawArgs: unknown,
+    grant?: CapabilityTokenGrant,
+  ): Promise<{ session: SessionState }> {
     const args = WorkerStopArgsSchema.parse(rawArgs);
+    if (grant !== undefined && args.deleteBranch) {
+      // Agents may only delete branches in the namespace the daemon creates for workers.
+      const branch = this.getSessionState(args.sessionId)?.ownership?.branch;
+      if (branch === undefined || !branch.startsWith("worker/")) {
+        throw new SupaplaneError({
+          code: "forbidden",
+          message: `Agents can only delete worker/ branches, not ${branch ?? "an unknown branch"}`,
+        });
+      }
+    }
     this.#fallbackQueue.delete(args.sessionId);
     this.#tokens.revokeBySession(args.sessionId);
 
@@ -910,7 +943,7 @@ export class CoordinationService {
       case "worker.interrupt":
         return this.interruptWorker(args);
       case "worker.stop":
-        return this.stopWorker(args);
+        return this.stopWorker(args, grant);
       case "worker.report":
         return this.submitWorkerReport(args, grant);
       case "worker.routeFeedback":

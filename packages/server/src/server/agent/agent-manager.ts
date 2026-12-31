@@ -275,7 +275,10 @@ export class AgentManager {
       managed.cwd !== t.cwd ||
       managed.state.workspaceId !== t.workspaceId ||
       managed.state.providerId !== t.providerId ||
-      !["claude", "opencode"].includes(t.providerId)
+      !["claude", "opencode"].includes(t.providerId) ||
+      // Scheduled restore cannot reapply coordination roles, policies or tokens.
+      (managed.state.role !== undefined && managed.state.role !== "standalone") ||
+      managed.state.policy !== undefined
     )
       return;
     const upstreamId = managed.handle.sessionId;

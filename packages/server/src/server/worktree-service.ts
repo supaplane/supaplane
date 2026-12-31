@@ -7,6 +7,7 @@ import type { Logger } from "pino";
 import { DaemonError, type WorkspaceState } from "@echohello/protocol";
 
 import { resolveSupaplaneHome } from "../paths.js";
+import { sanitizedSessionEnv } from "./agent/session-policy-gate.js";
 import type { ProjectRegistry } from "./project-registry.js";
 
 export interface CheckoutTarget {
@@ -456,7 +457,8 @@ function runGitRaw(
 ): Promise<{ stdout: string; stderr: string }> {
   const fullArgs = cwd !== undefined ? ["-C", cwd, ...args] : args;
   return new Promise((resolvePromise, rejectPromise) => {
-    execFile("git", fullArgs, { timeout: 60_000 }, (err, stdout, stderr) => {
+    const options = { timeout: 60_000, env: sanitizedSessionEnv(process.env) };
+    execFile("git", fullArgs, options, (err, stdout, stderr) => {
       if (err) {
         rejectPromise(
           new DaemonError({
