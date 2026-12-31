@@ -1,4 +1,4 @@
-import { z } from "zod";
+import { z, ZodError } from "zod";
 import type { Logger } from "pino";
 import {
   MediaReadSchema,
@@ -10,19 +10,21 @@ import {
 import { inspectChanges } from "./inspect-changes.js";
 
 import type { AgentManager } from "./agent/agent-manager.js";
-import type { TaskScheduler } from "./task-scheduler.js";
+import type { CoordinationService } from "./coordination-service.js";
+import type { ProjectRegistry } from "./project-registry.js";
 import type { SessionMetadataStore } from "./session-metadata.js";
+import type { TaskScheduler } from "./task-scheduler.js";
 import type { TranscriptHistory } from "./transcript-history.js";
-import type { WorkspaceRegistry } from "./workspace-registry.js";
 import type { WorktreeService } from "./worktree-service.js";
 
 export interface RpcRouterOptions {
   metadata?: SessionMetadataStore;
   history?: TranscriptHistory;
   tasks?: TaskScheduler;
-  workspaces: WorkspaceRegistry;
+  workspaces: ProjectRegistry;
   agents: AgentManager;
   worktrees: WorktreeService;
+  coordination?: CoordinationService;
   logger: Logger;
 }
 
@@ -41,9 +43,10 @@ export class RpcRouter {
   readonly #metadata: SessionMetadataStore | undefined;
   readonly #history: TranscriptHistory | undefined;
   readonly #tasks: TaskScheduler | undefined;
-  readonly #workspaces: WorkspaceRegistry;
+  readonly #workspaces: ProjectRegistry;
   readonly #agents: AgentManager;
   readonly #worktrees: WorktreeService;
+  readonly #coordination: CoordinationService | undefined;
   readonly #logger: Logger;
 
   constructor(options: RpcRouterOptions) {
@@ -53,6 +56,7 @@ export class RpcRouter {
     this.#workspaces = options.workspaces;
     this.#agents = options.agents;
     this.#worktrees = options.worktrees;
+    this.#coordination = options.coordination;
     this.#logger = options.logger.child({ module: "rpc-router" });
   }
 
@@ -61,7 +65,12 @@ export class RpcRouter {
       const result = await this.#route(req);
       return { kind: "rpc_response", rpc: req.rpc, requestId: req.requestId, ok: true, result };
     } catch (err) {
-      const code = err instanceof SupaplaneError ? err.code : "internal";
+      const code =
+        err instanceof SupaplaneError
+          ? err.code
+          : err instanceof ZodError
+            ? "bad_request"
+            : "internal";
       const message = err instanceof Error ? err.message : String(err);
       this.#logger.warn({ rpc: req.rpc, code, err: message }, "rpc failed");
       return {
@@ -133,19 +142,56 @@ export class RpcRouter {
       }
       case "app.call":
         return this.#agents.apps.call(req.args);
+      case "project.list":
+        return this.#requireCoordination().listProjects();
+      case "coordinator.ensure":
+        return this.#requireCoordination().ensureCoordinator(req.args);
+      case "worker.spawn":
+        return this.#requireCoordination().spawnWorker(req.args);
+      case "worker.list":
+        return this.#requireCoordination().listWorkers(req.args);
+      case "worker.message":
+        return this.#requireCoordination().messageWorker(req.args);
+      case "worker.interrupt":
+        return this.#requireCoordination().interruptWorker(req.args);
+      case "worker.stop":
+        return this.#requireCoordination().stopWorker(req.args);
+      case "worker.report":
+        return this.#requireCoordination().submitWorkerReport(req.args);
+      case "worker.routeFeedback":
+        return this.#requireCoordination().routeFeedback(req.args);
+      case "reviewer.spawn":
+        return this.#requireCoordination().spawnReviewer(req.args);
       case "session.list": {
         const args = SessionListArgsSchema.parse(req.args ?? {});
-        const sessions = this.#agents.listSessions(args.workspaceId);
+        const sessions =
+          this.#coordination !== undefined
+            ? this.#coordination.listAllSessions(args.workspaceId)
+            : this.#agents.listSessions(args.workspaceId);
         if (!args.includeVisuals) return { sessions };
         const replies = [...sessions]
           .sort((a, b) => b.updatedAt - a.updatedAt)
           .slice(0, 8)
-          .flatMap((s) => this.#agents.visualReply(s.sessionId));
+          .flatMap((s) =>
+            this.#agents.getSession(s.sessionId) !== undefined
+              ? this.#agents.visualReply(s.sessionId)
+              : [],
+          );
         return { sessions, replies };
       }
       default:
         throw new SupaplaneError({ code: "not_found", message: `Unknown rpc: ${req.rpc}` });
     }
+  }
+
+  #requireCoordination(): CoordinationService {
+    if (this.#coordination === undefined) {
+      throw new SupaplaneError({
+        code: "not_found",
+        message: "Coordination service is not enabled on this daemon",
+      });
+    }
+    return this.#coordination;
   }
 
   #providerId(req: RpcRequest): string {

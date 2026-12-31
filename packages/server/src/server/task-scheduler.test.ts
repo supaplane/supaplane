@@ -1,9 +1,9 @@
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { SessionState } from "@echohello/protocol";
+import { defaultPolicyForRole, type SessionState } from "@echohello/protocol";
 import { pino } from "pino";
 import { AgentManager } from "./agent/agent-manager.js";
 import type { AgentClient, AgentSession } from "./agent/agent-sdk-types.js";
@@ -152,12 +152,37 @@ describe("daemon schedules", () => {
     expect(provider.resumeSession).toHaveBeenCalledOnce();
   });
 
+  it("does not offer restart recovery for coordinated sessions", async () => {
+    const { boot, home } = await scheduledProvider();
+    const offered: Record<string, boolean> = {};
+    for (const coordinated of [true, false]) {
+      const { agents, workspaces, scheduler } = boot();
+      const { workspaceId, cwd } = workspaces.open(home);
+      const started = await agents.startSession({
+        workspaceId,
+        cwd,
+        providerId: "claude",
+        ...(coordinated ? { role: "worker" as const, policy: defaultPolicyForRole("worker") } : {}),
+      });
+      offered[coordinated ? "worker" : "standalone"] =
+        agents.restartTarget({ ...started, cwd }) !== undefined;
+      scheduler.stop();
+      await agents.disposeAll();
+    }
+    expect(offered).toEqual({ worker: false, standalone: true });
+  });
+
   it.each(["workspace", "handle", "ref", "history", "alias", "returned id", "pause"] as const)(
     "fails closed during restart on %s mismatch or cancellation",
     async (reason) => {
       const { boot, task, provider, session, store, handle, home } = await scheduledProvider();
       const { scheduler, workspaces, agents, list } = boot();
-      if (reason === "workspace") workspaces.open(home);
+      // Workspace IDs are derived from the cwd, so a mismatch means the ID now names another directory.
+      if (reason === "workspace")
+        vi.spyOn(workspaces, "restore").mockImplementation((workspaceId) => ({
+          ...workspaces.open(join(home, "other")),
+          workspaceId,
+        }));
       if (reason === "handle")
         await store.save(home, { ...handle, metadata: { ...handle.metadata, modeId: "changed" } });
       if (reason === "ref") execFileSync("git", ["init", "-q", "-b", "changed"], { cwd: home });
@@ -237,6 +262,27 @@ describe("daemon schedules", () => {
     scheduler.tick(due + 60000);
     await Promise.resolve();
     expect(list()[0]?.last?.outcome).toBe("Failed");
+  });
+
+  it("migrates legacy sequential workspace IDs to the deterministic ID for the same cwd", () => {
+    const { home, scheduler, restart, create, target } = setup();
+    const task = scheduler.request(create)[0]!;
+    expect(task.workspaceId).toBe(target.workspaceId);
+    scheduler.stop();
+    const file = join(home, "scheduled-tasks.json");
+    const saved = JSON.parse(readFileSync(file, "utf8")) as Array<{ workspaceId: string }>;
+    saved[0]!.workspaceId = "ws_42";
+    writeFileSync(file, JSON.stringify(saved));
+
+    const restored = restart();
+    expect(restored.request({ action: "list" })[0]).toMatchObject({
+      id: task.id,
+      cwd: task.cwd,
+      workspaceId: target.workspaceId,
+    });
+    const persisted = JSON.parse(readFileSync(file, "utf8")) as Array<{ workspaceId: string }>;
+    expect(persisted[0]?.workspaceId).toBe(target.workspaceId);
+    restored.stop();
   });
 
   it("persists without replay on restart, requires consent to resume, pauses and deletes", () => {

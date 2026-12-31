@@ -1,13 +1,23 @@
 import {
   type AgentEvent,
   type ClientCommand,
+  type CoordinatorEnsureArgs,
   type Envelope,
   type HelloAckMessage,
+  type ProjectState,
+  type ReviewerSpawnArgs,
   type RpcRequest,
   type RpcResponse,
   type ServerEvent,
-  type WorkspaceState,
   type SessionState,
+  type WorkerListArgs,
+  type WorkerMessageArgs,
+  type WorkerReport,
+  type WorkerReportArgs,
+  type WorkerRouteFeedbackArgs,
+  type WorkerSpawnArgs,
+  type WorkerStopArgs,
+  type WorkspaceState,
   SupaplaneError,
 } from "@echohello/protocol";
 
@@ -64,6 +74,10 @@ export class SupaplaneClient {
       voiceInput: false,
       pushNotifications: false,
       webauthn: false,
+      // This package parses `project_state` / `worker_report` and replays its
+      // topic subscriptions after every `hello`.
+      coordinationEvents: true,
+      topicSubscriptions: true,
       ...options.capabilities,
     };
     this.#driver = new WsDriver({
@@ -146,10 +160,81 @@ export class SupaplaneClient {
     });
   }
 
+  onProjectState(listener: (project: ProjectState) => void): Unsubscribe {
+    return this.onServerEvent((serverEvent) => {
+      if (serverEvent.kind === "project_state") listener(serverEvent.project);
+    });
+  }
+
   onSessionState(listener: (session: SessionState) => void): Unsubscribe {
     return this.onServerEvent((serverEvent) => {
       if (serverEvent.kind === "session_state") listener(serverEvent.session);
     });
+  }
+
+  onWorkerReport(listener: (report: WorkerReport) => void): Unsubscribe {
+    return this.onServerEvent((serverEvent) => {
+      if (serverEvent.kind === "worker_report") listener(serverEvent.report);
+    });
+  }
+
+  listProjects(): Promise<{ projects: ProjectState[] }> {
+    return this.rpc<undefined, { projects: ProjectState[] }>("project.list");
+  }
+
+  ensureCoordinator(args: CoordinatorEnsureArgs): Promise<{
+    project: ProjectState;
+    workspace: WorkspaceState;
+    session: SessionState;
+  }> {
+    return this.rpc("coordinator.ensure", args);
+  }
+
+  spawnWorker(args: WorkerSpawnArgs): Promise<{
+    workspace: WorkspaceState;
+    session: SessionState;
+  }> {
+    return this.rpc("worker.spawn", args);
+  }
+
+  listWorkers(args?: WorkerListArgs): Promise<{ sessions: SessionState[] }> {
+    return this.rpc("worker.list", args ?? {});
+  }
+
+  messageWorker(args: WorkerMessageArgs): Promise<{
+    delivered: "sent" | "steered" | "queued";
+    queueDepth?: number;
+    resumed: boolean;
+  }> {
+    return this.rpc("worker.message", args);
+  }
+
+  interruptWorker(sessionId: string): Promise<{ ok: true }> {
+    return this.rpc("worker.interrupt", { sessionId });
+  }
+
+  stopWorker(args: WorkerStopArgs): Promise<{ session: SessionState }> {
+    return this.rpc("worker.stop", args);
+  }
+
+  submitWorkerReport(args: WorkerReportArgs): Promise<{ report: WorkerReport }> {
+    return this.rpc("worker.report", args);
+  }
+
+  routeFeedback(args: WorkerRouteFeedbackArgs): Promise<{
+    session: SessionState;
+    delivered: "sent" | "steered" | "queued";
+    queueDepth?: number;
+    resumed: boolean;
+  }> {
+    return this.rpc("worker.routeFeedback", args);
+  }
+
+  spawnReviewer(args: ReviewerSpawnArgs): Promise<{
+    workspace: WorkspaceState;
+    session: SessionState;
+  }> {
+    return this.rpc("reviewer.spawn", args);
   }
 
   sendCommand(cmd: ClientCommand): void {

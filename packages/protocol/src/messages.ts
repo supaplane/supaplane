@@ -1,6 +1,13 @@
 import { McpAppSchema } from "./mcp-app.js";
 import { z } from "zod";
 
+import {
+  ProjectStateSchema,
+  SessionOwnershipSchema,
+  SessionPolicySchema,
+  SessionRoleSchema,
+  WorkerReportSchema,
+} from "./coordination.js";
 import { ErrorCodeSchema } from "./errors.js";
 
 /** Current wire-protocol version. Bump on breaking changes. */
@@ -20,6 +27,18 @@ export const ClientCapabilitiesSchema = z.object({
   voiceInput: z.boolean().default(false),
   pushNotifications: z.boolean().default(false),
   webauthn: z.boolean().default(false),
+  /**
+   * Client parses the coordination-only server events (`project_state`,
+   * `worker_report`). Defaults to `false` so an already-shipped v1 client that
+   * never sends the flag is never handed an event kind it cannot parse.
+   */
+  coordinationEvents: z.boolean().default(false),
+  /**
+   * Client replays its topic subscriptions after every `hello`, so the daemon
+   * may treat an empty subscription set as "scoped to nothing" instead of a
+   * firehose. Defaults to `false` to preserve legacy firehose delivery.
+   */
+  topicSubscriptions: z.boolean().default(false),
 });
 export type ClientCapabilities = z.infer<typeof ClientCapabilitiesSchema>;
 
@@ -27,6 +46,7 @@ export const ServerCapabilitiesSchema = z.object({
   providers: z.array(z.string()).default([]),
   relay: z.boolean().default(false),
   worktrees: z.boolean().default(false),
+  coordination: z.boolean().default(false),
   scheduling: z.boolean().default(false),
   voice: z.boolean().default(false),
   settingsSync: z.boolean().default(false),
@@ -77,6 +97,10 @@ export type WorkspaceKind = z.infer<typeof WorkspaceKindSchema>;
 export const WorkspaceStateSchema = z.object({
   workspaceId: z.string().min(1),
   cwd: z.string(),
+  kind: WorkspaceKindSchema.optional(),
+  projectId: z.string().min(1).optional(),
+  parentWorkspaceId: z.string().min(1).nullable().optional(),
+  managedByDaemon: z.boolean().optional(),
   repoRemote: z.string().nullable().optional(),
   repoName: z.string().optional(),
   branch: z.string().optional(),
@@ -149,17 +173,25 @@ export const ProviderBindingSummarySchema = z.object({
 export const SessionStateSchema = z.object({
   sessionId: z.string().min(1),
   workspaceId: z.string().min(1),
+  projectId: z.string().min(1).optional(),
   providerId: z.string(),
   modelId: z.string().optional(),
   modeId: z.string().optional(),
+  role: SessionRoleSchema.optional(),
   status: SessionStatusSchema,
   canSteer: z.boolean().optional(),
   startedAt: z.number().int(),
   updatedAt: z.number().int(),
   parentSessionId: z.string().nullable().optional(),
+  coordinatorSessionId: z.string().min(1).nullable().optional(),
+  targetSessionId: z.string().min(1).nullable().optional(),
   forkCount: z.number().int().nonnegative().default(0),
   title: z.string().optional(),
   summary: z.string().optional(),
+  ownership: SessionOwnershipSchema.optional(),
+  policy: SessionPolicySchema.optional(),
+  latestReport: WorkerReportSchema.optional(),
+  ephemeral: z.boolean().optional(),
   pendingPermission: PendingPermissionSnapshotSchema.optional(),
   pendingPermissionCount: z.number().int().nonnegative().optional(),
   // Absent on single-provider daemons. A null selection routes to a new binding.
@@ -305,6 +337,10 @@ export type AgentEvent = z.infer<typeof AgentEventSchema>;
 export const ServerEventSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("event"), event: AgentEventSchema }),
   z.object({
+    kind: z.literal("project_state"),
+    project: ProjectStateSchema,
+  }),
+  z.object({
     kind: z.literal("workspace_state"),
     workspace: WorkspaceStateSchema,
   }),
@@ -312,10 +348,36 @@ export const ServerEventSchema = z.discriminatedUnion("kind", [
     kind: z.literal("session_state"),
     session: SessionStateSchema,
   }),
+  z.object({
+    kind: z.literal("worker_report"),
+    report: WorkerReportSchema,
+  }),
   z.object({ kind: z.literal("ping"), ts: z.number().int() }),
   z.object({ kind: z.literal("pong"), ts: z.number().int() }),
 ]);
 export type ServerEvent = z.infer<typeof ServerEventSchema>;
+
+/**
+ * Server event kinds added after protocol v1 shipped. A v1 client whose
+ * `ServerEventSchema` predates them fails to parse the whole envelope, so the
+ * daemon only sends them to clients that advertise `coordinationEvents`.
+ */
+export const COORDINATION_ONLY_EVENT_KINDS = ["project_state", "worker_report"] as const;
+export type CoordinationOnlyEventKind = (typeof COORDINATION_ONLY_EVENT_KINDS)[number];
+
+const COORDINATION_ONLY_EVENT_KIND_SET: ReadonlySet<string> = new Set(
+  COORDINATION_ONLY_EVENT_KINDS,
+);
+
+/** True when a server event kind is invisible to clients built before it shipped. */
+export function isCoordinationOnlyEventKind(kind: ServerEvent["kind"]): boolean {
+  return COORDINATION_ONLY_EVENT_KIND_SET.has(kind);
+}
+
+/** True when the event must be withheld from clients that do not advertise `coordinationEvents`. */
+export function isCoordinationOnlyEvent(event: Pick<ServerEvent, "kind">): boolean {
+  return isCoordinationOnlyEventKind(event.kind);
+}
 
 export const ClientCommandSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("ping"), ts: z.number().int() }),

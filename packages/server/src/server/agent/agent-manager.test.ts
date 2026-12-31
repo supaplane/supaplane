@@ -3,7 +3,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import type { Logger } from "pino";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { defaultPolicyForRole } from "@echohello/protocol";
 
 import { AgentManager } from "./agent-manager.js";
 import type {
@@ -28,6 +29,10 @@ class HoldingSession implements AgentSession {
   readonly gate = new PermissionGate();
 
   send(): Promise<void> {
+    return Promise.resolve();
+  }
+
+  steer(): Promise<void> {
     return Promise.resolve();
   }
 
@@ -135,6 +140,111 @@ describe("AgentManager permission resolution", () => {
     );
   });
 });
+
+it("applies pre/post clean-tree verification to steering", async () => {
+  const cwd = await mkdtemp(join(tmpdir(), "steer-guardrail-"));
+  let tree = "clean";
+  const readDirtyTree = vi.fn<() => Promise<string | null>>(async () => tree);
+  const manager = new AgentManager({
+    handleStore: new HandleStore(cwd),
+    logger: silentLogger,
+    readDirtyTree,
+  });
+  const provider = new HoldingClient();
+  manager.registerProvider(provider);
+  const started = await manager.startSession({
+    workspaceId: "ws",
+    cwd,
+    providerId: "fake",
+    role: "reviewer",
+    policy: defaultPolicyForRole("reviewer"),
+  });
+  const session = clientSession(provider);
+  const abort = vi.spyOn(session, "abort");
+  vi.spyOn(session, "steer").mockImplementation(async () => {
+    tree = "dirty";
+  });
+  const errors: string[] = [];
+  manager.onAgentEvent = (event) => {
+    if (event.type === "error") errors.push(event.message);
+  };
+
+  await manager.steer(started.sessionId, "continue review");
+
+  expect(readDirtyTree).toHaveBeenCalledTimes(2);
+  expect(abort).toHaveBeenCalledOnce();
+  expect(errors.some((message) => message.startsWith("Read-only guardrail"))).toBe(true);
+  await manager.disposeAll();
+});
+
+it("fails closed before send or steer when restricted snapshots are unavailable", async () => {
+  const cwd = await mkdtemp(join(tmpdir(), "snapshot-unavailable-"));
+  const manager = new AgentManager({
+    handleStore: new HandleStore(cwd),
+    logger: silentLogger,
+    readDirtyTree: async () => null,
+  });
+  const provider = new HoldingClient();
+  manager.registerProvider(provider);
+  const started = await manager.startSession({
+    workspaceId: "ws",
+    cwd,
+    providerId: "fake",
+    role: "reviewer",
+    policy: defaultPolicyForRole("reviewer"),
+  });
+  const session = clientSession(provider);
+  const send = vi.spyOn(session, "send");
+  const steer = vi.spyOn(session, "steer");
+
+  await expect(manager.send(started.sessionId, "review")).rejects.toThrow(/state is unavailable/);
+  await expect(manager.steer(started.sessionId, "review")).rejects.toThrow(/state is unavailable/);
+  expect(send).not.toHaveBeenCalled();
+  expect(steer).not.toHaveBeenCalled();
+  await manager.disposeAll();
+});
+
+it("rejects duplicate in-flight resume IDs", async () => {
+  const cwd = await mkdtemp(join(tmpdir(), "duplicate-resume-"));
+  const manager = new AgentManager({ handleStore: new HandleStore(cwd), logger: silentLogger });
+  const provider = new HoldingClient();
+  manager.registerProvider(provider);
+  let markStarted!: () => void;
+  const started = new Promise<void>((resolve) => {
+    markStarted = resolve;
+  });
+  let release!: () => void;
+  const barrier = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  provider.resumeSession = vi.fn<AgentClient["resumeSession"]>(async () => {
+    markStarted();
+    await barrier;
+    return {
+      session: new HoldingSession(),
+      handle: { provider: "fake", sessionId: "upstream", metadata: { cwd } },
+    };
+  });
+  const args = {
+    sessionId: "ses_duplicate",
+    workspaceId: "ws",
+    cwd,
+    handle: { provider: "fake", sessionId: "upstream", metadata: { cwd } },
+  };
+
+  const first = manager.resumeSession(args);
+  await started;
+  await expect(manager.resumeSession(args)).rejects.toThrow(/Session already exists/);
+  release();
+  await expect(first).resolves.toMatchObject({ sessionId: "ses_duplicate" });
+  await manager.disposeAll();
+});
+
+function clientSession(provider: HoldingClient): HoldingSession {
+  const session = provider.last;
+  if (session === undefined) throw new Error("session was not created");
+  return session;
+}
 
 it("restores a visual reply under the resumed session ID", async () => {
   const cwd = await mkdtemp(join(tmpdir(), "visual-"));

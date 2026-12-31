@@ -1,9 +1,11 @@
 import type { SupaplaneClient } from "@echohello/client";
 import {
+  ProjectStateSchema,
   SessionStateSchema,
   WorkspaceStateSchema,
   type AgentEvent,
   type HelloAckMessage,
+  type ProjectState,
   type SessionState,
   type WorkspaceState,
 } from "@echohello/protocol";
@@ -20,6 +22,13 @@ import {
   connectionFailureRecovery,
   unreachableHostRecovery,
 } from "../direct-connection-guidance.js";
+import {
+  FLEET_EMPTY_STEER_MESSAGE,
+  FLEET_OFFLINE_MESSAGE,
+  fleetActionKey,
+  fleetErrorMessage,
+  type FleetAction,
+} from "../fleet-control.js";
 import { permissionEventFromSession, upsertPermissionEvent } from "../permission-prompt.js";
 import {
   clearConnection,
@@ -53,6 +62,7 @@ interface ConnectionState {
   endpoint: string | null;
   reconnectAttempt: number;
 
+  projects: Map<string, ProjectState>;
   workspaces: Map<string, WorkspaceState>;
   sessions: Map<string, SessionState>;
   selectedSessions: Map<string, string>;
@@ -61,6 +71,10 @@ interface ConnectionState {
   drafts: Map<string, string>;
   queuedFollowUps: Map<string, QueuedFollowUp>;
   sending: Set<string>;
+  /** In-flight fleet actions, keyed by `fleetActionKey(action, sessionId)`. */
+  fleetPending: Set<string>;
+  /** Latest fleet action failure per session, shown inline in the fleet drawer. */
+  fleetErrors: Map<string, string>;
 
   saved: SavedConnection | null;
   hydrated: boolean;
@@ -74,6 +88,11 @@ interface ConnectionState {
   updateDraft: (sessionId: string, text: string) => void;
   submitPrompt: (sessionId: string, text: string) => boolean;
   steerPrompt: (sessionId: string, text: string) => boolean;
+  steerWorker: (sessionId: string, prompt: string) => Promise<void>;
+  interruptWorker: (sessionId: string) => Promise<void>;
+  stopWorker: (sessionId: string) => Promise<void>;
+  requestReview: (targetSessionId: string, providerId: string) => Promise<void>;
+  clearFleetError: (sessionId: string) => void;
   sendQueuedPrompt: (sessionId: string) => boolean;
   pauseQueuedPrompt: (sessionId: string) => void;
   cancelQueuedPrompt: (sessionId: string) => void;
@@ -119,8 +138,53 @@ function withPendingPermission(
   return next;
 }
 
-function readList(result: unknown, key: "workspaces" | "sessions"): unknown {
+function readList(result: unknown, key: "projects" | "workspaces" | "sessions"): unknown {
   return typeof result === "object" && result !== null ? Reflect.get(result, key) : undefined;
+}
+
+/**
+ * Run one fleet action for one session.
+ *
+ * Duplicate taps are dropped while an action is in flight, failures are caught
+ * and recorded as a per-session inline error, and the pending key is always
+ * released so the action can be retried.
+ */
+async function runFleetAction(
+  set: (update: ConnectionUpdate) => void,
+  get: () => ConnectionState,
+  action: FleetAction,
+  sessionId: string,
+  run: (client: SupaplaneClient) => Promise<void>,
+): Promise<void> {
+  const key = fleetActionKey(action, sessionId);
+  const start = get();
+  if (start.fleetPending.has(key)) return;
+  const cleared = new Map(start.fleetErrors);
+  cleared.delete(sessionId);
+  set({ fleetPending: new Set(start.fleetPending).add(key), fleetErrors: cleared });
+
+  const fail = (message: string): void => {
+    set((state) => ({
+      fleetErrors: new Map(state.fleetErrors).set(sessionId, message),
+    }));
+  };
+
+  try {
+    const client = get().client;
+    if (!client || get().status !== "connected") {
+      fail(FLEET_OFFLINE_MESSAGE);
+      return;
+    }
+    await run(client);
+  } catch (err) {
+    fail(fleetErrorMessage(err, action));
+  } finally {
+    set((state) => {
+      const fleetPending = new Set(state.fleetPending);
+      fleetPending.delete(key);
+      return { fleetPending };
+    });
+  }
 }
 
 async function restoreSnapshot(
@@ -129,11 +193,15 @@ async function restoreSnapshot(
   apply: (update: ConnectionUpdate) => void,
 ): Promise<void> {
   try {
-    const [workspaceResult, sessionResult] = await Promise.all([
+    const [projectResult, workspaceResult, sessionResult] = await Promise.all([
+      client.helloAck?.capabilities.coordination
+        ? client.rpc("project.list").catch(() => ({ projects: [] }))
+        : Promise.resolve({ projects: [] }),
       client.rpc("workspace.list"),
       client.rpc("session.list"),
     ]);
     if (!isCurrent()) return;
+    const projects = ProjectStateSchema.array().parse(readList(projectResult, "projects") ?? []);
     const workspaces = WorkspaceStateSchema.array().parse(readList(workspaceResult, "workspaces"));
     const sessions = SessionStateSchema.array().parse(readList(sessionResult, "sessions"));
 
@@ -143,6 +211,7 @@ async function restoreSnapshot(
         events = withPendingPermission(events, session);
       }
       return {
+        projects: new Map(projects.map((project) => [project.projectId, project])),
         workspaces: new Map(workspaces.map((workspace) => [workspace.workspaceId, workspace])),
         sessions: new Map(sessions.map((session) => [session.sessionId, session])),
         events,
@@ -185,6 +254,28 @@ function bindMobileClient(
   });
   client.onAgentEvent((event) => {
     if (attemptIsCurrent(attempt)) read().recordEvent(event);
+  });
+  client.onProjectState((project) => {
+    if (!attemptIsCurrent(attempt)) return;
+    apply((state) => {
+      const next = new Map(state.projects);
+      next.set(project.projectId, project);
+      return { projects: next };
+    });
+  });
+  client.onWorkerReport((report) => {
+    if (!attemptIsCurrent(attempt)) return;
+    apply((state) => {
+      const existing = state.sessions.get(report.sessionId);
+      if (!existing) return {};
+      const next = new Map(state.sessions);
+      next.set(report.sessionId, {
+        ...existing,
+        latestReport: report,
+        updatedAt: Math.max(existing.updatedAt, report.createdAt),
+      });
+      return { sessions: next };
+    });
   });
   client.onWorkspaceState((workspace) => {
     if (!attemptIsCurrent(attempt)) return;
@@ -280,6 +371,7 @@ export const useConnectionStore = create<ConnectionState>((set, get) => ({
   client: null,
   endpoint: null,
   reconnectAttempt: 0,
+  projects: new Map(),
   workspaces: new Map(),
   sessions: new Map(),
   selectedSessions: new Map(),
@@ -288,6 +380,8 @@ export const useConnectionStore = create<ConnectionState>((set, get) => ({
   drafts: new Map(),
   queuedFollowUps: new Map(),
   sending: new Set(),
+  fleetPending: new Set(),
+  fleetErrors: new Map(),
   saved: null,
   hydrated: false,
 
@@ -319,6 +413,7 @@ export const useConnectionStore = create<ConnectionState>((set, get) => ({
       fingerprint: null,
       trusted: false,
       client: null,
+      projects: new Map(),
       workspaces: new Map(),
       sessions: new Map(),
       selectedSessions: new Map(),
@@ -327,6 +422,8 @@ export const useConnectionStore = create<ConnectionState>((set, get) => ({
       drafts: new Map(),
       queuedFollowUps: new Map(),
       sending: new Set(),
+      fleetPending: new Set(),
+      fleetErrors: new Map(),
       reconnectAttempt: 0,
     });
 
@@ -367,6 +464,7 @@ export const useConnectionStore = create<ConnectionState>((set, get) => ({
     set({
       status: "disconnected",
       client: null,
+      projects: new Map(),
       workspaces: new Map(),
       sessions: new Map(),
       selectedSessions: new Map(),
@@ -375,6 +473,8 @@ export const useConnectionStore = create<ConnectionState>((set, get) => ({
       drafts: new Map(),
       queuedFollowUps: new Map(),
       sending: new Set(),
+      fleetPending: new Set(),
+      fleetErrors: new Map(),
     });
   },
 
@@ -392,6 +492,7 @@ export const useConnectionStore = create<ConnectionState>((set, get) => ({
       client: null,
       endpoint: null,
       reconnectAttempt: 0,
+      projects: new Map(),
       workspaces: new Map(),
       sessions: new Map(),
       selectedSessions: new Map(),
@@ -400,6 +501,8 @@ export const useConnectionStore = create<ConnectionState>((set, get) => ({
       drafts: new Map(),
       queuedFollowUps: new Map(),
       sending: new Set(),
+      fleetPending: new Set(),
+      fleetErrors: new Map(),
       saved: null,
     });
     client?.close();
@@ -481,6 +584,46 @@ export const useConnectionStore = create<ConnectionState>((set, get) => ({
     get().updateDraft(sessionId, "");
     appendPrompt(sessionId, text);
     return true;
+  },
+
+  async steerWorker(sessionId, prompt) {
+    const text = prompt.trim();
+    if (!text) {
+      set((state) => ({
+        fleetErrors: new Map(state.fleetErrors).set(sessionId, FLEET_EMPTY_STEER_MESSAGE),
+      }));
+      return;
+    }
+    await runFleetAction(set, get, "steer", sessionId, async (client) => {
+      await client.messageWorker({ sessionId, prompt: text, mode: "auto", attachments: [] });
+    });
+  },
+
+  async interruptWorker(sessionId) {
+    await runFleetAction(set, get, "interrupt", sessionId, async (client) => {
+      await client.interruptWorker(sessionId);
+    });
+  },
+
+  async stopWorker(sessionId) {
+    await runFleetAction(set, get, "stop", sessionId, async (client) => {
+      await client.stopWorker({ sessionId, removeWorktree: false, deleteBranch: false });
+    });
+  },
+
+  async requestReview(targetSessionId, providerId) {
+    await runFleetAction(set, get, "review", targetSessionId, async (client) => {
+      await client.spawnReviewer({ targetSessionId, providerId });
+    });
+  },
+
+  clearFleetError(sessionId) {
+    set((state) => {
+      if (!state.fleetErrors.has(sessionId)) return state;
+      const fleetErrors = new Map(state.fleetErrors);
+      fleetErrors.delete(sessionId);
+      return { fleetErrors };
+    });
   },
 
   sendQueuedPrompt(sessionId) {

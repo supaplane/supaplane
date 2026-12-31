@@ -11,6 +11,7 @@ import {
   type SessionState,
 } from "@echohello/protocol";
 import type { AgentManager } from "./agent/agent-manager.js";
+import { deterministicWorkspaceId } from "./project-registry.js";
 import type { WorkspaceRegistry } from "./workspace-registry.js";
 
 type Target = Pick<
@@ -79,7 +80,10 @@ export class TaskScheduler {
         if (new Set(saved.map((t) => t.id)).size !== saved.length) {
           conflict("Duplicate schedule ids.");
         }
-        this.tasks = saved.map((task) => {
+        let migrated = false;
+        this.tasks = saved.map((rawTask) => {
+          const task = this.#migrateLegacyWorkspace(rawTask);
+          if (task !== rawTask) migrated = true;
           const paused: ScheduledTask = {
             ...task,
             nextRun: null,
@@ -99,10 +103,22 @@ export class TaskScheduler {
           }
           return paused;
         });
+        if (migrated) this.save(this.tasks);
       }
     } catch {
       this.fault = "Could not read scheduled-tasks.json. Scheduling is disabled.";
     }
+  }
+
+  /** Rebind legacy sequential `ws_<n>` IDs to the deterministic ID for the exact same cwd. */
+  #migrateLegacyWorkspace(task: ScheduledTask): ScheduledTask {
+    if (!/^ws_\d+$/.test(task.workspaceId)) return task;
+    const legacy = this.workspaces.get(task.workspaceId);
+    if (legacy !== undefined && legacy.cwd !== task.cwd) return task;
+    const deterministic = deterministicWorkspaceId(task.cwd);
+    const existing = this.workspaces.get(deterministic);
+    if (existing !== undefined && existing.cwd !== task.cwd) return task;
+    return { ...task, workspaceId: deterministic };
   }
 
   async restore(): Promise<void> {

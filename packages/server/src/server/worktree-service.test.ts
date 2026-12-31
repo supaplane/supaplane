@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
-import { realpathSync } from "node:fs";
-import { mkdtemp, rename, rm } from "node:fs/promises";
+import { existsSync, realpathSync } from "node:fs";
+import { mkdtemp, rename, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -142,5 +142,82 @@ describe("WorktreeService", () => {
     await expect(
       service.checkout(workspaceId, { kind: "branch", name: "does-not-exist" }),
     ).rejects.toThrow("git checkout does-not-exist failed");
+  });
+
+  it("validates branch names, manages confined worktrees, detached snapshots, diff inspection, and cleanup", async () => {
+    const homeDir = join(rootDir, "supaplane-home");
+    const managedService = new WorktreeService({
+      workspaces,
+      supaplaneHome: homeDir,
+      logger: silentLogger,
+    });
+    const projectId = workspaces.get(workspaceId)!.projectId!;
+
+    await expect(managedService.validateBranchName("-evil", repoDir)).rejects.toThrow(
+      /Invalid git branch name/,
+    );
+    await expect(managedService.validateBranchName("bad..branch", repoDir)).rejects.toThrow(
+      /Invalid git branch name/,
+    );
+
+    const created = await managedService.createManagedWorktree({
+      projectId,
+      repoCwd: repoDir,
+      slug: "task-1",
+      branch: "worker/task-1",
+    });
+    expect(created.worktreePath).toBe(join(homeDir, "worktrees", projectId, "task-1"));
+    expect(created.workspace.kind).toBe("worktree");
+    expect(created.workspace.managedByDaemon).toBe(true);
+    expect(await managedService.isClean(created.worktreePath)).toBe(true);
+
+    // Dirty tree detection & diff inspection
+    await writeFile(join(created.worktreePath, "hello.txt"), "world\n", "utf8");
+    expect(await managedService.isClean(created.worktreePath)).toBe(false);
+    const diff = await managedService.inspectDiff(created.worktreePath);
+    expect(diff.changedFiles).toContain("hello.txt");
+
+    // Commit and create detached snapshot worktree
+    execFileSync("git", ["-C", created.worktreePath, "add", "hello.txt"]);
+    execFileSync("git", ["-C", created.worktreePath, "commit", "-m", "add hello"]);
+    const head = await managedService.revParseHead(created.worktreePath);
+
+    const snapshot = await managedService.createDetachedSnapshotWorktree({
+      projectId,
+      repoCwd: repoDir,
+      slug: "review-1",
+      commitRef: head,
+    });
+    expect(snapshot.commitSha).toBe(head);
+    expect(snapshot.worktreePath).toBe(join(homeDir, "worktrees", projectId, "review-1"));
+    expect(existsSync(join(snapshot.worktreePath, "hello.txt"))).toBe(true);
+
+    // Path confinement refuses removing anything outside managed project root
+    await expect(
+      managedService.removeManagedWorktree({
+        projectId,
+        repoCwd: repoDir,
+        worktreePath: repoDir,
+      }),
+    ).rejects.toThrow(/outside managed root/);
+
+    await managedService.removeManagedWorktree({
+      projectId,
+      repoCwd: repoDir,
+      worktreePath: snapshot.worktreePath,
+      workspaceId: snapshot.workspace.workspaceId,
+      force: true,
+    });
+    expect(existsSync(snapshot.worktreePath)).toBe(false);
+
+    await managedService.removeManagedWorktree({
+      projectId,
+      repoCwd: repoDir,
+      worktreePath: created.worktreePath,
+      workspaceId: created.workspace.workspaceId,
+      deleteBranch: "worker/task-1",
+      force: true,
+    });
+    expect(existsSync(created.worktreePath)).toBe(false);
   });
 });

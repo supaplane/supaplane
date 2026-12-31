@@ -3,7 +3,11 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { ServerEnvelopeSchema, SUPAPLANE_PROTOCOL_VERSION } from "@echohello/protocol";
+import {
+  type ServerEvent,
+  ServerEnvelopeSchema,
+  SUPAPLANE_PROTOCOL_VERSION,
+} from "@echohello/protocol";
 import { SupaplaneClient } from "@echohello/client";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { WebSocket } from "ws";
@@ -17,6 +21,7 @@ interface Frame {
   ok?: boolean;
   result?: unknown;
   type?: string;
+  event?: ServerEvent;
 }
 
 const FRAME_TIMEOUT_MS = 5000;
@@ -30,6 +35,96 @@ const HELLO = {
   protocolVersion: SUPAPLANE_PROTOCOL_VERSION,
   capabilities: { reconnect: false, binaryFrames: true },
 };
+
+const PROJECT_EVENT: ServerEvent = {
+  kind: "project_state",
+  project: {
+    projectId: "prj_alpha",
+    name: "Alpha",
+    rootCwd: "/tmp/alpha",
+    contextRevision: 0,
+    updatedAt: 1,
+  },
+};
+const WORKER_REPORT_EVENT: ServerEvent = {
+  kind: "worker_report",
+  report: {
+    reportId: "rpt_alpha",
+    sessionId: "ses_alpha",
+    projectId: "prj_alpha",
+    kind: "checkpoint",
+    summary: "ready",
+    commits: [],
+    changedFiles: [],
+    findings: [],
+    verification: [],
+    createdAt: 1,
+  },
+};
+const AGENT_EVENT: ServerEvent = {
+  kind: "event",
+  event: { type: "status", sessionId: "ses_alpha", status: "idle", ts: 1 },
+};
+const SESSION_EVENT: ServerEvent = {
+  kind: "session_state",
+  session: {
+    sessionId: "ses_alpha",
+    workspaceId: "ws_alpha",
+    projectId: "prj_alpha",
+    providerId: "mock",
+    status: "idle",
+    startedAt: 1,
+    updatedAt: 1,
+    forkCount: 0,
+  },
+};
+
+function workspaceEvent(projectId: string): ServerEvent {
+  const suffix = projectId === "prj_alpha" ? "alpha" : "beta";
+  return {
+    kind: "workspace_state",
+    workspace: {
+      workspaceId: `ws_${suffix}`,
+      cwd: `/tmp/${suffix}`,
+      projectId,
+      dirty: false,
+      freshness: "stale",
+      updatedAt: 1,
+    },
+  };
+}
+
+const ALL_EVENT_KINDS = [
+  AGENT_EVENT,
+  SESSION_EVENT,
+  workspaceEvent("prj_alpha"),
+  PROJECT_EVENT,
+  WORKER_REPORT_EVENT,
+] as const;
+
+async function waitUntil(predicate: () => boolean, description: string): Promise<void> {
+  const deadline = Date.now() + FRAME_TIMEOUT_MS;
+  while (!predicate()) {
+    if (Date.now() > deadline) throw new Error(`Timed out waiting for ${description}`);
+    await new Promise((resolve) => setTimeout(resolve, POLL_INTERVAL_MS));
+  }
+}
+
+async function waitForTopics(
+  daemon: DaemonHandle,
+  clientId: string,
+  topics: readonly string[],
+): Promise<void> {
+  await waitUntil(() => {
+    const session = [...daemon.wsServer.sessions.values()].find(
+      (candidate) => candidate.clientId === clientId,
+    );
+    if (!session) return false;
+    return (
+      JSON.stringify([...session.subscribedTopics].sort()) === JSON.stringify([...topics].sort())
+    );
+  }, `${clientId} subscriptions`);
+}
 
 describe("daemon e2e: envelope validation", () => {
   let daemon: DaemonHandle;
@@ -140,6 +235,148 @@ describe("daemon e2e: envelope validation", () => {
       }),
     );
     await expectSilence((frame) => frame.requestId === "req-echo");
+  });
+
+  it("keeps legacy firehose delivery while withholding coordination-only events", async () => {
+    const port = (daemon.httpServer.address() as AddressInfo).port;
+    const capable = new SupaplaneClient({
+      endpoint: `ws://127.0.0.1:${port}`,
+      clientId: "coordination-capable",
+      clientType: "web",
+      reconnect: false,
+    });
+    const capableEvents: ServerEvent[] = [];
+    capable.onServerEvent((event) => capableEvents.push(event));
+    try {
+      await capable.connect();
+      await waitForTopics(daemon, "coordination-capable", ["*"]);
+
+      daemon.wsServer.broadcast(workspaceEvent("prj_alpha"), ["project:prj_alpha"]);
+      daemon.wsServer.broadcast(PROJECT_EVENT, ["project:prj_alpha"]);
+      daemon.wsServer.broadcast(WORKER_REPORT_EVENT, ["project:prj_alpha"]);
+
+      await waitForFrame((frame) => frame.event?.kind === "workspace_state");
+      await waitUntil(() => capableEvents.length === 3, "capability-gated events");
+      expect(frames.filter((frame) => frame.event).map((frame) => frame.event?.kind)).toEqual([
+        "workspace_state",
+      ]);
+      expect(capableEvents.map((event) => event.kind)).toEqual([
+        "workspace_state",
+        "project_state",
+        "worker_report",
+      ]);
+    } finally {
+      capable.close();
+    }
+  });
+
+  it("delivers every event kind by default immediately after connect and reconnect", async () => {
+    const port = (daemon.httpServer.address() as AddressInfo).port;
+    const client = new SupaplaneClient({
+      endpoint: `ws://127.0.0.1:${port}`,
+      clientId: "default-events",
+      clientType: "desktop",
+      reconnectBackoffMs: 10,
+    });
+    const events: ServerEvent[] = [];
+    let hellos = 0;
+    const reconnected = new Promise<void>((resolve) => {
+      client.on("open", () => {
+        hellos += 1;
+        if (hellos === 2) resolve();
+      });
+    });
+    client.onServerEvent((event) => events.push(event));
+    try {
+      await client.connect();
+      await waitForTopics(daemon, "default-events", ["*"]);
+      for (const event of ALL_EVENT_KINDS) {
+        daemon.wsServer.broadcast(event, ["project:prj_alpha"]);
+      }
+      await waitUntil(() => events.length === ALL_EVENT_KINDS.length, "initial default events");
+
+      const serverSocket = [...daemon.wsServer.sessions].find(
+        ([, session]) => session.clientId === "default-events",
+      )?.[0];
+      expect(serverSocket).toBeDefined();
+      serverSocket!.terminate();
+      await reconnected;
+      await waitForTopics(daemon, "default-events", ["*"]);
+      for (const event of ALL_EVENT_KINDS) {
+        daemon.wsServer.broadcast(event, ["project:prj_alpha"]);
+      }
+      await waitUntil(
+        () => events.length === ALL_EVENT_KINDS.length * 2,
+        "replayed default events",
+      );
+      expect(events.map((event) => event.kind)).toEqual([
+        ...ALL_EVENT_KINDS.map((event) => event.kind),
+        ...ALL_EVENT_KINDS.map((event) => event.kind),
+      ]);
+    } finally {
+      client.close();
+    }
+  });
+
+  it("replays narrowed subscriptions without leaking events across projects", async () => {
+    const port = (daemon.httpServer.address() as AddressInfo).port;
+    const alpha = new SupaplaneClient({
+      endpoint: `ws://127.0.0.1:${port}`,
+      clientId: "project-alpha",
+      clientType: "web",
+      reconnectBackoffMs: 10,
+    });
+    const beta = new SupaplaneClient({
+      endpoint: `ws://127.0.0.1:${port}`,
+      clientId: "project-beta",
+      clientType: "web",
+      reconnect: false,
+    });
+    const alphaEvents: ServerEvent[] = [];
+    const betaEvents: ServerEvent[] = [];
+    alpha.onServerEvent((event) => alphaEvents.push(event));
+    beta.onServerEvent((event) => betaEvents.push(event));
+    try {
+      await Promise.all([alpha.connect(), beta.connect()]);
+      alpha.sendCommand({ type: "subscribe", topics: ["project:prj_alpha"] });
+      beta.sendCommand({ type: "subscribe", topics: ["project:prj_beta"] });
+      await waitForTopics(daemon, "project-alpha", ["project:prj_alpha"]);
+      await waitForTopics(daemon, "project-beta", ["project:prj_beta"]);
+
+      const betaProject: ServerEvent = {
+        kind: "project_state",
+        project: {
+          projectId: "prj_beta",
+          name: "Beta",
+          rootCwd: "/tmp/beta",
+          contextRevision: 0,
+          updatedAt: 1,
+        },
+      };
+      daemon.wsServer.broadcast(PROJECT_EVENT, ["project:prj_alpha"]);
+      daemon.wsServer.broadcast(betaProject, ["project:prj_beta"]);
+      await waitUntil(
+        () => alphaEvents.length === 1 && betaEvents.length === 1,
+        "cross-project scoped events",
+      );
+      expect(alphaEvents).toMatchObject([PROJECT_EVENT]);
+      expect(betaEvents).toMatchObject([betaProject]);
+
+      const reconnected = new Promise<void>((resolve) => alpha.on("open", () => resolve()));
+      const serverSocket = [...daemon.wsServer.sessions].find(
+        ([, session]) => session.clientId === "project-alpha",
+      )?.[0];
+      serverSocket!.terminate();
+      await reconnected;
+      await waitForTopics(daemon, "project-alpha", ["project:prj_alpha"]);
+      daemon.wsServer.broadcast(betaProject, ["project:prj_beta"]);
+      daemon.wsServer.broadcast(PROJECT_EVENT, ["project:prj_alpha"]);
+      await waitUntil(() => alphaEvents.length === 2, "reconnected scoped event");
+      expect(alphaEvents).toMatchObject([PROJECT_EVENT, PROJECT_EVENT]);
+    } finally {
+      alpha.close();
+      beta.close();
+    }
   });
 });
 
