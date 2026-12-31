@@ -52,10 +52,14 @@ describe("worker capability RPC fallback", () => {
         .spyOn(SupaplaneClient.prototype, "submitWorkerReport")
         .mockResolvedValue({ report: { reportId: "master-report" } } as never);
 
-      await workerCommand.parseAsync(
-        ["report", "--kind", "done", "--summary", "Complete", "--json"],
-        { from: "user" },
-      );
+      await expect(
+        workerCommand.parseAsync(["report", "--kind", "done", "--summary", "Complete", "--json"], {
+          from: "user",
+        }),
+      ).rejects.toMatchObject({
+        code: "internal",
+        message: "Coordination RPC worker.report returned no result",
+      });
 
       expect(fetchRpc).toHaveBeenCalledOnce();
       expect(masterConnect).not.toHaveBeenCalled();

@@ -154,7 +154,7 @@ describe("ACP coordination policy", () => {
       true,
     );
 
-    expect(gate.evaluateToolCall({ title: "worker_spawn", toolKind: "other" }).allowed).toBe(true);
+    expect(gate.evaluateToolCall({ title: "worker_spawn", toolKind: "other" }).allowed).toBe(false);
     expect(
       gate.evaluateToolCall({
         toolName: "supaplane_coordination:worker_spawn",
@@ -167,7 +167,8 @@ describe("ACP coordination policy", () => {
         title: "mcp__supaplane_coordination__worker_list",
         toolKind: "other",
       }).allowed,
-    ).toBe(true);
+    ).toBe(false);
+    expect(gate.evaluateToolCall({ title: "worker_spawn", toolKind: "edit" }).allowed).toBe(false);
     expect(
       gate.evaluateToolCall({ title: "Edit worker_spawn config", toolKind: "edit" }).allowed,
     ).toBe(false);

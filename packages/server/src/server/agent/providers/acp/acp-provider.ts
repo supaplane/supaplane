@@ -32,6 +32,7 @@ import {
   type ToolPolicyEvaluator,
 } from "./permission-decision.js";
 import {
+  isMutatingAcpToolKind,
   sanitizedSessionEnv,
   SessionPolicyGate,
   type PolicyDecision,
@@ -399,8 +400,9 @@ function coordinationMcpServers(env?: Record<string, string>): McpServer[] | und
 
 /**
  * ACP reports MCP tool calls with non-read-only kinds in many agents. Prefer
- * the structured tool name and allow only exact canonical MCP identifiers;
- * fall back to exact titles for older agents, never descriptive substrings.
+ * the structured tool name and allow only exact canonical MCP identifiers.
+ * Title fallback is restricted to non-mutating kinds so an edit/write call
+ * cannot impersonate an allowed MCP tool by choosing a matching title.
  */
 export function coordinationAwarePolicyGate(
   gate: SessionPolicyGate,
@@ -408,7 +410,9 @@ export function coordinationAwarePolicyGate(
 ): ToolPolicyEvaluator {
   return {
     evaluateToolCall(input: ToolEvaluationInput): PolicyDecision {
-      const identifier = input.toolName ?? input.title;
+      const titleFallbackAllowed =
+        input.toolKind !== undefined && !isMutatingAcpToolKind(input.toolKind);
+      const identifier = input.toolName ?? (titleFallbackAllowed ? input.title : undefined);
       if (coordinationEnabled && identifier !== undefined) {
         const normalized = identifier.trim().toLowerCase();
         for (const name of COORDINATION_MCP_TOOLS) {

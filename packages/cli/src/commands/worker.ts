@@ -54,6 +54,12 @@ async function callCapabilityRpc(rpc: string, args: unknown): Promise<Capability
       message: payload.error?.message ?? `Coordination RPC ${rpc} failed`,
     });
   }
+  if (payload.result === null || payload.result === undefined) {
+    throw new SupaplaneError({
+      code: "internal",
+      message: `Coordination RPC ${rpc} returned no result`,
+    });
+  }
   return { configured: true, value: payload.result };
 }
 

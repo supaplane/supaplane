@@ -1,4 +1,5 @@
 import { execFile } from "node:child_process";
+import { randomUUID } from "node:crypto";
 
 import { createOpencode, type Config, type OpencodeClient } from "@opencode-ai/sdk";
 import { ProviderError, type ProviderModel, type ProviderMode } from "@echohello/protocol";
@@ -69,61 +70,85 @@ export class OpenCodeAgentClient implements AgentClient {
   async createSession(args: CreateSessionArgs, emit: AgentEventSink): Promise<AgentSessionHandle> {
     const serverKey = sessionServerKey(args.env, args.coordinationTools, args.policy);
     const client = await this.#ensureClient(serverKey, args.env, args.policy);
-    const created = await client.session.create({ query: { directory: args.cwd } });
-    const sessionId = created.data?.id;
-    if (sessionId === undefined) {
-      throw new ProviderError({ message: "opencode did not return a session id" });
-    }
-    const effectiveModeId =
-      args.policy !== undefined && args.policy.executionMode !== "read_write"
-        ? "plan"
-        : args.modeId;
-    this.#subscribe(sessionId, emit, serverKey, args.modelId, effectiveModeId);
-    return {
-      session: this.#makeSession(sessionId, emit),
-      handle: {
-        provider: this.providerId,
-        sessionId,
-        metadata: {
-          cwd: args.cwd,
-          ...(args.modelId !== undefined ? { modelId: args.modelId } : {}),
-          ...(effectiveModeId !== undefined ? { modeId: effectiveModeId } : {}),
+    const reservation = this.#reserve(serverKey);
+    try {
+      const created = await client.session.create({ query: { directory: args.cwd } });
+      const sessionId = created.data?.id;
+      if (sessionId === undefined) {
+        throw new ProviderError({ message: "opencode did not return a session id" });
+      }
+      const effectiveModeId = isRestrictedPolicy(args.policy) ? "plan" : args.modeId;
+      this.#subscribe(sessionId, emit, serverKey, args.modelId, effectiveModeId);
+      return {
+        session: this.#makeSession(sessionId, emit),
+        handle: {
+          provider: this.providerId,
+          sessionId,
+          metadata: {
+            cwd: args.cwd,
+            ...(args.modelId !== undefined ? { modelId: args.modelId } : {}),
+            ...(effectiveModeId !== undefined ? { modeId: effectiveModeId } : {}),
+          },
         },
-      },
-    };
+      };
+    } finally {
+      this.#releaseReservation(serverKey, reservation);
+    }
   }
 
   async resumeSession(args: ResumeSessionArgs, emit: AgentEventSink): Promise<AgentSessionHandle> {
     const serverKey = sessionServerKey(args.env, args.coordinationTools, args.policy);
     const client = await this.#ensureClient(serverKey, args.env, args.policy);
-    const existing = await client.session.get({
-      path: { id: args.handle.sessionId },
-      query: { directory: args.cwd },
-    });
-    if (existing.data === undefined) {
-      throw new ProviderError({
-        code: "not_found",
-        message: `opencode session not found: ${args.handle.sessionId}`,
+    const reservation = this.#reserve(serverKey);
+    try {
+      const existing = await client.session.get({
+        path: { id: args.handle.sessionId },
+        query: { directory: args.cwd },
       });
-    }
-    const effectiveModeId =
-      args.policy !== undefined && args.policy.executionMode !== "read_write"
+      if (existing.data === undefined) {
+        throw new ProviderError({
+          code: "not_found",
+          message: `opencode session not found: ${args.handle.sessionId}`,
+        });
+      }
+      const effectiveModeId = isRestrictedPolicy(args.policy)
         ? "plan"
         : (args.overrides?.modeId ??
           (typeof args.handle.metadata?.modeId === "string"
             ? args.handle.metadata.modeId
             : undefined));
-    this.#subscribe(
-      args.handle.sessionId,
-      emit,
-      serverKey,
-      typeof args.handle.metadata?.modelId === "string" ? args.handle.metadata.modelId : undefined,
-      effectiveModeId,
-    );
-    return {
-      session: this.#makeSession(args.handle.sessionId, emit),
-      handle: args.handle,
-    };
+      this.#subscribe(
+        args.handle.sessionId,
+        emit,
+        serverKey,
+        typeof args.handle.metadata?.modelId === "string"
+          ? args.handle.metadata.modelId
+          : undefined,
+        effectiveModeId,
+      );
+      return {
+        session: this.#makeSession(args.handle.sessionId, emit),
+        handle: args.handle,
+      };
+    } finally {
+      this.#releaseReservation(serverKey, reservation);
+    }
+  }
+
+  #reserve(serverKey: string): string {
+    const reservation = `pending:${randomUUID()}`;
+    this.#servers.get(serverKey)?.sessionIds.add(reservation);
+    return reservation;
+  }
+
+  #releaseReservation(serverKey: string, reservation: string): void {
+    const server = this.#servers.get(serverKey);
+    if (server === undefined) return;
+    server.sessionIds.delete(reservation);
+    if (serverKey !== "" && server.sessionIds.size === 0) {
+      this.#servers.delete(serverKey);
+      server.close();
+    }
   }
 
   async listModels(): Promise<ProviderModel[]> {
@@ -339,7 +364,16 @@ function sessionServerKey(
     role: bridge?.role,
     allowedRpcs: bridge?.allowedRpcs,
     executionMode: policy?.executionMode,
+    allowShell: policy?.allowShell,
+    allowFileEdits: policy?.allowFileEdits,
   });
+}
+
+function isRestrictedPolicy(policy: CreateSessionArgs["policy"] | undefined): boolean {
+  return (
+    policy !== undefined &&
+    (policy.executionMode !== "read_write" || !policy.allowShell || !policy.allowFileEdits)
+  );
 }
 
 function withSpawnEnv<T>(env: Record<string, string>, spawn: () => T): T {
@@ -364,7 +398,7 @@ function buildOpencodeConfig(input: {
   policy?: CreateSessionArgs["policy"] | undefined;
 }): Config | undefined {
   const mcp = coordinationMcpConfig(input.env);
-  const restricted = input.policy !== undefined && input.policy.executionMode !== "read_write";
+  const restricted = isRestrictedPolicy(input.policy);
   if (mcp === undefined && !restricted) return undefined;
   return {
     ...(mcp !== undefined ? { mcp } : {}),
