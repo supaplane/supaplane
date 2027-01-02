@@ -64,6 +64,24 @@ The renderers have separate commands. The root build does not bundle web or emit
 
 The intended dependency direction is unchanged. Web and app consume client and protocol. Desktop supervises server and hosts web. Cast can build independently of every daemon and renderer package.
 
+## Project coordination
+
+The daemon groups a root checkout and its managed worktrees into a project with a persisted, deterministic `projectId`. A session carries a role (`standalone`, `coordinator`, `worker` or `reviewer`) that is separate from the provider's in-session activity.
+
+- A coordinator session runs in an isolated cwd under a deny-by-default policy (`coordination_only`, no file edits, no shell). It delegates through RPCs: `project.list`, `coordinator.ensure`, `worker.spawn`, `worker.list`, `worker.message`, `worker.interrupt`, `worker.stop`, `worker.routeFeedback` and `reviewer.spawn`.
+- Workers run in their own worktrees on branches under the `worker/` namespace. Reviewers run read-only on a detached snapshot, and their findings route back to the owning worker without touching its worktree.
+- Workers and reviewers send compact `worker.report` checkpoints (`checkpoint`, `blocked` or `done`). The daemon broadcasts them as `worker_report` events, and `project_state` events carry project changes.
+- Each coordinated session receives a per-session capability token with a role ACL. A coordinator token can only act on sessions it supervises in its own project. The daemon auth token is never exposed to a session or to daemon git subprocesses.
+- `supaplane coordinator` and `supaplane worker` drive the same RPCs from the CLI. The schemas live in `packages/protocol/src/coordination.ts`, and the service is `packages/server/src/server/coordination-service.ts`.
+
+### Shared project context
+
+Each project has a durable store of Markdown entries (`decision`, `research`, `convention` or `artifact`) that coordinators, workers and the renderers read and write through `context.list`, `context.search`, `context.read`, `context.create`, `context.update` and `context.delete`. Writes use optimistic concurrency with a content etag, and every change is broadcast as a `context_changed` event.
+
+- Entry ids, project ids, bodies, tags and per-project totals are bounded by `CONTEXT_LIMITS` in `packages/protocol/src/project-context.ts`. A body is at most 64 KiB and a project holds at most 256 entries.
+- A session boots with a preamble of at most 16 KiB. It lists a catalogue of recent entries and inlines the bodies of pinned ones. The agent loads the rest on demand.
+- Role ACLs gate context access (`project-context-acl.ts`), and `project-context-secret-guard.ts` rejects writes that match common credential patterns, or redacts them when the caller asks.
+
 ## Native desktop direction
 
 The opt-in GPUI workbench lives in `packages/desktop` and connects to the shared daemon through the Bun sidecar and Supaplane client. The [native desktop ADR](adr/0001-native-desktop-workbench-with-gpui.md) records the proposed renderer and release gates.
